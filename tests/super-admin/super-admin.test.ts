@@ -260,3 +260,6 @@ run("Super Admin — isolation multi-tenant", () => {
     expect(parseInt(c1.rows[0].c, 10)).toBeGreaterThanOrEqual(2);
   });
 });
+
+
+

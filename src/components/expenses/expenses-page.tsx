@@ -8,7 +8,6 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import {
   Banknote,
   CalendarDays,
-  Pencil,
 
   Search,
   Sparkles,
@@ -381,7 +380,6 @@ export function ExpensesPageView({ createSignal = 0 }: { createSignal?: number }
                         <th className="px-3 py-2.5">Règlement</th>
                         <th className="px-3 py-2.5 text-right">Montant</th>
                         <th className="px-3 py-2.5">Statut</th>
-                        <th className="px-3 py-2.5 text-right">Actions</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -392,8 +390,14 @@ export function ExpensesPageView({ createSignal = 0 }: { createSignal?: number }
                           <tr
                             key={e.id}
                             onClick={() => setSelectedId(e.id)}
+                            tabIndex={0}
+                            onKeyDown={(ev) => {
+                              if (ev.key !== "Enter" && ev.key !== " ") return;
+                              ev.preventDefault();
+                              setSelectedId(e.id);
+                            }}
                             className={cn(
-                              "cursor-pointer border-t border-transparent transition-colors",
+                              "cursor-pointer border-t border-transparent transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary",
                               e.status === "VOID"
                                 ? "bg-[#FFDAD6]/20"
                                 : active
@@ -433,36 +437,6 @@ export function ExpensesPageView({ createSignal = 0 }: { createSignal?: number }
                               <span className={cn("inline-flex rounded-full px-2 py-1 text-[11px] font-bold", chip.className)}>
                                 {chip.label}
                               </span>
-                            </td>
-                            <td
-                              className="px-3 py-3 text-right"
-                              onClick={(ev) => ev.stopPropagation()}
-                            >
-                              <div className="flex justify-end gap-1">
-                                {canEdit && e.status === "RECORDED" ? (
-                                  <button
-                                    type="button"
-                                    title="Modifier"
-                                    className="rounded p-1 text-ink/50 hover:bg-white hover:text-primary"
-                                    onClick={() => setEditTarget(e)}
-                                  >
-                                    <Pencil size={16} />
-                                  </button>
-                                ) : null}
-                                {canArchive && e.status === "RECORDED" ? (
-                                  <button
-                                    type="button"
-                                    title="Annuler"
-                                    className="rounded p-1 text-ink/50 hover:bg-white hover:text-[#BA1A1A]"
-                                    onClick={() => {
-                                      setVoidTarget(e);
-                                      setVoidReason("");
-                                    }}
-                                  >
-                                    <Undo2 size={16} />
-                                  </button>
-                                ) : null}
-                              </div>
                             </td>
                           </tr>
                         );

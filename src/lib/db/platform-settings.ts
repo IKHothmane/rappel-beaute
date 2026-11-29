@@ -1,6 +1,7 @@
 import { writePlatformAuditLog } from "@/lib/db/platform-audit";
 import { isAutomaticWhatsAppEnabled, getMetaWhatsAppConfig } from "@/lib/whatsapp/send";
 import { pool } from "@/lib/db/pool";
+import { PUBLIC_OFFER } from "@/lib/site";
 import { emailOwner, lockEmailKey } from "@/lib/db/email-uniqueness";
 
 export type PlatformSettingsData = {
@@ -71,9 +72,9 @@ const DEFAULT_PLATFORM_SETTINGS: PlatformSettingsData = {
     maintenance: false,
   },
   billing: {
-    price: 799,
-    publicPrice: 799,
-    annualPrice: 7990,
+    price: PUBLIC_OFFER.monthlyPrice,
+    publicPrice: PUBLIC_OFFER.monthlyPrice,
+    annualPrice: PUBLIC_OFFER.annualPrice,
     currency: "MAD",
     vatPercent: 20,
     period: "MONTHLY",

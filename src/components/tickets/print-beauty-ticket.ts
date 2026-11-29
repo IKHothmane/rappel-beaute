@@ -1,5 +1,7 @@
 import type { BeautyTicket } from "@/components/tickets/TicketPrinterAnimation";
 
+export const UNCONFIRMED_TOTAL = "Non confirmé";
+
 function money(value: number, currency: string) {
   return `${value.toLocaleString("fr-FR", {
     minimumFractionDigits: 2,
@@ -102,7 +104,13 @@ export function printBeautyTicket(ticket: BeautyTicket) {
     <div class="rule"></div>
     ${lines}
     <div class="rule"></div>
-    <div class="total"><span>TOTAL</span><strong>${escapeHtml(money(ticket.total, currency))}</strong></div>
+    <div class="total"><span>${escapeHtml((ticket.totalLabel ?? "Total").toUpperCase())}</span><strong>${escapeHtml(ticket.total == null ? UNCONFIRMED_TOTAL : money(ticket.total, currency))}</strong></div>
+    ${(ticket.summary ?? [])
+      .map(
+        (row) =>
+          `<div class="row"><span>${escapeHtml(row.label)}</span><span>${escapeHtml(money(row.amount, currency))}</span></div>`,
+      )
+      .join("")}
     ${
       ticket.paymentMethod
         ? `<p class="small">Paiement : ${escapeHtml(ticket.paymentMethod)}</p>`

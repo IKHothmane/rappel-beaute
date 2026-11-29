@@ -1,10 +1,10 @@
-"""Export des établissements cartographiés dans la commune de Casablanca."""
+"""Export des établissements cartographiés dans une commune marocaine."""
 
+import argparse
 import csv
 import json
 import re
 import sqlite3
-import sys
 import unicodedata
 from collections import Counter
 from datetime import date
@@ -17,6 +17,7 @@ from openpyxl.utils import get_column_letter
 
 
 COMMUNE = 4072985
+COMMUNES = {"Casablanca": COMMUNE, "Rabat": 2799215}
 CREDIT = "© OpenStreetMap contributors — ODbL"
 LICENSE = "https://www.openstreetmap.org/copyright"
 COLUMNS = (
@@ -35,18 +36,18 @@ def inside_ring(x, y, ring):
     return inside
 
 
-def commune_polygons(path):
+def commune_polygons(path, relation=COMMUNE):
     processor = (
         osmium.FileProcessor(path)
         .with_locations("flex_mem")
-        .with_areas(osmium.filter.IdFilter({COMMUNE}))
+        .with_areas(osmium.filter.IdFilter({relation}))
         .with_filter(osmium.filter.EntityFilter(osmium.osm.AREA))
     )
     factory = osmium.geom.GeoJSONFactory()
     for obj in processor:
-        if obj.is_area() and not obj.from_way() and obj.orig_id() == COMMUNE:
+        if obj.is_area() and not obj.from_way() and obj.orig_id() == relation:
             return json.loads(factory.create_multipolygon(obj))["coordinates"]
-    raise RuntimeError(f"Limite communale OSM introuvable : {COMMUNE}")
+    raise RuntimeError(f"Limite communale OSM introuvable : {relation}")
 
 
 def category(tags, name):
@@ -87,11 +88,28 @@ def phone_number(raw):
     return "; ".join(dict.fromkeys(numbers))
 
 
-def collect(path, collected_on):
-    polygons = commune_polygons(path)
+def collect(path, collected_on, *, city="Casablanca"):
+    polygons = commune_polygons(path, COMMUNES[city])
     points = [point for polygon in polygons for point in polygon[0]]
     west, south = map(min, zip(*points))
     east, north = map(max, zip(*points))
+    rows = []
+    unnamed = 0
+    for row in osm_candidates(path, collected_on):
+        x, y = row["longitude"], row["latitude"]
+        if not (west <= x <= east and south <= y <= north):
+            continue
+        if not any(inside_ring(x, y, polygon[0]) and not any(inside_ring(x, y, hole) for hole in polygon[1:]) for polygon in polygons):
+            continue
+        if not row["nom"]:
+            unnamed += 1
+            continue
+        row["ville"] = city
+        rows.append(row)
+    return sorted(rows, key=lambda row: (row["categorie"], row["nom"].casefold())), unnamed
+
+
+def osm_candidates(path, collected_on):
     keys = ("shop", "amenity", "leisure", "beauty", "tourism")
     processor = (
         osmium.FileProcessor(path)
@@ -99,8 +117,6 @@ def collect(path, collected_on):
         .with_areas(osmium.filter.KeyFilter(*keys))
         .with_filter(osmium.filter.KeyFilter(*keys))
     )
-    rows = []
-    unnamed = 0
     for obj in processor:
         tags = obj.tags
         name = tags.get("name:fr") or tags.get("name", "")
@@ -119,26 +135,18 @@ def collect(path, collected_on):
         else:
             continue
 
-        if not (west <= x <= east and south <= y <= north):
-            continue
-        if not any(inside_ring(x, y, polygon[0]) and not any(inside_ring(x, y, hole) for hole in polygon[1:]) for polygon in polygons):
-            continue
-        if not name.strip():
-            unnamed += 1
-            continue
         contact = lambda key: tags.get(f"contact:{key}") or tags.get(key, "")
         address = tags.get("addr:full") or " ".join(filter(None, [tags.get("addr:housenumber"), tags.get("addr:street")]))
         identifier = f"{entity}/{obj.orig_id() if obj.is_area() else obj.id}"
         values = (
-            identifier, name.strip(), kind, "Casablanca", tags.get("addr:suburb") or tags.get("addr:district"),
+            identifier, name.strip(), kind, "", tags.get("addr:suburb") or tags.get("addr:district"),
             address, tags.get("addr:postcode"), phone_number(contact("phone") or contact("mobile")),
             contact("whatsapp"), contact("email"), contact("website"), contact("instagram"),
             contact("facebook"), contact("tiktok"), round(y, 7), round(x, 7),
             tags.get("opening_hours"), tags.get("beauty") or tags.get("hairdresser"),
             f"https://www.openstreetmap.org/{identifier}", collected_on, CREDIT,
         )
-        rows.append(dict(zip(COLUMNS, values)))
-    return sorted(rows, key=lambda row: (row["categorie"], row["nom"].casefold())), unnamed
+        yield dict(zip(COLUMNS, values))
 
 
 def deduplicate(rows):
@@ -182,15 +190,16 @@ def add_sheet(workbook, title, headers, records):
         sheet.column_dimensions[get_column_letter(cells[0].column)].width = min(62, max(15, width + 2))
 
 
-def export(rows, duplicates, unnamed, output, collected_on, additional_sources=(), review_sheets=()):
+def export(rows, duplicates, unnamed, output, collected_on, additional_sources=(), review_sheets=(), *, city="Casablanca"):
     output.mkdir(parents=True, exist_ok=True)
+    file_stem = f"prospects_{city.lower()}"
     counts = Counter(row["categorie"] for row in rows)
     fields = lambda records: ([row[column] for column in COLUMNS] for row in records)
     workbook = Workbook()
     workbook.remove(workbook.active)
-    add_sheet(workbook, "Casablanca", COLUMNS, fields(rows))
+    add_sheet(workbook, city, COLUMNS, fields(rows))
     add_sheet(workbook, "Statistiques", ("Catégorie", "Nombre"), sorted(counts.items()))
-    add_sheet(workbook, "Statistiques par ville", ("Ville", "Nombre"), (("Casablanca", len(rows)),))
+    add_sheet(workbook, "Statistiques par ville", ("Ville", "Nombre"), ((city, len(rows)),))
     add_sheet(workbook, "Avec téléphone", COLUMNS, fields(row for row in rows if row["telephone"]))
     add_sheet(workbook, "Avec email", COLUMNS, fields(row for row in rows if row["email"]))
     add_sheet(workbook, "Avec WhatsApp", COLUMNS, fields(row for row in rows if row["whatsapp"]))
@@ -204,21 +213,22 @@ def export(rows, duplicates, unnamed, output, collected_on, additional_sources=(
         ("Couverture", "Fiches issues de la carte OSM. Activité et coordonnées non confirmées par contact."),
         ("Dédoublonnage", "Même nom normalisé et mêmes coordonnées. Des doublons proches peuvent subsister."),
     )
+    estimate = (("Total fourni", "2 967 références brutes estimées. Fiches d'origine non fournies."),) if city == "Casablanca" else ()
     add_sheet(workbook, "Sources et couverture", ("Indicateur", "Valeur"), (
         ("Attribution", CREDIT), ("Licence", LICENSE),
         ("Source", "https://download.geofabrik.de/africa/morocco.html"),
-        ("Périmètre", f"https://www.openstreetmap.org/relation/{COMMUNE}"),
+        ("Périmètre", f"https://www.openstreetmap.org/relation/{COMMUNES[city]}"),
         ("Date de collecte", collected_on), ("Fiches exportées", len(rows)),
         ("Objets OSM sans nom écartés", unnamed), ("Fiches rapprochées", len(duplicates)),
-        ("Total fourni", "2 967 références brutes estimées. Fiches d'origine non fournies."),
+        *estimate,
         *(additional_sources or source_notes),
     ))
-    workbook.save(output / "Rappel_Beauty_Prospects_Casablanca.xlsx")
-    with (output / "prospects_casablanca.csv").open("w", encoding="utf-8-sig", newline="") as file:
+    workbook.save(output / f"Rappel_Beauty_Prospects_{city}.xlsx")
+    with (output / f"{file_stem}.csv").open("w", encoding="utf-8-sig", newline="") as file:
         writer = csv.writer(file, delimiter=";")
         writer.writerow(COLUMNS)
         writer.writerows([safe(value) for value in record] for record in fields(rows))
-    with (output / "prospects_casablanca.json").open("w", encoding="utf-8") as file:
+    with (output / f"{file_stem}.json").open("w", encoding="utf-8") as file:
         json.dump(rows, file, ensure_ascii=False, indent=2)
         file.write("\n")
     schema = ", ".join(
@@ -227,7 +237,7 @@ def export(rows, duplicates, unnamed, output, collected_on, additional_sources=(
         for column in COLUMNS
     )
     placeholders = ", ".join("?" for _ in COLUMNS)
-    connection = sqlite3.connect(output / "prospects_casablanca.db")
+    connection = sqlite3.connect(output / f"{file_stem}.db")
     try:
         with connection:
             connection.execute(f"CREATE TABLE IF NOT EXISTS prospects ({schema})")
@@ -243,7 +253,12 @@ def export(rows, duplicates, unnamed, output, collected_on, additional_sources=(
 
 
 if __name__ == "__main__":
-    collected_on = sys.argv[3] if len(sys.argv) > 3 else date.today().isoformat()
-    records, without_name = collect(sys.argv[1], collected_on)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("pbf", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("collected_on", nargs="?", default=date.today().isoformat())
+    parser.add_argument("--city", choices=COMMUNES, default="Casablanca")
+    args = parser.parse_args()
+    records, without_name = collect(args.pbf, args.collected_on, city=args.city)
     unique, exact_duplicates = deduplicate(records)
-    export(unique, exact_duplicates, without_name, Path(sys.argv[2]), collected_on)
+    export(unique, exact_duplicates, without_name, args.output, args.collected_on, city=args.city)

@@ -49,8 +49,8 @@ describe("buildTrialReminder", () => {
     const c = buildTrialReminder({ ...base, stage: "D5" });
     expect(c.subject).toContain("5 jours");
     expect(c.severity).toBe("WARNING");
-    expect(c.text).toContain("599 DH par mois");
-    expect(c.text).toMatch(/5\s990 DH par an/);
+    expect(c.text).toContain("470 DH par mois");
+    expect(c.text).toMatch(/4\s700 DH par an/);
     expect(c.html).toContain("https://wa.me/212691567246");
   });
 

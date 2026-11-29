@@ -125,6 +125,11 @@ export default function PricingSection() {
                   ? `Facturation annuelle · ${formatPrice(PUBLIC_OFFER.annualSavings)} DH économisés par an`
                   : "Facturé chaque mois · sans engagement"}
               </p>
+              {annual ? null : (
+                <p className="mt-1 text-[0.8125rem] font-semibold leading-snug text-[#694557]">
+                  Environ {PUBLIC_OFFER.monthlyDailyPrice} DH par jour, le prix d’un café.
+                </p>
+              )}
             </div>
 
             <div className="my-3 h-px bg-[#f0dbe3]" />

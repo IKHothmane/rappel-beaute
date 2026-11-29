@@ -1,4 +1,4 @@
-"""Export des établissements de la commune depuis Overture Places 2026-11-18.0."""
+"""Export des établissements de Casablanca ou Rabat depuis Overture Places 2026-11-18.0."""
 
 import argparse
 import io
@@ -127,7 +127,7 @@ def social(values, domains):
     return ""
 
 
-def normalize(row, collected_on):
+def normalize(row, collected_on, city="Casablanca"):
     name = ((row.get("names") or {}).get("primary") or "").strip()
     taxonomy = (row.get("taxonomy") or {}).get("primary")
     status = row.get("operating_status") or ""
@@ -148,7 +148,7 @@ def normalize(row, collected_on):
         "identifiant": "overture:" + row["id"],
         "nom": name,
         "categorie": category,
-        "ville": "Casablanca",
+        "ville": city,
         "quartier": "",
         "adresse": address.get("freeform") or "",
         "code_postal": address.get("postcode") or "",
@@ -174,7 +174,7 @@ def normalize(row, collected_on):
     }
 
 
-def collect(polygon, collected_on):
+def collect(polygon, collected_on, city="Casablanca"):
     rows = {}
     with RemoteParquet() as source:
         parquet = pq.ParquetFile(source)
@@ -185,7 +185,7 @@ def collect(polygon, collected_on):
                 bbox = candidate.get("bbox")
                 if not bbox or not polygon.covers(Point(bbox["xmin"], bbox["ymin"])):
                     continue
-                row = normalize(candidate, collected_on)
+                row = normalize(candidate, collected_on, city)
                 if row:
                     rows[row["identifiant"]] = row
     return sorted(rows.values(), key=lambda row: (row["nom"].casefold(), row["identifiant"]))
@@ -196,11 +196,12 @@ def main():
     parser.add_argument("boundary", type=Path, help="Géométrie GeoJSON de la commune")
     parser.add_argument("output", type=Path, help="Sortie JSON")
     parser.add_argument("date_collecte", help="Date de collecte YYYY-MM-DD")
+    parser.add_argument("--ville", choices=("Casablanca", "Rabat"), default="Casablanca")
     args = parser.parse_args()
     boundary = json.loads(args.boundary.read_text(encoding="utf-8"))
     if boundary.get("type") == "Feature":
         boundary = boundary["geometry"]
-    rows = collect(shape(boundary), args.date_collecte)
+    rows = collect(shape(boundary), args.date_collecte, args.ville)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(rows, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"{len(rows)} fiches Overture")

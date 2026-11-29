@@ -29,30 +29,16 @@ export function ProspectsLegalNote() {
   );
 }
 
-/** Aucune fiche enregistrée : inviter à synchroniser OSM ou importer un CSV. */
-export function ProspectsEmptyState({
-  onSync,
-  onImport,
-  onCreate,
-  syncing = false,
-}: {
-  onSync: () => void;
-  onImport: () => void;
-  onCreate: () => void;
-  syncing?: boolean;
-}) {
+/** Aucune fiche enregistrée : inviter à importer un fichier ou à ajouter un prospect. */
+export function ProspectsEmptyState({ onImport, onCreate }: { onImport: () => void; onCreate: () => void }) {
   return (
     <EmptyState
       icon={<Target size={22} aria-hidden />}
       title="Aucun prospect pour l'instant"
-      description="Synchronisez OpenStreetMap pour récupérer les instituts et salons de beauté du Maroc, ou importez un fichier .xlsx / .csv ou une feuille Google Sheets. Vous pouvez aussi ajouter un prospect à la main."
+      description="Importez un fichier .xlsx / .csv ou une feuille Google Sheets d'instituts et salons de beauté du Maroc, ou ajoutez un prospect à la main."
       action={
         <div className="flex flex-col gap-2 sm:flex-row">
-          <button type="button" className={btnPrimary} onClick={onSync} disabled={syncing}>
-            <RefreshCw className="h-4 w-4" aria-hidden />
-            Synchroniser OpenStreetMap
-          </button>
-          <button type="button" className={btnSecondary} onClick={onImport}>
+          <button type="button" className={btnPrimary} onClick={onImport}>
             <FileUp className="h-4 w-4" aria-hidden />
             Importer un fichier
           </button>

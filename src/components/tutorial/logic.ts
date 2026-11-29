@@ -5,6 +5,17 @@ import type { TutorialSnapshot } from "./api";
  * décisions. Elles sont testées en Vitest (le projet n'embarque pas jsdom).
  */
 
+// --- Carte de bienvenue ----------------------------------------------------------------------------------------------
+
+/**
+ * La carte n'est proposée automatiquement qu'à un tutoriel jamais démarré. « Commencer » comme « Fermer » font passer
+ * le statut à IN_PROGRESS côté serveur : elle ne revient donc sur aucun appareil, y compris quand la visite est en
+ * pause. `deferred` (report en session) couvre le cas où cette écriture a échoué.
+ */
+export function shouldOfferWelcome(snapshot: TutorialSnapshot, deferred: boolean): boolean {
+  return !deferred && snapshot.eligible && snapshot.tutorial?.status === "NOT_STARTED";
+}
+
 // --- Navigation de l'hôte ------------------------------------------------------------------------------------------
 
 /** Navigation demandée par l'hôte vers la page d'une étape, et pas encore arrivée. */
@@ -53,7 +64,10 @@ export function trackPush(stepId: string, fromPath: string, stepPath: string): P
 }
 
 export const NAV_FAILED_MESSAGE = "La page n’a pas pu s’afficher. Vous pouvez réessayer ou passer cette étape.";
-export const NAV_LEFT_MESSAGE = "Vous avez quitté la page du tutoriel. Reprenez quand vous voulez, là où vous vous étiez arrêtée.";
+export const NAV_LEFT_MESSAGE =
+  "Vous avez quitté la page du tutoriel. Cliquez sur « Reprendre » pour revenir là où vous vous étiez arrêtée.";
+export const PAUSED_MESSAGE =
+  "Tutoriel mis en pause. Cliquez sur « Reprendre » pour continuer maintenant, ou relancez-le plus tard depuis le début avec « Revoir le tutoriel ».";
 export const LOCK_BUSY_MESSAGE =
   "Une autre visite guidée est en cours. Le tutoriel reprendra dès qu’elle sera terminée, ou cliquez sur « Réessayer ».";
 
@@ -74,7 +88,7 @@ export type ActAck = { ok: boolean; snapshot: TutorialSnapshot | null };
 export type StartOutcome = "begin" | "close" | "unavailable";
 
 /**
- * Résultat de « Commencer » / « Reprendre ». `ok` = l'écriture a abouti. Après un échec (409 : déjà démarré dans un
+ * Résultat de « Commencer ». `ok` = l'écriture a abouti. Après un échec (409 : déjà démarré dans un
  * autre onglet), `snapshot` est l'état relu par GET : on s'en sert au lieu d'annoncer « indisponible ». Seul un GET
  * en échec (snapshot nul) est une vraie indisponibilité.
  */

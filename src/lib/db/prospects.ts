@@ -5,6 +5,7 @@ import { writePlatformAuditLog } from "@/lib/db/platform-audit";
 import { pool } from "@/lib/db/pool";
 import { withTransaction } from "@/lib/db/transaction";
 import { IMPORT_MAX_REPORTED_ERRORS, type ImportPlan, type ImportRow } from "@/lib/prospects/import-plan";
+import { prospectNotesPosition, type ProspectPosition } from "@/lib/prospects/notes-meta";
 import type { ManualProspectInput, ProspectPatch } from "@/lib/prospects/validation";
 import {
   PROSPECT_STATUSES,
@@ -12,6 +13,8 @@ import {
   type ProspectListFilters,
   type ProspectListQuery,
   type ProspectListResult,
+  type ProspectMapPoint,
+  type ProspectMapResult,
   type ProspectSort,
   type ProspectSource,
   type ProspectStats,
@@ -183,6 +186,77 @@ export async function listProspectsForExport(query: ProspectListFilters & { sort
     [...where.params, PROSPECT_EXPORT_MAX_ROWS],
   );
   return rows.map(toDto);
+}
+
+/* ------------------------------------------------------------------------------------------------------------
+ * Carte
+ * ---------------------------------------------------------------------------------------------------------- */
+
+export const PROSPECT_MAP_MAX_ROWS = PROSPECT_EXPORT_MAX_ROWS;
+
+/**
+ * Fiche pouvant avoir une position : colonnes renseignées, ou notes contenant un marqueur et une ligne GPS
+ * (présélection large, la validation est faite par prospectNotesPosition). COALESCE : notes NULL vaut faux.
+ */
+const MAP_CANDIDATE = `COALESCE((p.latitude IS NOT NULL AND p.longitude IS NOT NULL)
+  OR (strpos(p.notes, '[RB-') > 0 AND strpos(p.notes, 'GPS : ') > 0), FALSE)`;
+
+type MapRow = Pick<ProspectRow, "id" | "name" | "category" | "status" | "city" | "phone" | "latitude" | "longitude" | "notes">;
+
+/** Colonnes si présentes et dans les bornes, sinon la ligne GPS des notes d'import. */
+function mapPosition(row: MapRow): ProspectPosition | null {
+  if (row.latitude !== null && row.longitude !== null) {
+    const latitude = Number(row.latitude);
+    const longitude = Number(row.longitude);
+    if (Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180) return { latitude, longitude };
+  }
+  return prospectNotesPosition(row.notes);
+}
+
+/**
+ * Points de la carte pour les filtres de la liste, en lecture seule. Le plafond porte sur les fiches pouvant
+ * avoir une position. Les notes ne sont lues que sans coordonnées en colonnes et ne sont jamais renvoyées.
+ */
+export async function listProspectsForMap(
+  filters: ProspectListFilters,
+  maxRows: number = PROSPECT_MAP_MAX_ROWS,
+): Promise<ProspectMapResult> {
+  const where = buildProspectWhere(filters);
+  const candidatesWhere = where.sql ? `${where.sql} AND ${MAP_CANDIDATE}` : `WHERE ${MAP_CANDIDATE}`;
+  const [counts, candidates] = await Promise.all([
+    pool.query<{ total: string; candidates: string }>(
+      `SELECT COUNT(*)::text AS total, (COUNT(*) FILTER (WHERE ${MAP_CANDIDATE}))::text AS candidates
+       FROM "Prospect" p ${where.sql}`,
+      where.params,
+    ),
+    // Une ligne de plus que le plafond : elle signale la troncature.
+    pool.query<MapRow>(
+      `SELECT p.id, p.name, p.category, p.status, p.city, p.phone, p.latitude, p.longitude,
+              CASE WHEN p.latitude IS NULL OR p.longitude IS NULL THEN p.notes END AS notes
+       FROM "Prospect" p ${candidatesWhere}
+       ORDER BY ${ORDER_BY.name}
+       LIMIT $${where.params.length + 1}`,
+      [...where.params, maxRows + 1],
+    ),
+  ]);
+
+  const examined = candidates.rows.slice(0, maxRows);
+  const points: ProspectMapPoint[] = [];
+  for (const row of examined) {
+    const position = mapPosition(row);
+    if (!position) continue;
+    const { id, name, category, status, city, phone } = row;
+    points.push({ id, name, category, status, city, phone, ...position });
+  }
+  const total = parseInt(counts.rows[0]?.total ?? "0", 10) || 0;
+  const candidateCount = parseInt(counts.rows[0]?.candidates ?? "0", 10) || 0;
+  return {
+    points,
+    total,
+    // Fiches sans aucune source de position, plus celles lues dont la ligne GPS est refusée.
+    withoutPosition: Math.max(0, total - candidateCount) + (examined.length - points.length),
+    truncated: candidates.rows.length > maxRows,
+  };
 }
 
 /* ------------------------------------------------------------------------------------------------------------

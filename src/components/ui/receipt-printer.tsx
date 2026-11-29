@@ -31,6 +31,13 @@ type ReceiptPrinterProps = {
   currencyPosition?: "prefix" | "suffix";
   /** 0.1 = 10%. 0 hides the tax lines. */
   taxRate?: number;
+  /** Fixed number of decimals for every amount; locale default when omitted. */
+  decimals?: number;
+  /** Total known by the caller; otherwise the sum of the items. null prints no total. */
+  total?: number | null;
+  totalLabel?: string;
+  /** Printed under the total, e.g. amount received or still due. */
+  extraRows?: { label: string; amount: number }[];
   onPrint?: (order: number) => void;
   className?: string;
   /** Fits the parent instead of the viewport. */
@@ -80,6 +87,10 @@ export function ReceiptPrinter({
   currency = "¥",
   currencyPosition = "prefix",
   taxRate = 0.1,
+  decimals,
+  total: knownTotal,
+  totalLabel = "Total",
+  extraRows = [],
   onPrint,
   className,
   embedded = false,
@@ -124,7 +135,7 @@ export function ReceiptPrinter({
     },
   );
 
-  const lines = 16 + items.length;
+  const lines = 16 + items.length + extraRows.length;
 
   useEffect(() => () => feeding.current?.stop(), []);
 
@@ -256,9 +267,25 @@ export function ReceiptPrinter({
     }
   };
 
-  const total = items.reduce((sum, item) => sum + item.qty * item.price, 0);
-  const tax = Math.round(total * taxRate);
-  const paper = { store, address, items, currency, currencyPosition, total, tax, taxRate, thanks };
+  const total =
+    knownTotal === undefined
+      ? items.reduce((sum, item) => sum + item.qty * item.price, 0)
+      : knownTotal;
+  const tax = total === null ? 0 : Math.round(total * taxRate);
+  const paper = {
+    store,
+    address,
+    items,
+    currency,
+    currencyPosition,
+    total,
+    totalLabel,
+    extraRows,
+    tax,
+    taxRate,
+    decimals,
+    thanks,
+  };
   const copy = { ...DEFAULT_LABELS, ...labels };
   const hint = phase === "printing" ? copy.printing : strip.length ? copy.ready : copy.idle;
 
@@ -551,9 +578,12 @@ type PaperProps = {
   items: ReceiptItem[];
   currency: string;
   currencyPosition: "prefix" | "suffix";
-  total: number;
+  total: number | null;
+  totalLabel: string;
+  extraRows: { label: string; amount: number }[];
   tax: number;
   taxRate: number;
+  decimals?: number;
   thanks: string;
 };
 
@@ -604,18 +634,21 @@ function Paper({
   currency,
   currencyPosition,
   total,
+  totalLabel,
+  extraRows,
   tax,
   taxRate,
+  decimals,
   thanks,
 }: {
   receipt: Receipt;
   first?: boolean;
 } & PaperProps) {
   const money = (amount: number) => {
-    const formatted =
-      currencyPosition === "suffix"
-        ? amount.toLocaleString("fr-FR")
-        : amount.toLocaleString("en-US");
+    const formatted = amount.toLocaleString(currencyPosition === "suffix" ? "fr-FR" : "en-US", {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals,
+    });
     return currencyPosition === "suffix" ? `${formatted} ${currency}` : `${currency}${formatted}`;
   };
   const bars = Array.from({ length: 46 }, (_, i) => ((receipt.order * (i + 7) * 31 + i * i) % 3) + 1);
@@ -640,18 +673,21 @@ function Paper({
         <Row l={`Ticket #${String(receipt.order).padStart(4, "0")}`} r="" />
         <Row l={receipt.date} r="" />
         <Rule />
-        {items.map((item) => (
-          <Row key={item.name} l={`${item.qty} x ${item.name}`} r={money(item.qty * item.price)} />
+        {items.map((item, index) => (
+          <Row key={index} l={`${item.qty} x ${item.name}`} r={money(item.qty * item.price)} />
         ))}
         <Rule />
-        {taxRate > 0 ? (
+        {taxRate > 0 && total !== null ? (
           <>
             <Row l="Sous-total" r={money(total)} />
             <Row l={`Taxe ${Math.round(taxRate * 100)} %`} r={money(tax)} />
             <div style={{ height: u(6) }} />
           </>
         ) : null}
-        <Row l="Total" r={money(total + tax)} strong />
+        <Row l={totalLabel} r={total === null ? "Non confirmé" : money(total + tax)} strong />
+        {extraRows.map((row) => (
+          <Row key={row.label} l={row.label} r={money(row.amount)} />
+        ))}
         <Rule />
         <div className="flex items-stretch justify-center" style={{ height: u(46), gap: u(1.5), marginTop: u(6) }}>
           {bars.map((width, index) => (

@@ -2,7 +2,10 @@
 
 import { useState } from "react";
 import { ReceiptPrinter } from "@/components/ui/receipt-printer";
-import { printBeautyTicket } from "@/components/tickets/print-beauty-ticket";
+import {
+  printBeautyTicket,
+  UNCONFIRMED_TOTAL,
+} from "@/components/tickets/print-beauty-ticket";
 import "./TicketPrinterAnimation.css";
 
 type TicketLine = {
@@ -20,7 +23,11 @@ export type BeautyTicket = {
   employeeName?: string;
   paymentMethod?: string;
   lines: TicketLine[];
-  total: number;
+  /** Absent quand le total ne peut pas être établi. */
+  total?: number;
+  totalLabel?: string;
+  /** Lignes affichées sous le total : montant réglé, autres règlements, reste. */
+  summary?: { label: string; amount: number }[];
   currency?: string;
 };
 
@@ -51,12 +58,14 @@ export default function TicketPrinterAnimation({
   onComplete,
   onPrint,
   onShare,
+  onClose,
   hideActions = false,
 }: Props) {
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(mode === "payment");
   const currency = ticket.currency ?? "DH";
   const isPayment = mode === "payment";
+  const totalText = ticket.total == null ? UNCONFIRMED_TOTAL : money(ticket.total, currency);
 
   const finishService = async () => {
     if (busy) return;
@@ -86,7 +95,8 @@ export default function TicketPrinterAnimation({
       ...ticket.lines.map(
         (line) => `${line.name} — ${money(line.price * (line.quantity ?? 1), currency)}`,
       ),
-      `Total : ${money(ticket.total, currency)}`,
+      `${ticket.totalLabel ?? "Total"} : ${totalText}`,
+      ...(ticket.summary ?? []).map((row) => `${row.label} : ${money(row.amount, currency)}`),
     ].join("\n");
 
     if (navigator.share) {
@@ -117,7 +127,40 @@ export default function TicketPrinterAnimation({
         </header>
       ) : null}
 
-      <div className="mx-auto h-[520px] w-full max-w-[380px]">
+      {/* L'aperçu animé est réduit : le détail ci-dessous reste lisible malgré html { zoom: 0.8 }. */}
+      {isPayment ? (
+        <div className="rb-ticket-recap">
+          <p className="rb-recap-title">Ticket {ticket.ticketNumber}</p>
+          <p className="rb-recap-meta">
+            {ticket.clientName} · {ticket.date}
+          </p>
+          <ul className="rb-recap-lines" aria-label="Détail du ticket">
+            {ticket.lines.map((line, index) => (
+              <li key={index}>
+                <span>
+                  {line.name}
+                  {(line.quantity ?? 1) > 1 ? ` × ${line.quantity}` : ""}
+                </span>
+                <strong>{money(line.price * (line.quantity ?? 1), currency)}</strong>
+              </li>
+            ))}
+          </ul>
+          <dl className="rb-recap-totals">
+            <div className="rb-recap-total">
+              <dt>{ticket.totalLabel ?? "Total"}</dt>
+              <dd>{totalText}</dd>
+            </div>
+            {(ticket.summary ?? []).map((row) => (
+              <div key={row.label}>
+                <dt>{row.label}</dt>
+                <dd>{money(row.amount, currency)}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      ) : null}
+
+      <div className="rb-ticket-printer mx-auto h-[520px] w-full max-w-[380px]">
         <ReceiptPrinter
           key={ready ? ticket.ticketNumber : "idle"}
           embedded
@@ -129,8 +172,12 @@ export default function TicketPrinterAnimation({
             qty: line.quantity ?? 1,
             price: line.price,
           }))}
+          total={ticket.total ?? null}
+          totalLabel={ticket.totalLabel}
+          extraRows={ticket.summary}
           currency={currency}
           currencyPosition="suffix"
+          decimals={2}
           taxRate={0}
           thanks="MERCI"
           dateLocale="fr-FR"
@@ -151,7 +198,7 @@ export default function TicketPrinterAnimation({
           </div>
           <div className="rb-summary-total">
             <span className="rb-summary-label">Total</span>
-            <strong>{money(ticket.total, currency)}</strong>
+            <strong>{totalText}</strong>
           </div>
         </div>
       ) : null}
@@ -164,6 +211,11 @@ export default function TicketPrinterAnimation({
           <button className="rb-secondary-action" type="button" onClick={shareTicket}>
             Partager le ticket
           </button>
+          {onClose ? (
+            <button className="rb-secondary-action rb-dismiss-action" type="button" onClick={onClose}>
+              Fermer
+            </button>
+          ) : null}
         </div>
       ) : (
         <button

@@ -65,7 +65,6 @@ import { listServices } from "@/modules/services/service";
 import type {
   LoyaltyAccountSummary,
   LoyaltyBirthdayItem,
-  LoyaltyJournalItem,
   LoyaltyKpis,
   LoyaltyLevel,
   LoyaltyProgramConfig,
@@ -103,7 +102,6 @@ export function LoyaltyPageView({ mergeEnabled }: { mergeEnabled: boolean }) {
   const [ranking, setRanking] = useState<LoyaltyAccountSummary[]>([]);
   const [rewards, setRewards] = useState<LoyaltyRewardItem[]>([]);
   const [program, setProgram] = useState<LoyaltyProgramConfig | null>(null);
-  const [journal, setJournal] = useState<LoyaltyJournalItem[]>([]);
   const [birthdays, setBirthdays] = useState<LoyaltyBirthdayItem[]>([]);
   const [tab, setTab] = useState<LoyaltyFilter>("all");
   const [searchInput, setSearchInput] = useState("");
@@ -184,7 +182,6 @@ export function LoyaltyPageView({ mergeEnabled }: { mergeEnabled: boolean }) {
       );
       setRewards(dash.rewards);
       setProgram(dash.program);
-      setJournal(dash.journal ?? []);
       setBirthdays(dash.birthdays ?? []);
       setVisitCards(dash.visitCards ?? []);
       setVisitCardsTotal(
@@ -422,7 +419,6 @@ export function LoyaltyPageView({ mergeEnabled }: { mergeEnabled: boolean }) {
         visitCards={visitCards}
         visitCardsTotal={visitCardsTotal}
         onShowMore={cardsLimit < CARDS_LIMIT_MAX ? handleShowMore : undefined}
-        journal={journal}
         membersThisMonth={kpis?.membersThisMonth ?? 0}
         onRefresh={handleBoardRefresh}
       />

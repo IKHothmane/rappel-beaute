@@ -1,15 +1,13 @@
 "use client";
 
-import { FileUp, Loader2, Plus, RefreshCw } from "lucide-react";
+import { FileUp, Loader2, Plus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   EMPTY_PROSPECT_FILTERS,
   PROSPECT_PAGE_SIZE,
   STATUS_LABEL,
   fetchProspects,
-  formatDateTime,
   isFiltering,
-  syncProspectsFromOsm,
   updateProspect,
   type Prospect,
   type ProspectFilters,
@@ -19,11 +17,12 @@ import {
 import { cn } from "@/lib/utils";
 import { ProspectCreatePanel } from "./prospect-create-panel";
 import { ProspectDetailsPanel } from "./prospect-details-panel";
-import { btnPrimary, btnSecondary } from "./prospect-styles";
+import { btnSecondary } from "./prospect-styles";
 import { ProspectsFilters } from "./prospects-filters";
 import { ProspectsDownloadMenu } from "./prospects-download-menu";
 import { ProspectsImportDialog } from "./prospects-import-dialog";
 import { ProspectsCards, ProspectsPagination, ProspectsTable } from "./prospects-list";
+import { ProspectsMap, type ProspectMapViewport } from "./prospects-map";
 import {
   ProspectsEmptyState,
   ProspectsErrorBanner,
@@ -32,7 +31,7 @@ import {
   ProspectsSkeleton,
 } from "./prospects-states";
 import { ProspectsStats } from "./prospects-stats";
-import { ProspectsSyncDialog, type OsmSyncState } from "./prospects-sync-dialog";
+import { ProspectsViewToggle, type ProspectsViewMode } from "./prospects-view-toggle";
 
 type Notice = { tone: "success" | "error"; text: string };
 const SEARCH_DEBOUNCE_MS = 300;
@@ -73,11 +72,9 @@ export function AdminProspectsView({ initialData = null }: { initialData?: Prosp
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
-  const [sync, setSync] = useState<OsmSyncState | null>(null);
-  const [syncDialogOpen, setSyncDialogOpen] = useState(false);
-  const syncingRef = useRef(false);
-  const syncDialogOpenRef = useRef(false);
-  syncDialogOpenRef.current = syncDialogOpen;
+  const [viewMode, setViewMode] = useState<ProspectsViewMode>("list");
+  /** Cadrage de la carte, conservé quand on repasse par la liste. */
+  const mapViewportRef = useRef<ProspectMapViewport | null>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const listTopRef = useRef<HTMLDivElement>(null);
   const filtersRef = useRef(filters);
@@ -230,19 +227,6 @@ export function AdminProspectsView({ initialData = null }: { initialData?: Prosp
     restoreFocus();
   }, []);
 
-  function openSync(trigger?: HTMLElement) {
-    returnFocusRef.current = trigger ?? null;
-    if (!syncingRef.current) setSync({ phase: "confirm" });
-    setSyncDialogOpen(true);
-  }
-
-  function closeSync() {
-    setSyncDialogOpen(false);
-    // Une synchronisation terminée ou échouée est oubliée ; en cours, elle continue en arrière-plan.
-    if (!syncingRef.current) setSync(null);
-    restoreFocus();
-  }
-
   function openCreate(e: { currentTarget: HTMLElement }) {
     returnFocusRef.current = e.currentTarget;
     setCreateOpen(true);
@@ -253,30 +237,6 @@ export function AdminProspectsView({ initialData = null }: { initialData?: Prosp
     restoreFocus();
   }, []);
 
-  async function runSync() {
-    if (syncingRef.current) return;
-    syncingRef.current = true;
-    setSync({ phase: "running" });
-    try {
-      const result = await syncProspectsFromOsm();
-      setSync({ phase: "done", result });
-      if (!syncDialogOpenRef.current) {
-        setNotice({
-          tone: "success",
-          text: `Synchronisation OpenStreetMap terminée : ${nf.format(result.inserted)} insérés, ${nf.format(result.updated)} mis à jour.`,
-        });
-      }
-      reload();
-    } catch (e) {
-      const message = e instanceof Error ? e.message : "Synchronisation impossible.";
-      setSync({ phase: "error", message });
-      if (!syncDialogOpenRef.current) setNotice({ tone: "error", text: `Synchronisation OpenStreetMap : ${message}` });
-    } finally {
-      syncingRef.current = false;
-    }
-  }
-
-  const syncing = sync?.phase === "running";
   const filtering = isFiltering(filters) || searchInput.trim() !== "";
   const items = data?.items ?? [];
   const nothingYet = Boolean(data) && data!.stats.total === 0 && !filtering;
@@ -284,15 +244,6 @@ export function AdminProspectsView({ initialData = null }: { initialData?: Prosp
 
   const actions = (
     <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:justify-end xl:shrink-0 xl:flex-nowrap">
-      <button
-        type="button"
-        className={cn(btnPrimary, "col-span-2 sm:col-span-1")}
-        onClick={(e) => openSync(e.currentTarget)}
-        aria-busy={syncing || undefined}
-      >
-        {syncing ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden /> : <RefreshCw className="h-4 w-4" aria-hidden />}
-        {syncing ? "Synchronisation…" : "Synchroniser OpenStreetMap"}
-      </button>
       <button
         type="button"
         className={btnSecondary}
@@ -326,11 +277,7 @@ export function AdminProspectsView({ initialData = null }: { initialData?: Prosp
           <div className="min-w-0 xl:flex-1">
             <h1 className="text-2xl font-bold tracking-tight text-[#0F172A] sm:text-3xl">Prospects</h1>
             <p className="mt-1.5 max-w-xl text-sm text-slate-500">
-              Instituts et salons de beauté du Maroc à démarcher : importés d&apos;OpenStreetMap, d&apos;un CSV ou ajoutés à la main.
-            </p>
-            <p className="mt-1 text-xs text-slate-500">
-              Dernière synchronisation OpenStreetMap :{" "}
-              <span className="font-semibold text-slate-700">{data?.lastSyncedAt ? formatDateTime(data.lastSyncedAt) : data ? "jamais" : "—"}</span>
+              Instituts et salons de beauté du Maroc à démarcher, à suivre en liste ou sur la carte.
             </p>
           </div>
           {actions}
@@ -340,7 +287,7 @@ export function AdminProspectsView({ initialData = null }: { initialData?: Prosp
           {announcement}
         </p>
 
-        {/* Bilans des actions (ajout, import, synchronisation) et erreurs d'enregistrement. */}
+        {/* Bilans des actions (ajout, import) et erreurs d'enregistrement. */}
         <div aria-live="polite" className="empty:hidden">
           {notice ? (
             <div
@@ -388,35 +335,42 @@ export function AdminProspectsView({ initialData = null }: { initialData?: Prosp
 
         <div ref={listTopRef} className="scroll-mt-24 space-y-3">
           {data && !nothingYet ? (
-            <p className="flex items-center gap-2 text-sm text-slate-600" aria-live="polite">
-              <span>
-                <span className="font-bold text-slate-900">{nf.format(data.total)}</span> prospect{data.total > 1 ? "s" : ""}
-                {filtering ? " correspondant aux filtres" : ""}
-                {totalPages > 1 ? ` · page ${page} / ${totalPages}` : ""}
-              </span>
-              {refreshing ? (
-                <span className="inline-flex items-center gap-1 text-xs text-slate-500">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" aria-hidden />
-                  Mise à jour…
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="flex items-center gap-2 text-sm text-slate-600" aria-live="polite">
+                <span>
+                  <span className="font-bold text-slate-900">{nf.format(data.total)}</span> prospect{data.total > 1 ? "s" : ""}
+                  {filtering ? " correspondant aux filtres" : ""}
+                  {viewMode === "list" && totalPages > 1 ? ` · page ${page} / ${totalPages}` : ""}
                 </span>
-              ) : null}
-            </p>
+                {refreshing ? (
+                  <span className="inline-flex items-center gap-1 text-xs text-slate-500">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" aria-hidden />
+                    Mise à jour…
+                  </span>
+                ) : null}
+              </p>
+              <ProspectsViewToggle value={viewMode} onChange={setViewMode} />
+            </div>
           ) : null}
 
           {loading && !data ? (
             <ProspectsSkeleton />
           ) : nothingYet ? (
-            <ProspectsEmptyState
-              syncing={syncing}
-              onSync={() => openSync()}
-              onImport={() => setImportOpen(true)}
-              onCreate={() => setCreateOpen(true)}
-            />
+            <ProspectsEmptyState onImport={() => setImportOpen(true)} onCreate={() => setCreateOpen(true)} />
+          ) : data && viewMode === "map" ? (
+            <ProspectsMap filters={filters} reloadKey={reloadKey} viewportRef={mapViewportRef} onReset={resetFilters} />
           ) : data && items.length === 0 ? (
             <ProspectsNoResults onReset={resetFilters} />
           ) : data ? (
             <div className={cn("space-y-4 transition-opacity", refreshing && "opacity-70")}>
-              <ProspectsTable items={items} savingIds={savingIds} onStatusChange={changeStatus} onOpenDetails={openDetails} />
+              <ProspectsTable
+                items={items}
+                savingIds={savingIds}
+                onStatusChange={changeStatus}
+                onOpenDetails={openDetails}
+                sort={filters.sort}
+                onSort={(sort) => updateFilters({ sort })}
+              />
               <ProspectsCards items={items} savingIds={savingIds} onStatusChange={changeStatus} onOpenDetails={openDetails} />
               <ProspectsPagination page={page} pageSize={data.pageSize || PROSPECT_PAGE_SIZE} total={data.total} onPage={goToPage} busy={refreshing} />
             </div>
@@ -468,8 +422,6 @@ export function AdminProspectsView({ initialData = null }: { initialData?: Prosp
           }}
         />
       ) : null}
-
-      {sync && syncDialogOpen ? <ProspectsSyncDialog state={sync} onConfirm={() => void runSync()} onClose={closeSync} /> : null}
     </>
   );
 }

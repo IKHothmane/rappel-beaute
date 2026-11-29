@@ -122,7 +122,7 @@ export default function TarifsPage() {
                   <p>
                     {annual
                       ? `Économisez ${formatPrice(PUBLIC_OFFER.annualSavings)} DH par an`
-                      : "Idéale pour démarrer en toute flexibilité"}
+                      : `Environ ${PUBLIC_OFFER.monthlyDailyPrice} DH par jour, le prix d’un café.`}
                   </p>
                 </div>
               </div>

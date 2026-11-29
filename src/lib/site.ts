@@ -47,7 +47,6 @@ export const NAV = [
   { href: "/creation-site-web/", label: "Création de site web" },
   { href: "/tarifs/", label: "Tarifs" },
   { href: "/a-propos/", label: "À propos" },
-  { href: "/blog/", label: "Blog" },
 ] as const;
 
 export const FEATURES = [
@@ -102,14 +101,14 @@ export const FEATURES = [
 ] as const;
 
 /** Formule affichée sur la vitrine et dans le SEO. Une seule source. */
-const MONTHLY_PRICE = 599;
-const ANNUAL_PRICE = 5990;
+const MONTHLY_PRICE = 470;
+const ANNUAL_PRICE = 4700;
 
 export const PUBLIC_OFFER = {
   name: "Rappel Beauty",
   monthlyPrice: MONTHLY_PRICE,
   annualPrice: ANNUAL_PRICE,
-  /** 599 × 12 − 5 990 = 1 198 DH */
+  monthlyDailyPrice: Math.round((MONTHLY_PRICE * 12) / 365),
   annualSavings: MONTHLY_PRICE * 12 - ANNUAL_PRICE,
   /** Alias historique : même valeur que monthlyPrice. */
   price: MONTHLY_PRICE,

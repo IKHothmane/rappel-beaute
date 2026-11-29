@@ -6,28 +6,27 @@ import { Sparkles } from "lucide-react";
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
 type TutorialDialogProps = {
-  kind: "welcome" | "resume";
   onStart: () => void;
-  onLater: () => void;
+  onClose: () => void;
 };
 
 /**
- * Carte de bienvenue (ou de reprise). Dialogue accessible : focus piégé et rendu à l'élément précédent, Échap et clic
- * sur le fond = « Plus tard ». Au-dessus de MobileNav (z-50) et des toasts (z-100/120), compensation du zoom 0.8 via
- * rb-fullscreen-overlay. Non bloquant : rien n'est écrit tant que l'utilisatrice ne choisit pas « Commencer ».
+ * Carte de bienvenue. Dialogue accessible : focus piégé et rendu à l'élément précédent, Échap et clic sur le fond =
+ * « Fermer ». Au-dessus de MobileNav (z-50) et des toasts (z-100/120), compensation du zoom 0.8 via
+ * rb-fullscreen-overlay. Rien n'est écrit tant que l'utilisatrice n'a pas répondu (« Commencer » ou « Fermer »).
  */
-export function TutorialDialog({ kind, onStart, onLater }: TutorialDialogProps) {
+export function TutorialDialog({ onStart, onClose }: TutorialDialogProps) {
   const titleId = useId();
   const descId = useId();
   const ref = useRef<HTMLDivElement>(null);
-  const laterRef = useRef(onLater);
-  laterRef.current = onLater;
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     ref.current?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") laterRef.current();
+      if (event.key === "Escape") closeRef.current();
     };
     document.addEventListener("keydown", onKey);
     return () => {
@@ -51,14 +50,12 @@ export function TutorialDialog({ kind, onStart, onLater }: TutorialDialogProps) 
     }
   }
 
-  const resume = kind === "resume";
-
   return (
     <div
       data-rb-tutorial
       className="rb-fullscreen-overlay fixed z-[150] flex items-end justify-center bg-[#261524]/45 p-4 backdrop-blur-[1px] sm:items-center"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onLater();
+        if (event.target === event.currentTarget) onClose();
       }}
     >
       <div
@@ -74,20 +71,19 @@ export function TutorialDialog({ kind, onStart, onLater }: TutorialDialogProps) 
           <Sparkles size={22} aria-hidden />
         </div>
         <h2 id={titleId} className="font-display text-xl font-semibold text-[#58152F]">
-          {resume ? "Reprenons votre configuration" : "Bienvenue sur Rappel Beauty !"}
+          Bienvenue sur Rappel Beauty !
         </h2>
         <p id={descId} className="mt-2 text-sm leading-6 text-[#654254]">
-          {resume
-            ? "Votre tutoriel est en pause. Reprenez-le là où vous vous étiez arrêtée pour finir de configurer votre institut."
-            : "Configurons ensemble votre institut pour recevoir vos premiers rendez-vous."}
+          Configurons ensemble votre institut pour recevoir vos premiers rendez-vous. Cette carte ne s’affiche qu’une
+          fois : vous pourrez lancer le tutoriel à tout moment avec « Revoir le tutoriel ».
         </p>
         <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <button
             type="button"
-            onClick={onLater}
+            onClick={onClose}
             className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[#F0D9E3] bg-white px-4 text-sm font-semibold text-[#7D3152] transition hover:bg-[#FFF1F6] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#AC0E4C]"
           >
-            Plus tard
+            Fermer
           </button>
           <button
             type="button"
@@ -95,7 +91,7 @@ export function TutorialDialog({ kind, onStart, onLater }: TutorialDialogProps) 
             onClick={onStart}
             className="inline-flex min-h-11 items-center justify-center rounded-xl bg-[#AC0E4C] px-5 text-sm font-bold text-white transition hover:bg-[#820D39] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#AC0E4C]"
           >
-            {resume ? "Reprendre" : "Commencer"}
+            Commencer
           </button>
         </div>
       </div>

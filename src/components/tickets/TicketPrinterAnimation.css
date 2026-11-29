@@ -86,6 +86,82 @@
   color: #fff;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
 }
+/* Détail lisible du ticket de paiement. Tailles en px CSS : à l'écran elles sont réduites par html { zoom: 0.8 }. */
+.rb-ticket-recap {
+  min-width: 0;
+  padding: 20px;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 18px 40px rgba(36, 26, 34, 0.22);
+}
+.rb-recap-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+.rb-recap-meta {
+  margin: 2px 0 0;
+  font-size: 14px;
+  color: #6b5763;
+  overflow-wrap: anywhere;
+}
+.rb-recap-lines {
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.rb-recap-lines li,
+.rb-recap-totals > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+  font-size: 16px;
+}
+.rb-recap-lines span,
+.rb-recap-totals dt {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rb-recap-lines strong,
+.rb-recap-totals dd {
+  flex-shrink: 0;
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.rb-recap-totals {
+  margin: 10px 0 0;
+  padding-top: 8px;
+  border-top: 1px dashed #d6c0c7;
+}
+.rb-recap-totals .rb-recap-total {
+  font-size: 20px;
+  font-weight: 700;
+  color: #a80045;
+}
+.rb-ticket-actions .rb-dismiss-action {
+  grid-column: 1 / -1;
+}
+@media (min-width: 768px) {
+  .rb-ticket-minimal {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    align-items: center;
+    column-gap: 16px;
+  }
+  .rb-ticket-minimal .rb-ticket-actions {
+    grid-column: 1 / -1;
+  }
+}
+/* Mobile : aperçu animé moins haut pour garder les boutons à portée sous le détail. */
+@media (max-width: 767px) {
+  .rb-ticket-minimal .rb-ticket-printer {
+    height: 360px;
+  }
+}
 .rb-printer-stage {
   position: relative;
   min-height: 390px;

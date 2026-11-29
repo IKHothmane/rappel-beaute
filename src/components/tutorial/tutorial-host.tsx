@@ -31,6 +31,8 @@ import {
   LOCK_BUSY_MESSAGE,
   NAV_FAILED_MESSAGE,
   NAV_LEFT_MESSAGE,
+  PAUSED_MESSAGE,
+  shouldOfferWelcome,
   shouldReleaseExternal,
   startOutcome,
   trackPush,
@@ -41,7 +43,7 @@ import { applicableSteps, isTourStepId, type TourStep } from "./steps";
 import { TutorialDialog } from "./tutorial-dialog";
 import { TutorialNotice, type TutorialNoticeAction } from "./tutorial-notice";
 
-type Phase = "idle" | "welcome" | "resume" | "touring" | "paused";
+type Phase = "idle" | "welcome" | "touring" | "paused";
 type Mode = "nav" | "page";
 type Notice = { message: string; tone: "info" | "warning"; actions?: TutorialNoticeAction[]; autoDismiss?: boolean };
 
@@ -73,7 +75,8 @@ function pickStart(list: TourStep[], snapshot: TutorialSnapshot | null, resumeFr
 
 /**
  * Moteur du tutoriel de première connexion, monté par AppShell pour le propriétaire (hors pages « bare »).
- * - GET au chargement ; carte de bienvenue / reprise si le serveur le permet (jamais en cas d'erreur).
+ * - GET au chargement ; carte de bienvenue une seule fois, tant que le tutoriel n'a jamais été démarré (jamais en
+ *   cas d'erreur). Une visite en pause n'est pas reproposée automatiquement : « Revoir le tutoriel » la relance.
  * - Parcours déclaratif (steps.ts) joué avec driver.js : une seule étape visible à la fois, navigation par router.push.
  * - Pause automatique quand un panneau/dialogue s'ouvre (le propriétaire fait la vraie action), reprise à sa fermeture
  *   ou sur rb:tutorial-refresh. Aucune donnée factice, aucune écriture automatique.
@@ -128,14 +131,12 @@ export function TutorialHost() {
   const lockBlocked = useRef(false);
   const lastTarget = useRef<HTMLElement | null>(null);
   const agendaActive = useRef(false);
-  const snapRef = useRef(snap);
   const stepsRef = useRef(steps);
   const activeIdRef = useRef(activeId);
   const presentRef = useRef<(signal: AbortSignal) => Promise<void>>(async () => {});
   const actionsRef = useRef<Actions | null>(null);
   const phaseRef = useRef<Phase>(phase);
   phaseRef.current = phase;
-  snapRef.current = snap;
   stepsRef.current = steps;
   activeIdRef.current = activeId;
 
@@ -383,7 +384,7 @@ export function TutorialHost() {
     const id = activeIdRef.current;
     void act("pause", id ?? undefined);
     showNotice({
-      message: "Tutoriel mis en pause. Il vous sera reproposé à votre prochaine visite.",
+      message: PAUSED_MESSAGE,
       tone: "info",
       autoDismiss: true,
       actions: [
@@ -471,14 +472,12 @@ export function TutorialHost() {
   const startFromDialog = useCallback(async () => {
     if (actionInProgress.current) return;
     const list = stepsRef.current;
-    const current = snapRef.current;
-    const kind = phaseRef.current;
-    if (list.length === 0 || !current) return;
+    if (list.length === 0) return;
     markActionBusy(true);
-    const ack: ActAck = kind === "welcome" ? await act("start") : { ok: true, snapshot: current };
+    const ack = await act("start");
     markActionBusy(false);
-    if (!mounted.current) return;
-    if (kind !== phaseRef.current) return;
+    // Carte refermée pendant l'écriture : on ne lance pas la visite.
+    if (!mounted.current || phaseRef.current !== "welcome") return;
     // 409 (déjà démarré ailleurs) : `act` a relu l'état par GET, on s'en sert au lieu d'annoncer « indisponible ».
     const outcome = startOutcome(ack);
     if (outcome === "unavailable" || !ack.snapshot) { showUnavailable(); return; }
@@ -486,6 +485,16 @@ export function TutorialHost() {
     const first = pickStart(list, ack.snapshot, ack.snapshot.tutorial?.lastStep);
     if (first) beginTour(first);
   }, [act, beginTour, markActionBusy, showUnavailable]);
+
+  /**
+   * « Fermer », Échap ou clic sur le fond : la réponse est enregistrée (NOT_STARTED -> IN_PROGRESS) sans lancer la
+   * visite. Un échec reste silencieux : le report en session évite alors un retour de la carte dans cet onglet.
+   */
+  const closeWelcome = useCallback(() => {
+    setDismissed(true);
+    setPhase("idle");
+    void act("start");
+  }, [act, setDismissed]);
 
   actionsRef.current = { goTo, finish, skipAll, pauseTour, skipStep };
 
@@ -504,19 +513,13 @@ export function TutorialHost() {
   useEffect(() => {
     if (!isOwner || phase !== "idle" || decided.current || !snap || planLoading
       || restartPending || path.startsWith("/security/")) return;
-    const tutorial = snap.tutorial;
-    if (!snap.eligible || !tutorial) {
-      decided.current = true;
-      return;
-    }
-    if (isDismissed()) {
+    if (!shouldOfferWelcome(snap, isDismissed())) {
       decided.current = true;
       return;
     }
     if (steps.length === 0) return;
     decided.current = true;
-    if (tutorial.status === "NOT_STARTED") setPhase("welcome");
-    else if (tutorial.status === "IN_PROGRESS") setPhase("resume");
+    setPhase("welcome");
   }, [isOwner, phase, snap, planLoading, path, steps.length, isDismissed, restartPending]);
 
   // --- Événements : succès d'une action, relance, visite détaillée de l'agenda ---------------------------------
@@ -815,16 +818,7 @@ export function TutorialHost() {
       <div className="sr-only" aria-live="polite" aria-atomic="true" data-rb-tutorial>
         {announcement}
       </div>
-      {phase === "welcome" || phase === "resume" ? (
-        <TutorialDialog
-          kind={phase}
-          onStart={() => void startFromDialog()}
-          onLater={() => {
-            setDismissed(true);
-            setPhase("idle");
-          }}
-        />
-      ) : null}
+      {phase === "welcome" ? <TutorialDialog onStart={() => void startFromDialog()} onClose={closeWelcome} /> : null}
       {notice ? (
         <TutorialNotice
           message={notice.message}

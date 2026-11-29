@@ -2,9 +2,9 @@ import { soinLabelsFromNotes } from "@/components/agenda/service-notes";
 import {
   isPosPayment,
   isUnpaidDue,
-  paymentServiceLabels,
   type GroupedPaymentItem,
 } from "@/components/finance/payment-helpers";
+import type { listBillableAppointments } from "@/modules/finance/service";
 import { listPosSalesApi } from "@/modules/pos/service";
 import type { Appointment } from "@/types/appointment";
 import type { PaymentItem } from "@/types/finance";
@@ -27,10 +27,28 @@ type PaymentUsedProductLine = {
   quantity: number;
 };
 
+/** Ce qui a été enregistré sur le rendez-vous : un seul prix pour tous les soins. */
+type BilledAppointment = {
+  /** agenda = fiche du rendez-vous ; billing = liste d'encaissement (rôles sans accès agenda). */
+  source: "agenda" | "billing";
+  serviceName: string;
+  soinNames: string[];
+  price: number;
+  /** agenda : remise de la promotion liée ; billing : prix moins la dernière facture ou la promotion. */
+  discount: number;
+  /** Total de la dernière facture du RDV (agenda seulement). */
+  amountDue: number | null;
+  promotionLabel: string | null;
+  status: string;
+};
+
 export type PaymentBreakdown = {
   services: PaymentServiceLine[];
   soldProducts: PaymentSoldProductLine[];
   usedProducts: PaymentUsedProductLine[];
+  billing?: BilledAppointment | null;
+  /** Ventes boutique (tous statuts) liées au paiement ou au RDV ; « unknown » si illisibles. */
+  posSales?: "none" | "present" | "unknown";
 };
 
 function clean(value: string) {
@@ -46,108 +64,126 @@ function uniqueSales(sales: PosSaleDetail[]): PosSaleDetail[] {
   });
 }
 
-async function loadAppointment(appointmentId: string): Promise<Appointment | null> {
+async function fetchJson<T>(url: string): Promise<T | null> {
   try {
-    const res = await fetch(`/api/appointments/${appointmentId}/`, {
-      credentials: "include",
-      cache: "no-store",
-    });
+    const res = await fetch(url, { credentials: "include", cache: "no-store" });
     if (!res.ok) return null;
-    return (await res.json()) as Appointment;
+    return (await res.json()) as T;
   } catch {
     return null;
   }
 }
 
-async function loadServiceCatalog(): Promise<{ id: string; name: string; price: number }[]> {
-  try {
-    const res = await fetch("/api/services/?agenda=1", {
-      credentials: "include",
-      cache: "no-store",
-    });
-    if (!res.ok) return [];
-    const raw = await res.json();
-    const list = Array.isArray(raw) ? raw : Array.isArray(raw?.data) ? raw.data : [];
-    return list.map((service: { id: string; name: string; price?: number }) => ({
-      id: service.id,
-      name: service.name,
-      price: Number(service.price) || 0,
-    }));
-  } catch {
-    return [];
+/**
+ * La fiche RDV exige l'accès agenda (refusé au rôle Caisse) : on se replie alors sur la
+ * liste d'encaissement, accessible à tout rôle qui peut ouvrir un ticket.
+ */
+async function loadAppointment(appointmentId: string): Promise<BilledAppointment | null> {
+  const id = encodeURIComponent(appointmentId);
+  const apt = await fetchJson<Appointment>(`/api/appointments/${id}/`);
+  if (apt && Number.isFinite(apt.price)) {
+    return {
+      source: "agenda",
+      serviceName: apt.serviceName ?? "",
+      soinNames: soinLabelsFromNotes(apt.notes),
+      price: apt.price,
+      discount: apt.discount ?? 0,
+      amountDue: apt.amountDue ?? null,
+      promotionLabel: apt.promotionCode || apt.promotionName || null,
+      status: apt.status,
+    };
   }
+
+  const list = await fetchJson<{ data?: Awaited<ReturnType<typeof listBillableAppointments>> }>(
+    `/api/payments/?billable=1&appointmentId=${id}`,
+  );
+  const row = list?.data?.find((item) => item.id === appointmentId);
+  if (!row || !Number.isFinite(row.price)) return null;
+  return {
+    source: "billing",
+    serviceName: row.serviceName ?? "",
+    soinNames: [],
+    price: row.price,
+    discount: row.discount ?? 0,
+    amountDue: null,
+    promotionLabel: row.promotionCode || row.promotionName || null,
+    status: row.status,
+  };
 }
 
-/** Prestations uniquement — jamais les noms de produits vendus. */
+/** Sert uniquement à détailler plusieurs soins ; ne fixe jamais le montant facturé. */
+async function loadServiceCatalog(): Promise<{ name: string; price: number }[]> {
+  const raw = await fetchJson<{ data?: { name: string; price?: number }[] }>(
+    "/api/services/?agenda=1",
+  );
+  return (raw?.data ?? []).map((service) => ({
+    name: service.name,
+    price: Number(service.price) || 0,
+  }));
+}
+
+function serviceLabel(name: string | null | undefined) {
+  const value = name?.trim();
+  return !value || value === "Service inconnu" ? "Prestation" : value;
+}
+
+/**
+ * Prestations uniquement — jamais les noms de produits vendus.
+ * Le montant vient du rendez-vous, jamais du tarif actuel du catalogue. Le détail par soin
+ * n'est affiché que si les tarifs du catalogue retombent exactement sur ce montant ;
+ * sinon une seule ligne regroupe les soins, sans inventer de répartition.
+ */
 function resolveServiceLines(
   payment: PaymentItem,
-  appointment: Appointment | null,
-  catalog: { id: string; name: string; price: number }[],
+  appointment: BilledAppointment | null,
+  catalog: { name: string; price: number }[],
   soldProductNames: Set<string>,
 ): PaymentServiceLine[] {
-  if (isPosPayment(payment) && !payment.appointmentId && !appointment) {
-    return [];
+  if (!payment.appointmentId) return [];
+
+  if (!appointment) {
+    // Prix inconnu : le ticket affichera le montant réglé.
+    return isPosPayment(payment)
+      ? []
+      : [{ name: serviceLabel(payment.serviceName), price: null }];
   }
 
   const catalogByName = new Map(catalog.map((service) => [clean(service.name), service]));
-
-  const fromNotes = soinLabelsFromNotes(appointment?.notes).filter(
-    (name) => !soldProductNames.has(clean(name)),
-  );
-
-  let names: string[] = [];
-  if (fromNotes.length > 0) {
-    names = fromNotes;
-  } else if (appointment?.serviceName?.trim()) {
-    names = [appointment.serviceName.trim()];
-  } else {
-    // Ne garder que les libellés qui existent dans le catalogue services
-    names = paymentServiceLabels(payment.serviceName).filter((name) => {
-      const key = clean(name);
-      if (!key || key.includes("vente produit")) return false;
-      if (soldProductNames.has(key)) return false;
-      return catalogByName.has(key);
-    });
+  let names = appointment.soinNames;
+  if (appointment.source === "billing" && !catalogByName.has(clean(appointment.serviceName))) {
+    names = appointment.serviceName
+      .split(" + ")
+      .map((name) => name.trim())
+      .filter(Boolean);
   }
-
   names = names.filter((name) => !soldProductNames.has(clean(name)));
+  if (names.length === 0) names = [serviceLabel(appointment.serviceName)];
 
-  if (names.length > 0) {
-    return names.map((name) => {
-      const match = catalogByName.get(clean(name));
-      return {
-        name,
-        price:
-          match?.price ??
-          (appointment && clean(appointment.serviceName) === clean(name)
-            ? appointment.price
-            : null),
-      };
-    });
+  if (names.length === 1) return [{ name: names[0], price: appointment.price }];
+
+  const lines = names.map((name) => ({
+    name,
+    price: catalogByName.get(clean(name))?.price ?? 0,
+  }));
+  const cents = lines.reduce((sum, line) => sum + Math.round(line.price * 100), 0);
+  if (lines.every((line) => line.price > 0) && cents === Math.round(appointment.price * 100)) {
+    return lines;
   }
-
-  if (appointment?.serviceName) {
-    const match = catalog.find((service) => service.id === appointment.serviceId);
-    return [
-      {
-        name: appointment.serviceName,
-        price: match?.price ?? appointment.price ?? null,
-      },
-    ];
-  }
-
-  return [];
+  return [{ name: names.join(" + "), price: appointment.price }];
 }
 
-async function loadSoldProducts(payment: PaymentItem): Promise<PaymentSoldProductLine[]> {
+async function loadSoldProducts(payment: PaymentItem): Promise<{
+  lines: PaymentSoldProductLine[];
+  posSales: NonNullable<PaymentBreakdown["posSales"]>;
+}> {
   const sales: PosSaleDetail[] = [];
   const grouped = payment as GroupedPaymentItem;
+  let failed = false;
 
   try {
     if (payment.appointmentId) {
       const byApt = await listPosSalesApi({
         appointmentId: payment.appointmentId,
-        status: "COMPLETED",
         limit: 30,
       });
       sales.push(...byApt.data);
@@ -163,20 +199,17 @@ async function loadSoldProducts(payment: PaymentItem): Promise<PaymentSoldProduc
 
     await Promise.all(
       [...paymentIds].map(async (paymentId) => {
-        const byPay = await listPosSalesApi({
-          paymentId,
-          status: "COMPLETED",
-          limit: 10,
-        });
+        const byPay = await listPosSalesApi({ paymentId, limit: 10 });
         sales.push(...byPay.data);
       }),
     );
   } catch {
-    /* ignore */
+    failed = true;
   }
 
   const lines: PaymentSoldProductLine[] = [];
   for (const sale of uniqueSales(sales)) {
+    if (sale.status !== "COMPLETED") continue;
     for (const line of sale.lines) {
       if (!line.name?.trim()) continue;
       lines.push({
@@ -187,7 +220,8 @@ async function loadSoldProducts(payment: PaymentItem): Promise<PaymentSoldProduc
       });
     }
   }
-  return lines;
+  // Une lecture partielle ne prouve rien : « unknown » prime sur les ventes déjà lues.
+  return { lines, posSales: failed ? "unknown" : sales.length > 0 ? "present" : "none" };
 }
 
 export async function fetchPaymentBreakdown(
@@ -196,16 +230,18 @@ export async function fetchPaymentBreakdown(
   const appointment = payment.appointmentId
     ? await loadAppointment(payment.appointmentId)
     : null;
-  const [catalog, soldProducts] = await Promise.all([
+  const [catalog, sold] = await Promise.all([
     loadServiceCatalog(),
     loadSoldProducts(payment),
   ]);
-  const soldProductNames = new Set(soldProducts.map((line) => clean(line.name)));
+  const soldProductNames = new Set(sold.lines.map((line) => clean(line.name)));
 
   return {
     services: resolveServiceLines(payment, appointment, catalog, soldProductNames),
-    soldProducts,
+    soldProducts: sold.lines,
     usedProducts: [],
+    billing: appointment,
+    posSales: sold.posSales,
   };
 }
 

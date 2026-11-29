@@ -11,6 +11,9 @@ describe("page de scan : carte directe", () => {
     expect(html).toContain('action: "enroll"');
     expect(html).toContain("Maison &lt;Belle&gt;");
     expect(html).not.toContain("mode=recover");
+    // Aucune case marketing sur cette page : aucun consentement n'est envoyé (l'API retient « non »).
+    expect(html).not.toContain("marketingWhatsappConsent");
+    expect(html).not.toContain("recevoir les offres");
     // Champs limités côté page : téléphone 10 chiffres, noms 40 caractères.
     expect(html).toMatch(/name="phone"[^>]*maxlength="10"/);
     expect(html).toMatch(/name="firstName"[^>]*maxlength="40"/);

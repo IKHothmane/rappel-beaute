@@ -7,7 +7,6 @@ import { enforceTestDatabase } from "../tests/helpers/test-database";
 const tutorialEndpoint = "/api/onboarding/tutorial/";
 const password = "E2e-tutorial-owner-1234";
 const welcome = "Bienvenue sur Rappel Beauty !";
-const resume = "Reprenons votre configuration";
 
 function barrier() {
   let release!: () => void;
@@ -19,10 +18,11 @@ function isReset(method: string, data: string | null) {
   return method === "PATCH" && !!data && JSON.parse(data).action === "reset";
 }
 
-async function withSkippedTutorial(
+async function withOwner(
   context: BrowserContext,
   baseURL: string | undefined,
   run: (email: string) => Promise<void>,
+  { skipped = false } = {},
 ) {
   const testEnv: NodeJS.ProcessEnv = { ...process.env, ALLOW_REMOTE_TEST_DATABASE: undefined };
   enforceTestDatabase(testEnv);
@@ -33,11 +33,13 @@ async function withSkippedTutorial(
   await db.connect();
   try {
     await createOwner(db, organizationId, email);
-    await db.query(
-      `INSERT INTO "UserTutorialState" ("userId", "organizationId", status, "skippedAt")
-       VALUES ($1, $2, 'SKIPPED', now())`,
-      [`user_${organizationId}`, organizationId],
-    );
+    if (skipped) {
+      await db.query(
+        `INSERT INTO "UserTutorialState" ("userId", "organizationId", status, "skippedAt")
+         VALUES ($1, $2, 'SKIPPED', now())`,
+        [`user_${organizationId}`, organizationId],
+      );
+    }
     await authenticate(context, baseURL, email);
     await run(email);
   } finally {
@@ -86,6 +88,21 @@ async function openDashboard(page: Page) {
   await expect(page).toHaveURL(/\/dashboard\//);
 }
 
+/** Nouvelle visite : la lecture confirme la visite en cours, et ni carte ni bulle n'apparaissent seules. */
+async function expectNoAutoTutorial(page: Page) {
+  const read = page.waitForResponse(
+    (response) => response.url().endsWith(tutorialEndpoint) && response.request().method() === "GET",
+    { timeout: 60_000 },
+  );
+  await openDashboard(page);
+  expect(await (await read).json()).toMatchObject({ tutorial: { status: "IN_PROGRESS" } });
+  await expect(page.locator("main.rappel-dashboard-premium")).toBeVisible({ timeout: 60_000 });
+  await page.waitForLoadState("networkidle");
+  await page.waitForTimeout(1_000); // la carte se décide après la lecture et le chargement du forfait
+  await expect(page.getByRole("dialog", { name: welcome })).toHaveCount(0);
+  await expect(page.locator(".driver-popover")).toHaveCount(0);
+}
+
 async function signOut(page: Page) {
   const signedOut = page.waitForResponse((response) => response.url().endsWith("/api/auth/logout/") && response.ok());
   await page.locator("header").getByRole("button", { name: "Se déconnecter", exact: true }).click();
@@ -131,7 +148,7 @@ for (const mode of ["Bureau", "Mobile"] as const) {
       let readHeld = false;
       let resets = 0;
       try {
-        await withSkippedTutorial(context, baseURL, async () => {
+        await withOwner(context, baseURL, async () => {
           await page.route(`**${tutorialEndpoint}`, async (route) => {
             const request = route.request();
             if (request.method() === "GET" && !readHeld) {
@@ -183,18 +200,39 @@ for (const mode of ["Bureau", "Mobile"] as const) {
           await expectPopoverInViewport(page);
           expect(resets).toBe(2);
 
-          await openDashboard(page);
-          await page.reload({ waitUntil: "domcontentloaded" });
-          await expect(page.getByRole("dialog", { name: resume })).toBeVisible();
+          await expectNoAutoTutorial(page);
           expect(resets).toBe(2);
-        });
+        }, { skipped: true });
       } finally {
         releaseRead.release();
         failReset.release();
       }
     });
 
-    test("créer un service, retrouver son étape après reconnexion, passer et relancer", async ({ page, context, baseURL }, testInfo) => {
+    test("« Fermer » : la carte ne revient plus après reconnexion et le tutoriel reste lançable", async ({ page, context, baseURL }) => {
+      test.setTimeout(180_000);
+      await withOwner(context, baseURL, async (email) => {
+        await openDashboard(page);
+        const dialog = page.getByRole("dialog", { name: welcome });
+        await expect(dialog).toBeVisible({ timeout: 60_000 });
+        const answered = actionSaved(page, "start");
+        await dialog.getByRole("button", { name: "Fermer", exact: true }).click();
+        expect(await (await answered).json()).toMatchObject({ tutorial: { status: "IN_PROGRESS" } });
+        await expect(dialog).toBeHidden();
+        await expect(page.locator(".driver-popover")).toHaveCount(0);
+
+        await signOut(page);
+        await authenticate(context, baseURL!, email);
+        await expectNoAutoTutorial(page);
+
+        const restarted = actionSaved(page, "reset");
+        await page.getByRole("main").getByRole("button", { name: "Revoir le tutoriel" }).click();
+        await restarted;
+        await expectPopoverInViewport(page);
+      });
+    });
+
+    test("créer un service, mettre en pause puis reprendre, passer et relancer", async ({ page, context, baseURL }, testInfo) => {
       test.setTimeout(180_000);
       const testEnv: NodeJS.ProcessEnv = { ...process.env, ALLOW_REMOTE_TEST_DATABASE: undefined };
       enforceTestDatabase(testEnv);
@@ -214,14 +252,6 @@ for (const mode of ["Bureau", "Mobile"] as const) {
 
         const dialog = page.getByRole("dialog", { name: welcome });
         await expect(dialog).toBeVisible({ timeout: 60_000 });
-        if (!mobile) {
-          await dialog.getByRole("button", { name: "Plus tard" }).click();
-          await expect(dialog).toBeHidden();
-          await signOut(page);
-          await authenticate(context, baseURL, email);
-          await openDashboard(page);
-          await expect(dialog).toBeVisible();
-        }
         await expect(dialog.getByRole("button", { name: "Commencer" })).toBeFocused();
         await dialog.getByRole("button", { name: "Commencer" }).press("Enter");
 
@@ -251,16 +281,7 @@ for (const mode of ["Bureau", "Mobile"] as const) {
         await page.keyboard.press("Escape");
         await paused;
         await expect(page.locator(".driver-popover")).toBeHidden();
-        await signOut(page);
-        await authenticate(context, baseURL, email);
-        await openDashboard(page);
-
-        const resumeDialog = page.getByRole("dialog", { name: resume });
-        await expect(resumeDialog).toBeVisible({ timeout: 30_000 });
-        await resumeDialog.getByRole("button", { name: "Reprendre" }).click();
-        if (!mobile) {
-          await page.getByRole("button", { name: "Ouvrir Équipe & Planning" }).click();
-        }
+        await page.getByRole("status").filter({ hasText: "mis en pause" }).getByRole("button", { name: "Reprendre" }).click();
         await expect(page).toHaveURL(/\/staff\//);
         await expect(page.getByText("Ajoutez une employée", { exact: true })).toBeVisible();
         const skipped = actionSaved(page, "skip");
@@ -274,7 +295,7 @@ for (const mode of ["Bureau", "Mobile"] as const) {
         expect(await readAfterSkip.json()).toMatchObject({
           tutorial: { status: "SKIPPED", lastStep: "staff" }, progress: { services: 1, staff: 0, appointments: 0 },
         });
-        await expect(page.getByRole("dialog", { name: /Bienvenue sur Rappel Beauty|Reprenons votre configuration/ })).toBeHidden();
+        await expect(page.getByRole("dialog", { name: welcome })).toBeHidden();
 
         const restartFromDashboard = page.getByRole("main").getByRole("button", { name: "Revoir le tutoriel" });
         await expect(restartFromDashboard).toBeInViewport();

@@ -6,7 +6,10 @@ import {
   emptyNavState,
   LOCK_BUSY_MESSAGE,
   NAV_FAILED_MESSAGE,
+  NAV_LEFT_MESSAGE,
   onboardingAccess,
+  PAUSED_MESSAGE,
+  shouldOfferWelcome,
   shouldReleaseExternal,
   startOutcome,
   trackPush,
@@ -22,6 +25,28 @@ const snapshot = (status: "NOT_STARTED" | "IN_PROGRESS" | "COMPLETED" | "SKIPPED
   tutorial: { status, lastStep: null, version: 1 },
   progress: { services: 0, staff: 0, staffWithSchedule: 0, resources: 0, appointments: 0 },
   eligible: true,
+});
+
+describe("shouldOfferWelcome : la carte de bienvenue n'est proposée qu'une fois", () => {
+  it("tutoriel jamais démarré : on la propose", () => {
+    expect(shouldOfferWelcome(snapshot("NOT_STARTED"), false)).toBe(true);
+  });
+
+  it.each(["IN_PROGRESS", "COMPLETED", "SKIPPED"] as const)(
+    "statut %s (carte déjà répondue, visite en pause ou close) : aucune carte automatique",
+    (status) => {
+      expect(shouldOfferWelcome(snapshot(status), false)).toBe(false);
+    },
+  );
+
+  it("report en session (écriture de « Fermer » échouée) : pas de retour dans le même onglet", () => {
+    expect(shouldOfferWelcome(snapshot("NOT_STARTED"), true)).toBe(false);
+  });
+
+  it("serveur non éligible ou sans ligne de tutoriel : rien", () => {
+    expect(shouldOfferWelcome({ ...snapshot("NOT_STARTED"), eligible: false }, false)).toBe(false);
+    expect(shouldOfferWelcome({ ...snapshot("NOT_STARTED"), tutorial: null }, false)).toBe(false);
+  });
 });
 
 describe("trackPush : une poussée n'est suivie que si le pathname change", () => {
@@ -84,6 +109,15 @@ describe("messages", () => {
   it("l'échec de navigation n'accuse ni le forfait ni les droits sans preuve", () => {
     expect(NAV_FAILED_MESSAGE).toBe("La page n’a pas pu s’afficher. Vous pouvez réessayer ou passer cette étape.");
     expect(NAV_FAILED_MESSAGE).not.toMatch(/forfait|droits/i);
+  });
+
+  it("la pause ne promet plus de reproposition automatique : « Reprendre » ou « Revoir le tutoriel »", () => {
+    expect(PAUSED_MESSAGE).toMatch(/mis en pause/);
+    expect(PAUSED_MESSAGE).toContain("« Reprendre »");
+    expect(PAUSED_MESSAGE).toContain("depuis le début avec « Revoir le tutoriel »");
+    expect(PAUSED_MESSAGE).not.toMatch(/reproposé|prochaine visite/i);
+    expect(NAV_LEFT_MESSAGE).toContain("« Reprendre »");
+    expect(NAV_LEFT_MESSAGE).not.toMatch(/quand vous voulez/i);
   });
 
   it("le verrou occupé explique la situation et promet la reprise", () => {

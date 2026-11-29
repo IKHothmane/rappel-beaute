@@ -1,14 +1,16 @@
-import { ChevronDown, ChevronLeft, ChevronRight, MapPin, NotebookPen } from "lucide-react";
+import { ArrowUp, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight, MapPin, NotebookPen } from "lucide-react";
 import type { MouseEvent } from "react";
 import {
   PROSPECT_STATUSES,
   SOURCE_LABEL,
   STATUS_LABEL,
   type Prospect,
+  type ProspectSort,
   type ProspectStatus,
 } from "@/lib/admin/prospects-client";
+import { districtLabel, parseProspectNotes, type ProspectNotesMeta } from "@/lib/prospects/notes-meta";
 import { cn } from "@/lib/utils";
-import { CategoryBadge, ProspectContactLinks, ProspectMapLink, STATUS_TONE } from "./prospect-contact";
+import { CategoryBadge, ProspectContactLinks, ProspectMapLink, ProspectTriageBadge, STATUS_TONE } from "./prospect-contact";
 
 type RowHandlers = {
   savingIds: ReadonlySet<string>;
@@ -52,71 +54,148 @@ export function ProspectStatusSelect({
   );
 }
 
-function NotesButton({ prospect, onOpenDetails, full = false }: { prospect: Prospect; onOpenDetails: RowHandlers["onOpenDetails"]; full?: boolean }) {
+/** « Notes » seulement si l'équipe a écrit quelque chose : les métadonnées d'import ne comptent pas. */
+function NotesButton({
+  prospect,
+  hasNotes,
+  onOpenDetails,
+  full = false,
+}: {
+  prospect: Prospect;
+  hasNotes: boolean;
+  onOpenDetails: RowHandlers["onOpenDetails"];
+  full?: boolean;
+}) {
   return (
     <button
       type="button"
       onClick={(e: MouseEvent<HTMLButtonElement>) => onOpenDetails(prospect, e.currentTarget)}
-      aria-label={`${prospect.notes ? "Modifier les notes" : "Ajouter une note"} : ${prospect.name}`}
+      aria-label={`${hasNotes ? "Modifier les notes" : "Ajouter une note"} : ${prospect.name}`}
       className={cn(
-        "inline-flex items-center justify-center gap-1.5 rounded-lg bg-white text-sm font-semibold text-slate-700 ring-1 ring-slate-200 transition hover:text-[#2F52B8] hover:ring-[#3B63D6] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3B63D6]",
+        "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-white text-sm font-semibold text-slate-700 ring-1 ring-slate-200 transition hover:text-[#2F52B8] hover:ring-[#3B63D6] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3B63D6]",
         full ? "h-11 px-4" : "h-9 px-3",
       )}
     >
       <NotebookPen className="h-4 w-4" aria-hidden />
-      {prospect.notes ? "Notes" : "Ajouter"}
+      {hasNotes ? "Notes" : "Ajouter"}
     </button>
   );
 }
 
-function Location({ prospect }: { prospect: Prospect }) {
+function cityLine(prospect: Prospect, meta: ProspectNotesMeta) {
+  return [prospect.city || "Ville inconnue", districtLabel(meta.district, prospect.city)].filter(Boolean).join(" · ");
+}
+
+function Location({ prospect, meta }: { prospect: Prospect; meta: ProspectNotesMeta }) {
   return (
     <div className="min-w-0 space-y-0.5">
-      <p className="truncate text-sm font-semibold text-slate-900">{prospect.city || "Ville inconnue"}</p>
-      {prospect.address ? <p className="line-clamp-2 text-xs text-slate-500">{prospect.address}</p> : null}
+      <p className="text-sm font-semibold text-slate-900 [overflow-wrap:anywhere]">{cityLine(prospect, meta)}</p>
+      {prospect.address ? (
+        <p className="line-clamp-2 text-xs text-slate-500 [overflow-wrap:anywhere]" title={prospect.address}>
+          {prospect.address}
+        </p>
+      ) : null}
       <ProspectMapLink prospect={prospect} />
     </div>
   );
 }
 
+type SortHandlers = {
+  sort?: ProspectSort;
+  onSort?: (sort: ProspectSort) => void;
+};
+
+/** En-tête triable : l'API ne trie le nom et la ville que dans l'ordre croissant, il n'y a donc pas d'inversion. */
+function SortableHeader({ column, label, hint, sort, onSort }: { column: "name" | "city"; label: string; hint: string } & SortHandlers) {
+  const active = sort === column;
+  const Icon = active ? ArrowUp : ArrowUpDown;
+  return (
+    <th scope="col" aria-sort={active ? "ascending" : undefined} className="px-3 py-1.5">
+      {onSort ? (
+        <button
+          type="button"
+          title={hint}
+          onClick={() => {
+            if (!active) onSort(column);
+          }}
+          className={cn(
+            "-mx-1.5 inline-flex h-8 items-center gap-1.5 rounded-md px-1.5 font-bold uppercase tracking-wider transition hover:bg-slate-200/70 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3B63D6]",
+            active && "text-slate-900",
+          )}
+        >
+          {label}
+          <Icon className={cn("h-3.5 w-3.5", !active && "opacity-50")} aria-hidden />
+        </button>
+      ) : (
+        label
+      )}
+    </th>
+  );
+}
+
 /** Tableau (écrans larges, à partir de lg où la barre latérale apparaît). */
-export function ProspectsTable({ items, savingIds, onStatusChange, onOpenDetails }: { items: Prospect[] } & RowHandlers) {
+export function ProspectsTable({
+  items,
+  savingIds,
+  onStatusChange,
+  onOpenDetails,
+  sort,
+  onSort,
+}: { items: Prospect[] } & RowHandlers & SortHandlers) {
+  const rows = items.map((prospect) => ({ prospect, meta: parseProspectNotes(prospect.notes) }));
+  // La colonne Notes ne s'élargit que si une fiche de la page a un texte à montrer.
+  const wideNotes = rows.some((row) => row.meta.teamNotes);
   return (
     <div className="hidden overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-100 lg:block">
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[920px] border-collapse text-left text-sm">
+        <table className="w-full min-w-[920px] table-fixed border-collapse text-left text-sm">
           <caption className="sr-only">Liste des prospects</caption>
+          <colgroup>
+            <col />
+            <col />
+            <col className="w-[290px]" />
+            <col className="w-[164px]" />
+            <col className={wideNotes ? "w-[170px] xl:w-[230px]" : "w-[132px]"} />
+          </colgroup>
           <thead>
             <tr className="bg-slate-100 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-              <th scope="col" className="px-4 py-3">Prospect</th>
-              <th scope="col" className="px-4 py-3">Localisation</th>
-              <th scope="col" className="px-4 py-3">Contact</th>
-              <th scope="col" className="w-44 px-4 py-3">Statut</th>
-              <th scope="col" className="w-56 px-4 py-3">Notes</th>
+              <SortableHeader column="name" label="Prospect" hint="Trier par nom" sort={sort} onSort={onSort} />
+              <SortableHeader column="city" label="Localisation" hint="Trier par ville" sort={sort} onSort={onSort} />
+              <th scope="col" className="px-3 py-1.5">Contact</th>
+              <th scope="col" className="px-3 py-1.5">Statut</th>
+              <th scope="col" className="px-3 py-1.5">Notes</th>
             </tr>
           </thead>
           <tbody>
-            {items.map((p) => (
+            {rows.map(({ prospect: p, meta }) => (
               <tr key={p.id} className="border-t border-slate-100 align-top transition-colors hover:bg-slate-50/70">
-                <th scope="row" className="max-w-[16rem] px-4 py-3 text-left font-normal">
-                  <p className="font-bold text-slate-900 [overflow-wrap:anywhere]">{p.name}</p>
+                <th scope="row" className="px-3 py-2.5 text-left font-normal">
+                  <p className="font-bold leading-snug text-slate-900 [overflow-wrap:anywhere]">{p.name}</p>
                   <div className="mt-1 flex flex-wrap items-center gap-1.5">
                     <CategoryBadge category={p.category} />
+                    <ProspectTriageBadge triage={meta.triage} />
                     <span className="text-[11px] text-slate-500">{SOURCE_LABEL[p.source] ?? p.source}</span>
                   </div>
                 </th>
-                <td className="max-w-[15rem] px-4 py-3">
-                  <Location prospect={p} />
+                <td className="px-3 py-2.5">
+                  <Location prospect={p} meta={meta} />
                 </td>
-                <td className="max-w-[18rem] px-4 py-3">
+                <td className="px-3 py-2">
                   <ProspectContactLinks prospect={p} variant="table" />
                 </td>
-                <td className="px-4 py-3">
-                  <ProspectStatusSelect prospect={p} saving={savingIds.has(p.id)} onChange={(s) => onStatusChange(p, s)} />
+                <td className="px-3 py-2">
+                  <ProspectStatusSelect
+                    prospect={p}
+                    saving={savingIds.has(p.id)}
+                    onChange={(s) => onStatusChange(p, s)}
+                    className="[&_select]:h-9"
+                  />
                 </td>
-                <td className="px-4 py-3">
-                  {p.notes ? <p className="mb-1.5 line-clamp-2 whitespace-pre-line text-xs text-slate-600">{p.notes}</p> : null}
-                  <NotesButton prospect={p} onOpenDetails={onOpenDetails} />
+                <td className="px-3 py-2">
+                  {meta.teamNotes ? (
+                    <p className="mb-1.5 line-clamp-2 whitespace-pre-line text-xs text-slate-600 [overflow-wrap:anywhere]">{meta.teamNotes}</p>
+                  ) : null}
+                  <NotesButton prospect={p} hasNotes={Boolean(meta.teamNotes)} onOpenDetails={onOpenDetails} />
                 </td>
               </tr>
             ))}
@@ -131,38 +210,46 @@ export function ProspectsTable({ items, savingIds, onStatusChange, onOpenDetails
 export function ProspectsCards({ items, savingIds, onStatusChange, onOpenDetails }: { items: Prospect[] } & RowHandlers) {
   return (
     <ul className="grid gap-3 md:grid-cols-2 lg:hidden" aria-label="Liste des prospects">
-      {items.map((p) => (
-        <li key={p.id} className="flex">
-          <article className="flex w-full min-w-0 flex-col rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-100">
-            <div className="flex items-start justify-between gap-2">
-              <h3 className="min-w-0 text-base font-bold text-slate-900 [overflow-wrap:anywhere]">{p.name}</h3>
-              <CategoryBadge category={p.category} />
-            </div>
-            <p className="mt-1 flex items-start gap-1.5 text-sm text-slate-600">
-              <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden />
-              <span className="min-w-0">
-                <span className="font-semibold text-slate-800">{p.city || "Ville inconnue"}</span>
-                {p.address ? <span className="block text-xs text-slate-500">{p.address}</span> : null}
-              </span>
-            </p>
-            <ProspectMapLink prospect={p} className="mt-1 min-h-9 self-start" />
-            <div className="mt-2 border-t border-slate-100 pt-1">
-              <ProspectContactLinks prospect={p} variant="card" />
-            </div>
-            {p.notes ? <p className="mt-2 line-clamp-3 whitespace-pre-line rounded-lg bg-slate-50 p-2 text-xs text-slate-600">{p.notes}</p> : null}
-            <div className="mt-auto flex items-center gap-2 pt-3">
-              <ProspectStatusSelect
-                prospect={p}
-                saving={savingIds.has(p.id)}
-                onChange={(s) => onStatusChange(p, s)}
-                className="min-w-0 flex-1 [&_select]:h-11"
-              />
-              <NotesButton prospect={p} onOpenDetails={onOpenDetails} full />
-            </div>
-            <p className="mt-2 text-[11px] text-slate-400">Source : {SOURCE_LABEL[p.source] ?? p.source}</p>
-          </article>
-        </li>
-      ))}
+      {items.map((p) => {
+        const meta = parseProspectNotes(p.notes);
+        return (
+          <li key={p.id} className="flex">
+            <article className="flex w-full min-w-0 flex-col rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-100">
+              <h3 className="text-base font-bold leading-snug text-slate-900 [overflow-wrap:anywhere]">{p.name}</h3>
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                <CategoryBadge category={p.category} />
+                <ProspectTriageBadge triage={meta.triage} />
+              </div>
+              <p className="mt-2 flex items-start gap-1.5 text-sm text-slate-600">
+                <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden />
+                <span className="min-w-0 [overflow-wrap:anywhere]">
+                  <span className="font-semibold text-slate-800">{cityLine(p, meta)}</span>
+                  {p.address ? <span className="block text-xs text-slate-500">{p.address}</span> : null}
+                </span>
+              </p>
+              <ProspectMapLink prospect={p} className="mt-1 min-h-11 self-start" />
+              <div className="mt-2 border-t border-slate-100 pt-1">
+                <ProspectContactLinks prospect={p} variant="card" />
+              </div>
+              {meta.teamNotes ? (
+                <p className="mt-2 line-clamp-3 whitespace-pre-line rounded-lg bg-slate-50 p-2 text-xs text-slate-600 [overflow-wrap:anywhere]">
+                  {meta.teamNotes}
+                </p>
+              ) : null}
+              <div className="mt-auto flex items-center gap-2 pt-3">
+                <ProspectStatusSelect
+                  prospect={p}
+                  saving={savingIds.has(p.id)}
+                  onChange={(s) => onStatusChange(p, s)}
+                  className="min-w-0 flex-1 [&_select]:h-11"
+                />
+                <NotesButton prospect={p} hasNotes={Boolean(meta.teamNotes)} onOpenDetails={onOpenDetails} full />
+              </div>
+              <p className="mt-2 text-[11px] text-slate-400">Source : {SOURCE_LABEL[p.source] ?? p.source}</p>
+            </article>
+          </li>
+        );
+      })}
     </ul>
   );
 }

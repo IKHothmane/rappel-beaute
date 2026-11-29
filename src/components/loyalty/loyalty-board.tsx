@@ -34,7 +34,7 @@ import { readRecentScans, rememberRecentScan } from "@/components/loyalty/recent
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { updateProgram } from "@/modules/loyalty/service";
-import type { LoyaltyJournalItem, LoyaltyProgramConfig } from "@/types/loyalty";
+import type { LoyaltyProgramConfig } from "@/types/loyalty";
 
 function rewardSummary(program: LoyaltyProgramConfig | null) {
   if (!program) return "—";
@@ -68,15 +68,6 @@ function activityWhen(iso: string) {
   });
 }
 
-function relativeWhen(iso: string) {
-  const diff = Date.now() - new Date(iso).getTime();
-  const mins = Math.max(0, Math.round(diff / 60000));
-  if (mins < 1) return "à l’instant";
-  if (mins < 60) return `il y a ${mins} min`;
-  const hours = Math.round(mins / 60);
-  if (hours < 24) return `il y a ${hours} h`;
-  return activityWhen(iso);
-}
 
 function clientStatus(card: VisitCardRow) {
   const cycle = visitCycle(card.visits, card.visitsPerReward);
@@ -95,7 +86,6 @@ export function LoyaltyBoard({
   mergeEnabled,
   program,
   visitCards,
-  journal = [],
   membersThisMonth = 0,
   visitCardsTotal,
   onShowMore,
@@ -107,7 +97,6 @@ export function LoyaltyBoard({
   mergeEnabled: boolean;
   program: LoyaltyProgramConfig | null;
   visitCards: VisitCardRow[];
-  journal?: LoyaltyJournalItem[];
   membersThisMonth?: number;
   /** Nombre total de cartes de l'institut (peut dépasser les cartes chargées). */
   visitCardsTotal?: number;
@@ -127,6 +116,7 @@ export function LoyaltyBoard({
   const [scannedIds, setScannedIds] = useState<string[]>([]);
   const [mergeSource, setMergeSource] = useState<MergeDialogSource | null>(null);
   const [pendingSelectId, setPendingSelectId] = useState<string | null>(null);
+  const [pickRequest, setPickRequest] = useState<{ customerId: string; seq: number } | null>(null);
   const [cfgVisits, setCfgVisits] = useState("5");
   const [cfgLabel, setCfgLabel] = useState("Récompense");
   const [cfgKind, setCfgKind] = useState<"FREE_SERVICE" | "DISCOUNT" | "PERCENTAGE">("FREE_SERVICE");
@@ -224,31 +214,6 @@ export function LoyaltyBoard({
   }, [visitCards, visitCardsTotal, membersThisMonth]);
 
   const hasMoreCards = typeof visitCardsTotal === "number" && visitCardsTotal > visitCards.length;
-  const recentClients = scannedList.slice(0, 8);
-  const recentActivity = useMemo(() => {
-    if (journal.length > 0) {
-      return journal.slice(0, 6).map((item) => ({
-        id: item.id,
-        title:
-          item.type === "EARN"
-            ? "Passage / points"
-            : item.type === "REDEEM"
-              ? "Récompense accordée"
-              : "Mouvement fidélité",
-        detail: `${item.customerName}${item.reason ? ` · ${item.reason}` : ""}`,
-        when: relativeWhen(item.createdAt),
-      }));
-    }
-    return recentClients.slice(0, 6).map((card) => ({
-      id: card.id,
-      title: card.promoCode ? "Récompense accordée" : card.visits > 0 ? "Passage enregistré" : "Nouvelle cliente fidélité",
-      detail: card.promoCode
-        ? `${card.customerName} · ${card.promoCode}`
-        : `${card.customerName}${card.visits > 0 ? ` · ${visitCycle(card.visits, card.visitsPerReward)}e passage` : ""}`,
-      when: relativeWhen(card.lastActivityAt || card.createdAt),
-    }));
-  }, [journal, recentClients]);
-
   useEffect(() => {
     const tick = () => {
       if (document.visibilityState !== "visible") return;
@@ -328,6 +293,12 @@ export function LoyaltyBoard({
 
   function selectCustomer(card: VisitCardRow) {
     rememberScan(card.customerId);
+  }
+
+  /** Clic dans la liste : la cliente est aussi préparée dans « Ajouter passage ». */
+  function pickCustomer(card: VisitCardRow) {
+    selectCustomer(card);
+    setPickRequest((previous) => ({ customerId: card.customerId, seq: (previous?.seq ?? 0) + 1 }));
   }
 
   // Après une fusion, la fiche survivante n'est dans la liste qu'après le rafraîchissement : on la sélectionne alors.
@@ -488,6 +459,7 @@ export function LoyaltyBoard({
                   onRefresh();
                 }}
                 canRevoke={canWrite}
+                pickRequest={pickRequest}
                 focusedCustomer={focused ? { id: focused.customerId, name: focused.customerName } : undefined}
               />
             )}
@@ -779,7 +751,7 @@ export function LoyaltyBoard({
                               "cursor-pointer transition hover:bg-[#FFF7FB]",
                               focusId === card.customerId && "bg-[#FFF4F8]",
                             )}
-                            onClick={() => selectCustomer(card)}
+                            onClick={() => pickCustomer(card)}
                             onDoubleClick={() => router.push(`/customers/${card.customerId}/`)}
                           >
                             <td className="px-5 py-3">
@@ -837,28 +809,6 @@ export function LoyaltyBoard({
               ) : null}
             </section>
           </div>
-
-          <aside className="xl:col-span-4 xl:col-start-9 xl:row-start-2">
-            <section className="rounded-[26px] border border-[#F0E7EB] bg-white p-5 shadow-sm">
-              <h3 className="text-base font-bold text-[#30202C]">Dernières activités</h3>
-              <ul className="mt-4 space-y-4">
-                {recentActivity.length === 0 ? (
-                  <li className="text-sm text-[#765E6B]">Aucune activité récente.</li>
-                ) : (
-                  recentActivity.map((item) => (
-                    <li key={item.id} className="flex gap-3">
-                      <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-[#981C52]" />
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-[#30202C]">{item.title}</p>
-                        <p className="truncate text-xs text-[#765E6B]">{item.detail}</p>
-                        <p className="mt-0.5 text-[11px] text-slate-400">{item.when}</p>
-                      </div>
-                    </li>
-                  ))
-                )}
-              </ul>
-            </section>
-          </aside>
         </div>
 
       {mergeSource ? (

@@ -11,6 +11,33 @@ function paymentState(amountDue: number, netPaid: number): AppointmentPaymentSta
   return "unpaid";
 }
 
+/**
+ * Vente boutique rattachée à un rendez-vous : sa facture et son règlement n'entrent jamais dans le
+ * solde de la prestation. Une facture boutique est celle qu'une PosSale référence (jamais les notes).
+ * Les arguments sont des références SQL écrites dans le code, jamais des valeurs reçues.
+ */
+export function shopInvoiceSql(invoiceIdRef: string): string {
+  return `EXISTS (SELECT 1 FROM "PosSale" ps WHERE ps."invoiceId" = ${invoiceIdRef})`;
+}
+
+/**
+ * Règlement boutique : celui de la vente (PosSale."paymentId", porté par sa facture) ou un
+ * remboursement de ce règlement (le remboursement n'a pas d'invoiceId : on passe par
+ * parentPaymentId). Un règlement de prestation rattaché par erreur à une facture boutique n'en est
+ * pas un. Avec `saleInvoiceIdRef`, limite à la vente de cette facture.
+ */
+export function shopPaymentSql(paymentAlias: string, saleInvoiceIdRef?: string): string {
+  return `EXISTS (
+    SELECT 1 FROM "Payment" sp
+    JOIN "PosSale" ps ON ps."invoiceId" = sp."invoiceId"
+      AND (ps."paymentId" = sp.id OR ps."paymentId" IS NULL)
+    WHERE sp.id IN (
+      ${paymentAlias}.id,
+      CASE WHEN ${paymentAlias}.kind = 'REFUND' THEN ${paymentAlias}."parentPaymentId" END
+    )${saleInvoiceIdRef ? ` AND ps."invoiceId" = ${saleInvoiceIdRef}` : ""}
+  )`;
+}
+
 export type AppointmentRow = {
   id: string;
   organizationId: string;
@@ -71,6 +98,7 @@ const SELECT = `
       WHERE i."appointmentId" = a.id
         AND i."organizationId" = a."organizationId"
         AND i.status <> 'VOID'
+        AND NOT ${shopInvoiceSql("i.id")}
       ORDER BY i."createdAt" DESC
       LIMIT 1
     ), a.price::text) AS "amountDue",
@@ -82,6 +110,7 @@ const SELECT = `
       WHERE p."appointmentId" = a.id
         AND p."organizationId" = a."organizationId"
         AND p.status = 'COMPLETED'
+        AND NOT ${shopPaymentSql("p")}
     ), '0') AS "netPaid",
     a.deposit::text,
     a."depositState"::text AS "depositState",

@@ -30,6 +30,7 @@ import {
   importProspects,
   listProspects,
   listProspectsForExport,
+  listProspectsForMap,
   ProspectDuplicateError,
   ProspectSyncBusyError,
   syncOsmProspects,
@@ -301,6 +302,36 @@ describe.skipIf(!adminUrl)("prospects : base PostgreSQL et rôles", () => {
     expect(byCity.lastSyncedAt).not.toBeNull();
     const like = await asPlatform(() => listProspects({ search: "%", page: 1, pageSize: 50, sort: "name" }));
     expect(like.total).toBe(0);
+  });
+
+  it("carte : colonnes ou ligne GPS d'import, filtres et plafond, sans écrire les colonnes", async () => {
+    await sync([osmRow({ sourceRef: "node/990050", name: "PGTEST Carte A", latitude: 33.5, longitude: -7.5 })]);
+    const marker = "[RB-VILLETEST:node/990051]";
+    const fixtures: [string, string, string | null][] = [
+      ["prsp_pgmapb", "PGTEST Carte B", `${marker}\nGPS : 34.0, -6.8`],
+      ["prsp_pgmapc", "PGTEST Carte C", "GPS : 34.0, -6.8"],
+      ["prsp_pgmapd", "PGTEST Carte D", `${marker}\nGPS : 99.0, -6.8`],
+      ["prsp_pgmape", "PGTEST Carte E", null],
+    ];
+    for (const [id, name, notes] of fixtures) {
+      await admin.query(
+        `INSERT INTO "Prospect"(id, source, name, category, notes, "updatedAt") VALUES ($1, 'CSV', $2, 'spa', $3, now())`,
+        [id, name, notes],
+      );
+    }
+
+    const result = await asPlatform(() => listProspectsForMap({ search: "PGTEST Carte" }));
+    expect(result).toMatchObject({ total: 5, withoutPosition: 3, truncated: false });
+    expect(result.points.map((point) => [point.name, point.latitude, point.longitude])).toEqual([
+      ["PGTEST Carte A", 33.5, -7.5],
+      ["PGTEST Carte B", 34, -6.8],
+    ]);
+    expect(await asPlatform(() => listProspectsForMap({ search: "PGTEST Carte", category: "spa" }, 1))).toMatchObject({
+      total: 4, truncated: true,
+    });
+    expect((await asPlatform(() => listProspectsForMap({}))).total).toBeGreaterThanOrEqual(5);
+    const stored = await admin.query(`SELECT latitude, longitude FROM "Prospect" WHERE id = 'prsp_pgmapb'`);
+    expect(stored.rows[0]).toEqual({ latitude: null, longitude: null });
   });
 
   it("rappel_app, rappel_public et rappel_job n'ont aucun accès à la table", async () => {

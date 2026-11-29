@@ -98,6 +98,22 @@ export type ProspectListQuery = ProspectListFilters & {
   sort: ProspectSort;
 };
 
+/** Point de la carte : seuls ces champs quittent le serveur (jamais les notes). */
+export type ProspectMapPoint = Pick<ProspectDto, "id" | "name" | "category" | "status" | "city" | "phone"> & {
+  latitude: number;
+  longitude: number;
+};
+
+export type ProspectMapResult = {
+  points: ProspectMapPoint[];
+  /** Fiches correspondant aux filtres. */
+  total: number;
+  /** Fiches filtrées sans position exploitable (minorant si `truncated`). */
+  withoutPosition: number;
+  /** Plafond de lignes atteint : des fiches pouvant avoir une position n'ont pas été lues. */
+  truncated: boolean;
+};
+
 export type ProspectStats = {
   total: number;
   withPhone: number;

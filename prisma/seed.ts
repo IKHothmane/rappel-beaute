@@ -120,10 +120,12 @@ async function seedOrgSubscription(orgId: string) {
     `INSERT INTO "Subscription" (
       id, "organizationId", "planId", status, "priceSnapshot", "currencySnapshot",
       "startedAt", "currentPeriodStart", "currentPeriodEnd", "updatedAt"
-    ) VALUES ('sub_institut_royal', $1, 'plan_institut', 'ACTIVE', 799, 'MAD', $2, $2, $3, NOW())
+    )
+    SELECT 'sub_institut_royal', $1, id, 'ACTIVE', price, currency, $2, $2, $3, NOW()
+    FROM "Plan"
+    WHERE code = 'INSTITUT'
     ON CONFLICT (id) DO UPDATE SET
       "planId" = EXCLUDED."planId",
-      "priceSnapshot" = EXCLUDED."priceSnapshot",
       status = 'ACTIVE',
       "currentPeriodEnd" = EXCLUDED."currentPeriodEnd",
       "updatedAt" = NOW()`,

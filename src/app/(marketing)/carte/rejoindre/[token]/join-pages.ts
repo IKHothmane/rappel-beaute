@@ -246,8 +246,6 @@ input:not([type=checkbox]){display:block;width:100%;min-height:50px;margin-top:6
 input::placeholder{color:#A58B99}
 input:not([type=checkbox]):focus{border-color:#A83E70;outline:3px solid rgba(168,62,112,.22);outline-offset:0}
 .help{display:block;margin-top:4px;font-size:.8125rem;font-weight:400;color:#7A6270}
-.consent{display:flex;align-items:flex-start;gap:10px;margin:2px 0 16px;padding:12px;border-radius:14px;background:#FFF5F9;border:1px solid #F3D6E4;font-size:.875rem;font-weight:400;color:#5E4A56;cursor:pointer}
-.consent input{flex:none;width:20px;height:20px;min-height:0;margin:2px 0 0;accent-color:#A83E70}
 button.btn{width:100%;margin-top:4px;border:0;font:inherit;font-weight:700;cursor:pointer}
 button:disabled{opacity:.6;cursor:wait}
 button:focus-visible,input:focus-visible{outline:3px solid #A83E70;outline-offset:3px}
@@ -277,7 +275,6 @@ export function directEnrollPage({ token, organizationName }: { token: string; o
     <label class="field">Nom <input name="lastName" autocomplete="family-name" maxlength="40" minlength="2" data-kind="name" placeholder="Alami" required></label>
   </div>
   <label class="field">Téléphone (WhatsApp) <input name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="10" minlength="8" pattern="[0-9]{8,10}" title="8 à 10 chiffres, sans espace" placeholder="0612345678" required><span class="help">10 chiffres maximum, sans espace.</span></label>
-  <label class="consent"><input name="marketingWhatsappConsent" type="checkbox"><span>J’accepte de recevoir les offres de l’institut sur WhatsApp. (facultatif)</span></label>
   <button class="btn" type="submit">Créer ma carte</button>
 </form>
 <p id="notice" role="status" aria-live="polite"></p>
@@ -316,7 +313,6 @@ export function directEnrollPage({ token, organizationName }: { token: string; o
     notice.textContent = "";
     try {
       var fields = Object.fromEntries(new FormData(form));
-      fields.marketingWhatsappConsent = Boolean(fields.marketingWhatsappConsent);
       var response = await fetch("/api/public/loyalty-join/", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(Object.assign(fields, { action: "enroll", token: form.dataset.token }))

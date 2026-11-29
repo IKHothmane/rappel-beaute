@@ -1,4 +1,4 @@
-import { ExternalLink, Globe, Mail, MapPinned, MessageCircle, Phone } from "lucide-react";
+import { AtSign, ExternalLink, Globe, Mail, MapPinned, MessageCircle, Phone } from "lucide-react";
 import {
   CATEGORY_LABEL,
   STATUS_LABEL,
@@ -13,6 +13,7 @@ import {
   type ProspectCategory,
   type ProspectStatus,
 } from "@/lib/admin/prospects-client";
+import { parseProspectNotes, type ProspectTriage } from "@/lib/prospects/notes-meta";
 import { cn } from "@/lib/utils";
 
 const EXTERNAL = { target: "_blank", rel: "noopener noreferrer" } as const;
@@ -40,22 +41,50 @@ export function StatusText({ status }: { status: ProspectStatus }) {
   );
 }
 
-/** Lien carte OpenStreetMap (coordonnées numériques valides uniquement). */
+const TRIAGE: Record<ProspectTriage, { label: string; hint: string; tone: string }> = {
+  review: { label: "À vérifier", hint: "Tri de l'import : activité à vérifier", tone: "bg-amber-50 text-amber-800 ring-amber-200" },
+  excluded: {
+    label: "Écarté au tri",
+    hint: "Écarté lors du tri initial de l'import, conservé dans la liste",
+    tone: "bg-slate-100 text-slate-600 ring-slate-300",
+  },
+};
+
+/** Avis du tri initial d'une fiche importée (rien pour une fiche retenue). */
+export function ProspectTriageBadge({ triage }: { triage: ProspectTriage | null }) {
+  if (!triage) return null;
+  const { label, hint, tone } = TRIAGE[triage];
+  return (
+    <span title={hint} className={cn("inline-flex shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-semibold ring-1 ring-inset", tone)}>
+      {label}
+    </span>
+  );
+}
+
+/**
+ * Lien carte : OpenStreetMap si la fiche a des coordonnées numériques valides, sinon la recherche
+ * Google Maps trouvée dans les notes d'import.
+ */
 export function ProspectMapLink({ prospect, className }: { prospect: Prospect; className?: string }) {
-  const href = osmMapHref(prospect.latitude, prospect.longitude);
+  const osm = osmMapHref(prospect.latitude, prospect.longitude);
+  const href = osm ?? parseProspectNotes(prospect.notes).mapsHref;
   if (!href) return null;
   return (
     <a
       href={href}
       {...EXTERNAL}
-      aria-label={`Voir ${prospect.name} sur la carte OpenStreetMap (nouvel onglet)`}
+      aria-label={
+        osm
+          ? `Voir ${prospect.name} sur la carte OpenStreetMap (nouvel onglet)`
+          : `Rechercher ${prospect.name} sur Google Maps (nouvel onglet)`
+      }
       className={cn(
         "inline-flex items-center gap-1 text-xs font-semibold text-[#2F52B8] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3B63D6]",
         className,
       )}
     >
       <MapPinned className="h-3.5 w-3.5" aria-hidden />
-      Voir sur la carte
+      {osm ? "Voir sur la carte" : "Google Maps"}
     </a>
   );
 }
@@ -86,17 +115,19 @@ export function WhatsAppLink({ prospect, compact = false }: { prospect: Prospect
 
 /**
  * Coordonnées d'un prospect. Données issues d'OSM/CSV : seuls des liens tel:, mailto: et http(s) sûrs sont rendus,
- * le reste s'affiche en texte brut.
+ * le reste s'affiche en texte brut. Les réseaux sociaux viennent des notes d'import (hôtes en liste blanche).
  */
 export function ProspectContactLinks({ prospect, variant }: { prospect: Prospect; variant: "table" | "card" }) {
   const tel = telHref(prospect.phone);
   const mail = mailtoHref(prospect.email);
   const site = safeWebsiteHref(prospect.website);
+  const { socials, unlinkedSocials } = parseProspectNotes(prospect.notes);
+  const hasSocials = socials.length > 0 || unlinkedSocials.length > 0;
   const card = variant === "card";
   const row = cn("flex min-w-0 items-center gap-2", card ? "min-h-11" : "min-h-7");
   const icon = "h-4 w-4 shrink-0 text-slate-400";
 
-  if (!prospect.phone && !prospect.email && !prospect.website) {
+  if (!prospect.phone && !prospect.email && !prospect.website && !hasSocials) {
     return <p className="text-xs text-slate-400">Aucune coordonnée</p>;
   }
 
@@ -149,6 +180,29 @@ export function ProspectContactLinks({ prospect, variant }: { prospect: Prospect
               {prospect.website}
             </span>
           )}
+        </li>
+      ) : null}
+      {hasSocials ? (
+        <li className={row}>
+          <AtSign className={icon} aria-hidden />
+          <span className={cn("flex min-w-0 flex-wrap items-center", card ? "gap-x-4" : "gap-x-3")}>
+            {socials.map((social) => (
+              <a
+                key={social.network}
+                href={social.href}
+                {...EXTERNAL}
+                className={cn(linkCls, "inline-flex items-center text-[13px] font-semibold", card && "min-h-11")}
+                aria-label={`${social.label} de ${prospect.name} (nouvel onglet)`}
+              >
+                {social.label}
+              </a>
+            ))}
+            {unlinkedSocials.map((social) => (
+              <span key={social.network} className="min-w-0 max-w-full truncate text-[13px] text-slate-600" title="Lien non valide">
+                {social.label} : {social.value}
+              </span>
+            ))}
+          </span>
         </li>
       ) : null}
     </ul>

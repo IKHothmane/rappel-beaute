@@ -13,7 +13,7 @@ afterEach(() => {
   releaseTourLock("agenda");
 });
 
-describe("report « Plus tard » (sessionStorage)", () => {
+describe("report en session de la carte de bienvenue (sessionStorage)", () => {
   it("la clé est propre à l'utilisatrice (deux comptes sur un même onglet ne se mélangent pas)", () => {
     expect(tutorialDeferralKey("u1")).toBe("rb:tutorial-later:u1");
     expect(tutorialDeferralKey("u1")).not.toBe(tutorialDeferralKey("u2"));

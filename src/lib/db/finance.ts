@@ -1,6 +1,6 @@
 import { randomBytes } from "crypto";
 import type { PoolClient } from "pg";
-import { promotionDiscount } from "@/lib/db/appointments";
+import { promotionDiscount, shopInvoiceSql, shopPaymentSql } from "@/lib/db/appointments";
 import { pool } from "@/lib/db/pool";
 import type {
   AppointmentPaymentSummary,
@@ -495,11 +495,17 @@ async function insertCashTxnForPayment(
   );
 }
 
-export async function getAppointmentPaymentSummary(
+/**
+ * Solde de la prestation d'un rendez-vous, hors ventes boutique. Passer le client de la transaction
+ * quand le résultat conditionne une écriture.
+ */
+async function loadAppointmentBalance(
   organizationId: string,
   appointmentId: string,
-): Promise<AppointmentPaymentSummary | null> {
-  const apt = await pool.query<{
+  client?: PoolClient,
+): Promise<Omit<AppointmentPaymentSummary, "payments"> | null> {
+  const c = client ?? pool;
+  const apt = await c.query<{
     price: string;
     servicePrice: string | null;
     promotionType: string | null;
@@ -516,21 +522,27 @@ export async function getAppointmentPaymentSummary(
   if (!apt.rows[0]) return null;
 
   // Prefer invoice total (après promo) si facture émise
-  const inv = await pool.query<{ total: string }>(
-    `SELECT total::text FROM "Invoice"
-     WHERE "appointmentId" = $1 AND "organizationId" = $2
-       AND status <> 'VOID'
-     ORDER BY "createdAt" DESC LIMIT 1`,
+  const inv = await c.query<{ total: string }>(
+    `SELECT i.total::text FROM "Invoice" i
+     WHERE i."appointmentId" = $1 AND i."organizationId" = $2
+       AND i.status <> 'VOID'
+       AND NOT ${shopInvoiceSql("i.id")}
+     ORDER BY i."createdAt" DESC LIMIT 1`,
     [appointmentId, organizationId],
   );
 
-  const payments = await listPayments(organizationId, { appointmentId, limit: 100 });
-  const paid = payments
-    .filter((p) => p.kind !== "REFUND" && p.status === "COMPLETED")
-    .reduce((s, p) => s + p.amount, 0);
-  const refunded = payments
-    .filter((p) => p.kind === "REFUND" && p.status === "COMPLETED")
-    .reduce((s, p) => s + p.amount, 0);
+  const totals = await c.query<{ paid: string; refunded: string }>(
+    `SELECT
+       COALESCE(SUM(p.amount) FILTER (WHERE p.kind <> 'REFUND'), 0)::text AS paid,
+       COALESCE(SUM(p.amount) FILTER (WHERE p.kind = 'REFUND'), 0)::text AS refunded
+     FROM "Payment" p
+     WHERE p."appointmentId" = $1 AND p."organizationId" = $2
+       AND p.status = 'COMPLETED'
+       AND NOT ${shopPaymentSql("p")}`,
+    [appointmentId, organizationId],
+  );
+  const paid = parseFloat(totals.rows[0]?.paid ?? "0") || 0;
+  const refunded = parseFloat(totals.rows[0]?.refunded ?? "0") || 0;
   const netPaid = Math.round((paid - refunded) * 100) / 100;
   const ticket = parseFloat(apt.rows[0].price) || 0;
   const promoOff = promotionDiscount(
@@ -552,8 +564,18 @@ export async function getAppointmentPaymentSummary(
     refunded: Math.round(refunded * 100) / 100,
     netPaid,
     remaining,
-    payments,
   };
+}
+
+/** Les chiffres excluent la boutique ; la liste des règlements reste complète (ticket, historique). */
+export async function getAppointmentPaymentSummary(
+  organizationId: string,
+  appointmentId: string,
+): Promise<AppointmentPaymentSummary | null> {
+  const balance = await loadAppointmentBalance(organizationId, appointmentId);
+  if (!balance) return null;
+  const payments = await listPayments(organizationId, { appointmentId, limit: 100 });
+  return { ...balance, payments };
 }
 
 export async function listPayments(
@@ -716,35 +738,46 @@ export async function createPayments(
     }
   }
 
-  const apt = await pool.query<{
-    id: string;
-    customerId: string;
-    price: string;
-    status: string;
-  }>(
-    `SELECT id, "customerId", price::text, status::text
-     FROM "Appointment"
-     WHERE id = $1 AND "organizationId" = $2`,
-    [input.appointmentId, organizationId],
-  );
-  if (!apt.rows[0]) throw new Error("APPOINTMENT_NOT_FOUND");
-
   const needsCash = input.items.some((i) => i.method === "CASH");
-  const open = needsCash ? await getOpenSessionRow(organizationId) : null;
-  if (needsCash && !open) throw new Error("NO_OPEN_SESSION");
-
-  const summaryBefore = await getAppointmentPaymentSummary(organizationId, input.appointmentId);
-  const totalNew = input.items.reduce((s, i) => s + i.amount, 0);
-  if (summaryBefore && totalNew > summaryBefore.remaining + 0.01) {
-    throw new Error("OVERPAY");
-  }
-
   const createdIds: string[] = [];
+  let customerId = "";
+  let replayed = false;
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
 
-    for (let i = 0; i < input.items.length; i++) {
+    // Verrou du rendez-vous : deux encaissements simultanés ne peuvent pas lire le même reste.
+    const apt = await client.query<{ customerId: string }>(
+      `SELECT "customerId" FROM "Appointment"
+       WHERE id = $1 AND "organizationId" = $2
+       FOR NO KEY UPDATE`,
+      [input.appointmentId, organizationId],
+    );
+    if (!apt.rows[0]) throw new Error("APPOINTMENT_NOT_FOUND");
+    customerId = apt.rows[0].customerId;
+
+    // La même demande a pu être enregistrée pendant l'attente du verrou.
+    if (input.idempotencyKey) {
+      const existing = await client.query(
+        `SELECT 1 FROM "Payment" WHERE "organizationId" = $1 AND "idempotencyKey" = $2`,
+        [organizationId, input.idempotencyKey],
+      );
+      replayed = existing.rows.length > 0;
+    }
+
+    let open: Awaited<ReturnType<typeof getOpenSessionRow>> = null;
+    if (!replayed) {
+      open = needsCash ? await getOpenSessionRow(organizationId, client) : null;
+      if (needsCash && !open) throw new Error("NO_OPEN_SESSION");
+
+      const balance = await loadAppointmentBalance(organizationId, input.appointmentId, client);
+      const totalNew = input.items.reduce((s, i) => s + i.amount, 0);
+      if (balance && totalNew > balance.remaining + 0.01) {
+        throw new Error("OVERPAY");
+      }
+    }
+
+    for (let i = 0; !replayed && i < input.items.length; i++) {
       const line = input.items[i];
       const id = newId("pay");
       const key =
@@ -786,7 +819,7 @@ export async function createPayments(
           id,
           organizationId,
           input.appointmentId,
-          apt.rows[0].customerId,
+          customerId,
           line.amount,
           line.method,
           line.kind ?? "PAYMENT",
@@ -829,6 +862,7 @@ export async function createPayments(
 
   const summary = await getAppointmentPaymentSummary(organizationId, input.appointmentId);
   if (!summary) throw new Error("APPOINTMENT_NOT_FOUND");
+  if (replayed) return { payments: summary.payments, summary };
   const payments = summary.payments.filter((p) => createdIds.includes(p.id));
 
   // Mettre à jour le statut facture liée si elle existe
@@ -845,7 +879,7 @@ export async function createPayments(
       if (p.kind === "REFUND") continue;
       await earnPointsFromPayment({
         organizationId,
-        customerId: apt.rows[0].customerId,
+        customerId,
         paymentId: p.id,
         amountMad: p.amount,
         appointmentId: input.appointmentId,
@@ -1091,13 +1125,17 @@ export async function listBillableAppointments(
         WHERE i."appointmentId" = a.id
           AND i."organizationId" = a."organizationId"
           AND i.status <> 'VOID'
+          AND NOT ${shopInvoiceSql("i.id")}
         ORDER BY i."createdAt" DESC
         LIMIT 1
       ) AS "invoiceTotal",
       COALESCE((
         SELECT SUM(CASE WHEN p.kind = 'REFUND' THEN -p.amount ELSE p.amount END)
         FROM "Payment" p
-        WHERE p."appointmentId" = a.id AND p.status = 'COMPLETED'
+        WHERE p."appointmentId" = a.id
+          AND p."organizationId" = a."organizationId"
+          AND p.status = 'COMPLETED'
+          AND NOT ${shopPaymentSql("p")}
       ), 0)::text AS "netPaid"
      FROM "Appointment" a
      JOIN "Customer" c ON c.id = a."customerId"

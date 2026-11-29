@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
   auth: { kind: "ok" as "ok" | "anonymous" | "other-role" },
   list: vi.fn(),
   exportRows: vi.fn(),
+  mapPoints: vi.fn(),
   create: vi.fn(),
   update: vi.fn(),
   sync: vi.fn(),
@@ -38,6 +39,7 @@ vi.mock("@/lib/db/prospects", () => {
     ProspectNotFoundError,
     listProspects: h.list,
     listProspectsForExport: h.exportRows,
+    listProspectsForMap: h.mapPoints,
     createManualProspect: h.create,
     updateProspectTracking: h.update,
     syncOsmProspects: h.sync,
@@ -54,6 +56,7 @@ import { POST as importFilePost } from "@/app/api/admin/prospects/import-file/ro
 import { POST as importSheetPost } from "@/app/api/admin/prospects/import-sheet/route";
 import { GET as exportGet } from "@/app/api/admin/prospects/export.csv/route";
 import { GET as exportXlsxGet } from "@/app/api/admin/prospects/export.xlsx/route";
+import { GET as mapGet } from "@/app/api/admin/prospects/map/route";
 import { prospectsToXlsx } from "@/lib/prospects/xlsx";
 
 const SHEET_URL = "https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-Test/edit#gid=0";
@@ -107,11 +110,13 @@ describe("gardes d'accès", () => {
       expect((await syncPost(req("/api/admin/prospects/sync-osm/", { method: "POST", body: {} }))).status).toBe(expected);
       expect((await importPost(req("/api/admin/prospects/import-csv/", { method: "POST", body: { csv: "nom\nA\n" } }))).status).toBe(expected);
       expect((await exportXlsxGet(req("/api/admin/prospects/export.xlsx"))).status).toBe(expected);
+      expect((await mapGet(req("/api/admin/prospects/map/"))).status).toBe(expected);
       expect((await importFilePost(req("/api/admin/prospects/import-file/", { method: "POST", body: { filename: "a.csv", contentBase64: "bm9tCkE=" } }))).status).toBe(expected);
       expect((await importSheetPost(req("/api/admin/prospects/import-sheet/", { method: "POST", body: { url: SHEET_URL } }))).status).toBe(expected);
     }
     expect(h.list).not.toHaveBeenCalled();
     expect(h.exportRows).not.toHaveBeenCalled();
+    expect(h.mapPoints).not.toHaveBeenCalled();
     expect(h.create).not.toHaveBeenCalled();
     expect(h.update).not.toHaveBeenCalled();
     expect(h.sync).not.toHaveBeenCalled();
@@ -146,6 +151,38 @@ describe("GET /api/admin/prospects", () => {
     expect(res.headers.get("cache-control")).toContain("no-store");
     expect(h.list).toHaveBeenCalledWith({ search: "Salon", city: "Ville Alpha", category: "barber", has: "phone", page: 2, pageSize: 200, sort: "city" });
     expect(await res.json()).toEqual({ items: [], total: 0, page: 1, pageSize: 50, cities: [], stats: {}, lastSyncedAt: null });
+  });
+});
+
+describe("GET /api/admin/prospects/map", () => {
+  it("valide les filtres de la liste (400) avant toute lecture", async () => {
+    for (const query of ["category=perruque", "status=WON", "has=fax", `search=${"x".repeat(101)}`, `city=${"x".repeat(121)}`]) {
+      expect((await mapGet(req(`/api/admin/prospects/map/?${query}`))).status).toBe(400);
+    }
+    expect(h.mapPoints).not.toHaveBeenCalled();
+  });
+
+  it("transmet les filtres et renvoie le contrat, non mis en cache", async () => {
+    const payload = {
+      points: [{ id: "prsp_test01", name: "Salon Test A", category: "barber", status: "TO_CONTACT", city: "Ville Alpha", phone: null, latitude: 0.5, longitude: -0.5 }],
+      total: 2,
+      withoutPosition: 1,
+      truncated: false,
+    };
+    h.mapPoints.mockResolvedValueOnce(payload);
+    const res = await mapGet(req("/api/admin/prospects/map/?search=%20Salon%20&city=Ville%20Alpha&category=barber&status=all&has=phone"));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toContain("no-store");
+    expect(h.mapPoints).toHaveBeenCalledWith(expect.objectContaining({ search: "Salon", city: "Ville Alpha", category: "barber", has: "phone" }));
+    expect(h.mapPoints.mock.calls[0][0]).not.toHaveProperty("status");
+    expect(await res.json()).toEqual(payload);
+  });
+
+  it("500 sans détail technique si la lecture échoue", async () => {
+    h.mapPoints.mockRejectedValueOnce(new Error("connexion perdue 10.0.0.1"));
+    const res = await mapGet(req("/api/admin/prospects/map/"));
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "Carte des prospects indisponible." });
   });
 });
 

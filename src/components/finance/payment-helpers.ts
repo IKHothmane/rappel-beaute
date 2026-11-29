@@ -169,7 +169,8 @@ export function isPosPayment(p: PaymentItem) {
   const notes = (p.notes ?? "").toLowerCase();
   const label = (p.serviceName ?? "").toLowerCase();
   return (
-    notes.includes("pos") ||
+    // « pos » en mot entier : « Pose ratée » n'est pas un règlement boutique.
+    /(^|[^a-z0-9à-ÿ])pos(?![a-z0-9à-ÿ])/.test(notes) ||
     notes.includes("vente") ||
     label.includes("vente produits") ||
     label.includes("produits")
@@ -196,44 +197,52 @@ export type GroupedPaymentItem = PaymentItem & {
   groupParts?: { label: string; amount: number }[];
 };
 
+/** Anciens encaissements : service + produits d'une même cliente, à moins de 5 minutes. */
+function paidTogether(a: PaymentItem, b: PaymentItem) {
+  if (!a.customerId || a.customerId !== b.customerId) return false;
+  const delta = Math.abs(new Date(a.paidAt).getTime() - new Date(b.paidAt).getTime());
+  return delta <= 5 * 60 * 1000 && isPosPayment(a) !== isPosPayment(b);
+}
+
 /**
  * Rassemble service + produits du même client (même RDV, ou encaissés ensemble).
+ * Un groupe ne couvre jamais deux rendez-vous et ne contient aucun remboursement.
  */
 export function groupPaymentsByClient(rows: PaymentItem[]): GroupedPaymentItem[] {
   const sorted = sortPaymentsNewestFirst(rows);
   const used = new Set<string>();
   const out: GroupedPaymentItem[] = [];
+  const groupable = sorted.filter((item) => !isUnpaidDue(item) && item.kind !== "REFUND");
+  // Encaissement sans RDV proche de plusieurs rendez-vous : on ne devine pas le bon.
+  const ambiguous = new Set(
+    groupable
+      .filter(
+        (item) =>
+          !item.appointmentId &&
+          new Set(
+            groupable
+              .filter((other) => other.appointmentId && paidTogether(item, other))
+              .map((other) => other.appointmentId),
+          ).size > 1,
+      )
+      .map((item) => item.id),
+  );
 
   for (const payment of sorted) {
     if (used.has(payment.id)) continue;
-    if (isUnpaidDue(payment)) {
+    if (isUnpaidDue(payment) || payment.kind === "REFUND" || ambiguous.has(payment.id)) {
       out.push(payment);
       used.add(payment.id);
       continue;
     }
 
-    const siblings = sorted.filter((other) => {
-      if (other.id === payment.id || used.has(other.id) || isUnpaidDue(other)) return false;
-      if (
-        payment.appointmentId &&
-        other.appointmentId &&
-        payment.appointmentId === other.appointmentId
-      ) {
-        return true;
-      }
-      if (
-        payment.customerId &&
-        other.customerId &&
-        payment.customerId === other.customerId
-      ) {
-        const delta = Math.abs(
-          new Date(payment.paidAt).getTime() - new Date(other.paidAt).getTime(),
-        );
-        // Anciens encaissements : service + produits sans appointmentId commun
-        if (delta > 5 * 60 * 1000) return false;
-        return isPosPayment(payment) !== isPosPayment(other);
-      }
-      return false;
+    let appointmentId = payment.appointmentId;
+    const siblings = groupable.filter((other) => {
+      if (other.id === payment.id || used.has(other.id) || ambiguous.has(other.id)) return false;
+      if (appointmentId && other.appointmentId) return appointmentId === other.appointmentId;
+      if (!paidTogether(payment, other)) return false;
+      appointmentId ??= other.appointmentId;
+      return true;
     });
 
     const group = [payment, ...siblings];

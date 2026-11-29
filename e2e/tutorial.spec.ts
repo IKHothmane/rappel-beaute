@@ -19,7 +19,6 @@ import { enforceTestDatabase } from "../tests/helpers/test-database";
 
 const ENDPOINT = "/api/onboarding/tutorial/";
 const WELCOME = "Bienvenue sur Rappel Beauty !";
-const RESUME = "Reprenons votre configuration";
 
 const seeded = Boolean(process.env.DATABASE_TEST_URL?.trim());
 const fromEnv = Boolean(process.env.E2E_OWNER_EMAIL && process.env.E2E_OWNER_PASSWORD);
@@ -39,6 +38,8 @@ class TutorialMock {
   progress: Progress = { services: 0, staff: 0, staffWithSchedule: 0, resources: 0, appointments: 0 };
   reads = 0;
   writes: Write[] = [];
+  /** Écritures refusées (503) : l'état simulé ne change pas. */
+  failWrites = false;
 
   snapshot() {
     return { tutorial: { status: this.status, lastStep: this.lastStep, version: 1 }, progress: this.progress, eligible: this.eligible };
@@ -51,6 +52,10 @@ class TutorialMock {
     } else if (request.method() === "PATCH") {
       const body = request.postDataJSON() as Write;
       this.writes.push(body);
+      if (this.failWrites) {
+        await route.fulfill({ status: 503, contentType: "application/json", body: "{}" });
+        return;
+      }
       switch (body.action) {
         case "start": this.status = "IN_PROGRESS"; break;
         case "step": this.lastStep = body.step ?? this.lastStep; break;
@@ -171,6 +176,20 @@ async function openDashboard(page: Page, { expectRead = true } = {}) {
   await read;
 }
 
+/** Nouvelle visite du tableau de bord : une fois l'hôte chargé, ni carte ni bulle ne doivent apparaître seules. */
+async function expectNoAutoTutorial(page: Page) {
+  await openDashboard(page);
+  await expect(page.locator("main.rappel-dashboard-premium")).toBeVisible({ timeout: 30_000 });
+  await page.waitForLoadState("networkidle");
+  await page.waitForTimeout(1_000); // la carte se décide après la lecture et le chargement du forfait
+  await expect(page.getByRole("dialog", { name: WELCOME })).toHaveCount(0);
+  await expect(page.locator(".driver-popover")).toHaveCount(0);
+}
+
+function deferralKeys(page: Page) {
+  return page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith("rb:tutorial-later:")));
+}
+
 async function signOut(page: Page) {
   const done = page.waitForResponse((r) => r.url().endsWith("/api/auth/logout/") && r.ok());
   await page.locator("header").getByRole("button", { name: "Se déconnecter", exact: true }).click();
@@ -262,10 +281,11 @@ for (const viewport of [
 
       // Focus initial sur « Commencer », focus piégé dans la carte (Tab / Maj+Tab bouclent).
       const start = dialog.getByRole("button", { name: "Commencer" });
-      const later = dialog.getByRole("button", { name: "Plus tard" });
+      const close = dialog.getByRole("button", { name: "Fermer", exact: true });
+      await expect(dialog).toContainText("« Revoir le tutoriel »");
       await expect(start).toBeFocused();
       await page.keyboard.press("Tab");
-      await expect(later).toBeFocused();
+      await expect(close).toBeFocused();
       await page.keyboard.press("Shift+Tab");
       await expect(start).toBeFocused();
 
@@ -294,9 +314,7 @@ for (const viewport of [
       await expect(page.getByRole("status").filter({ hasText: "Tutoriel ignoré" })).toBeVisible();
 
       // Une nouvelle visite du tableau de bord ne repropose rien.
-      await openDashboard(page);
-      await expect(page.getByRole("dialog", { name: new RegExp(`${WELCOME}|${RESUME}`) })).toBeHidden();
-      await expect(page.locator(".driver-popover")).toBeHidden();
+      await expectNoAutoTutorial(page);
       expect(mock.status).toBe("SKIPPED");
 
       const restart = page.getByRole("main").getByRole("button", { name: "Revoir le tutoriel" });
@@ -309,43 +327,87 @@ for (const viewport of [
       await expectPopoverInViewport(page);
     });
 
-    test("Plus tard : rien n'est écrit, le report survit au rechargement et se termine à la déconnexion", async ({ page, context, baseURL }) => {
+    for (const gesture of ["bouton Fermer", "touche Échap", "clic sur le fond"] as const) {
+      test(`${gesture} : la réponse est enregistrée sans lancer la visite et la carte ne revient plus`, async ({ page, context, baseURL }) => {
+        await openDashboard(page);
+        const dialog = page.getByRole("dialog", { name: WELCOME });
+        await expect(dialog).toBeVisible({ timeout: 30_000 });
+        expect(mock.writes).toEqual([]);
+
+        if (gesture === "bouton Fermer") await dialog.getByRole("button", { name: "Fermer", exact: true }).click();
+        else if (gesture === "touche Échap") await page.keyboard.press("Escape");
+        // Coin opposé à l'origine : le fond couvre bien tout l'écran malgré html { zoom: 0.8 }.
+        else await page.mouse.click(viewport.size.width - 5, 5);
+        await expect(dialog).toBeHidden();
+        await saved(mock, "start");
+        await expect(page.locator(".driver-popover")).toHaveCount(0);
+
+        await expectNoAutoTutorial(page);
+        // Nouvelle session, sans report local (comme sur un autre appareil) : seul le statut serveur décide.
+        await signOut(page);
+        await login(context, baseURL!, accounts!.owner);
+        await expectNoAutoTutorial(page);
+        expect(await deferralKeys(page)).toHaveLength(0);
+        expect(mock.writes).toEqual([{ action: "start" }]);
+
+        await page.getByRole("main").getByRole("button", { name: "Revoir le tutoriel" }).click();
+        await saved(mock, "reset");
+        await expect(page.locator(".driver-popover")).toBeVisible({ timeout: 20_000 });
+        await expectPopoverInViewport(page);
+      });
+    }
+
+    test("sans réponse : un rechargement montre encore la carte, sans aucune écriture", async ({ page }) => {
       await openDashboard(page);
       const dialog = page.getByRole("dialog", { name: WELCOME });
       await expect(dialog).toBeVisible({ timeout: 30_000 });
-      await dialog.getByRole("button", { name: "Plus tard" }).click();
-      await expect(dialog).toBeHidden();
-
-      // Même onglet : sessionStorage garde le report. Aucun PATCH n'a été émis.
       await openDashboard(page);
-      await expect(dialog).toBeHidden();
+      await expect(dialog).toBeVisible({ timeout: 30_000 });
       expect(mock.writes).toEqual([]);
-      expect(await page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith("rb:tutorial-later:")))).toHaveLength(1);
+    });
 
-      // Nouvelle connexion : la carte revient (statut serveur toujours NOT_STARTED).
+    test("visite en pause (IN_PROGRESS) : aucune carte automatique ni écriture", async ({ page }) => {
+      mock.status = "IN_PROGRESS";
+      mock.lastStep = "staff";
+      await expectNoAutoTutorial(page);
+      expect(mock.writes).toEqual([]);
+      await expect(page.getByRole("main").getByRole("button", { name: "Revoir le tutoriel" })).toBeVisible();
+    });
+
+    test("Fermer sans enregistrement possible : aucun message d'erreur, report limité à la session", async ({ page, context, baseURL }) => {
+      mock.failWrites = true;
+      await openDashboard(page);
+      const dialog = page.getByRole("dialog", { name: WELCOME });
+      await expect(dialog).toBeVisible({ timeout: 30_000 });
+      const reread = page.waitForResponse((r) => r.url().endsWith(ENDPOINT) && r.request().method() === "GET");
+      await dialog.getByRole("button", { name: "Fermer", exact: true }).click();
+      await saved(mock, "start");
+      await reread; // l'hôte relit l'état après l'échec
+      await expect(dialog).toBeHidden();
+      await expect(page.getByText(/tutoriel n’est pas disponible/i)).toHaveCount(0);
+      expect(await deferralKeys(page)).toHaveLength(1);
+
+      await expectNoAutoTutorial(page);
       await signOut(page);
       await login(context, baseURL!, accounts!.owner);
       await openDashboard(page);
       await expect(dialog).toBeVisible({ timeout: 30_000 });
-      expect(mock.writes).toEqual([]);
-
-      // Échap = « Plus tard » (clavier).
-      await page.keyboard.press("Escape");
-      await expect(dialog).toBeHidden();
-      expect(mock.writes).toEqual([]);
+      expect(mock.writes).toEqual([{ action: "start" }]);
     });
 
     for (const exit of [
       { name: "Réglages", path: "/settings/" },
       { name: "Profil", path: "/profile/" },
     ]) {
-      test(`Plus tard : la déconnexion depuis ${exit.name} termine aussi le report`, async ({ page, context, baseURL }) => {
+      test(`la déconnexion depuis ${exit.name} efface aussi le report en session`, async ({ page, context, baseURL }) => {
+        mock.failWrites = true; // le report n'a d'effet visible que si la réponse n'a pas été enregistrée
         await openDashboard(page);
         const dialog = page.getByRole("dialog", { name: WELCOME });
         await expect(dialog).toBeVisible({ timeout: 30_000 });
-        await dialog.getByRole("button", { name: "Plus tard" }).click();
+        await dialog.getByRole("button", { name: "Fermer", exact: true }).click();
         await expect(dialog).toBeHidden();
-        expect(await page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith("rb:tutorial-later:")))).toHaveLength(1);
+        await saved(mock, "start");
+        expect(await deferralKeys(page)).toHaveLength(1);
 
         // Navigation interne (même onglet) : le report survit, puis la déconnexion du contenu de la page le termine.
         await page.goto(`${exit.path}?__host=app`, { waitUntil: "domcontentloaded" });
@@ -353,22 +415,18 @@ for (const viewport of [
         await page.getByRole("main").getByRole("button", { name: "Se déconnecter", exact: true }).click();
         await done;
         await expect(page).toHaveURL(/\/(connexion|login)\//);
-        expect(await page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith("rb:tutorial-later:")))).toHaveLength(0);
+        expect(await deferralKeys(page)).toHaveLength(0);
 
         await login(context, baseURL!, accounts!.owner);
         await openDashboard(page);
         await expect(dialog).toBeVisible({ timeout: 30_000 });
-        expect(mock.writes).toEqual([]);
+        expect(mock.writes).toEqual([{ action: "start" }]);
       });
     }
 
     test("étape réussie : l'événement de succès affiche le message puis « Étape suivante » mène à l'équipe", async ({ page }) => {
-      mock.status = "IN_PROGRESS";
-      mock.lastStep = "services";
       await openDashboard(page);
-      const resume = page.getByRole("dialog", { name: RESUME });
-      await expect(resume).toBeVisible({ timeout: 30_000 });
-      await resume.getByRole("button", { name: "Reprendre" }).click();
+      await page.getByRole("dialog", { name: WELCOME }).getByRole("button", { name: "Commencer" }).click({ timeout: 30_000 });
       await reachStep(page, viewport.mobile, SERVICES, "Créez votre premier service");
       await expect(page.getByRole("button", { name: "Étape suivante" })).toBeHidden();
 
@@ -389,27 +447,29 @@ for (const viewport of [
       await expect.poll(() => mock.writes.some((w) => w.action === "step" && w.step === "staff")).toBe(true);
     });
 
-    test("pause (Échap) puis reconnexion : la reprise revient à l'étape mémorisée", async ({ page, context, baseURL }) => {
-      mock.status = "IN_PROGRESS";
-      mock.lastStep = "staff";
+    test("pause (Échap) : « Reprendre » revient à l'étape, puis aucune carte automatique après reconnexion", async ({ page, context, baseURL }) => {
       mock.progress = { ...mock.progress, services: 1 };
       await openDashboard(page);
-      await page.getByRole("dialog", { name: RESUME }).getByRole("button", { name: "Reprendre" }).click({ timeout: 30_000 });
+      await page.getByRole("dialog", { name: WELCOME }).getByRole("button", { name: "Commencer" }).click({ timeout: 30_000 });
       await reachStep(page, viewport.mobile, STAFF, "Ajoutez une employée");
 
       await page.keyboard.press("Escape");
       await saved(mock, "pause");
       expect(mock.writes.filter((w) => w.action === "pause")).toEqual([{ action: "pause", step: "staff" }]);
       await expect(page.locator(".driver-popover")).toBeHidden();
-      await expect(page.getByRole("status").filter({ hasText: "mis en pause" })).toBeVisible();
+      const paused = page.getByRole("status").filter({ hasText: "mis en pause" });
+      await expect(paused).toContainText("« Revoir le tutoriel »");
 
+      await paused.getByRole("button", { name: "Reprendre" }).click();
+      await expect(page.getByText("Ajoutez une employée", { exact: true })).toBeVisible();
+      await expectPopoverInViewport(page);
+
+      await page.keyboard.press("Escape");
+      await expect.poll(() => mock.writes.filter((w) => w.action === "pause").length).toBe(2);
       await signOut(page);
       await login(context, baseURL!, accounts!.owner);
-      await openDashboard(page);
-      const resume = page.getByRole("dialog", { name: RESUME });
-      await expect(resume).toBeVisible({ timeout: 30_000 });
-      await resume.getByRole("button", { name: "Reprendre" }).click();
-      await reachStep(page, viewport.mobile, STAFF, "Ajoutez une employée");
+      await expectNoAutoTutorial(page);
+      expect(mock.status).toBe("IN_PROGRESS");
     });
 
     test("un non-propriétaire ne voit aucun tutoriel et n'appelle pas l'API", async ({ page, context, baseURL }) => {
@@ -420,7 +480,7 @@ for (const viewport of [
       await expect(page.locator("main.rappel-dashboard-premium")).toBeVisible({ timeout: 30_000 });
       await page.waitForLoadState("networkidle");
 
-      await expect(page.getByRole("dialog", { name: new RegExp(`${WELCOME}|${RESUME}`) })).toHaveCount(0);
+      await expect(page.getByRole("dialog", { name: WELCOME })).toHaveCount(0);
       await expect(page.locator(".driver-popover")).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Revoir le tutoriel" })).toHaveCount(0);
       expect(mock.reads, "le tutoriel ne lit rien pour un non-propriétaire").toBe(0);

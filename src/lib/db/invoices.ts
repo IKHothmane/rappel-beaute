@@ -10,6 +10,7 @@ import type {
   VoidInvoiceInput,
 } from "@/types/invoice";
 import { pool } from "@/lib/db/pool";
+import { shopInvoiceSql, shopPaymentSql } from "@/lib/db/appointments";
 
 function newId(prefix: string) {
   return `${prefix}_${randomBytes(8).toString("hex")}`;
@@ -50,24 +51,37 @@ function paidExpr(alias = "p") {
   return `COALESCE(SUM(CASE WHEN ${alias}.kind = 'REFUND' THEN -${alias}.amount ELSE ${alias}.amount END) FILTER (WHERE ${alias}.status = 'COMPLETED'), 0)`;
 }
 
+/**
+ * Règlements d'une facture. Facture boutique : seulement le règlement de sa vente et ses
+ * remboursements. Facture de prestation : les règlements de prestation liés à elle ou au RDV,
+ * y compris ceux qu'une facture boutique a reçus par erreur.
+ */
+function invoicePaymentSql(p: string, i: string): string {
+  return `${p}."organizationId" = ${i}."organizationId"
+    AND (${p}."invoiceId" = ${i}.id
+      OR (${i}."appointmentId" IS NOT NULL AND ${p}."appointmentId" = ${i}."appointmentId"))
+    AND CASE
+      WHEN ${shopInvoiceSql(`${i}.id`)} THEN ${shopPaymentSql(p, `${i}.id`)}
+      ELSE NOT ${shopPaymentSql(p)}
+        AND (${p}."invoiceId" = ${i}.id
+          OR ${p}."invoiceId" IS NULL
+          OR ${shopInvoiceSql(`${p}."invoiceId"`)})
+    END`;
+}
+
 async function computePaidForInvoice(
   invoiceId: string,
-  appointmentId: string | null,
   client?: PoolClient,
 ): Promise<{ paid: number; methods: string[] }> {
   const c = client ?? pool;
-  // Paiements liés à la facture OU au RDV (si pas encore reliés)
   const { rows } = await c.query<{ paid: string; methods: string | null }>(
     `SELECT
       ${paidExpr("p")}::text AS paid,
       STRING_AGG(DISTINCT p.method::text, ',') AS methods
-     FROM "Payment" p
-     WHERE p.status = 'COMPLETED'
-       AND (
-         p."invoiceId" = $1
-         OR ($2::text IS NOT NULL AND p."appointmentId" = $2 AND p."invoiceId" IS NULL)
-       )`,
-    [invoiceId, appointmentId],
+     FROM "Invoice" i
+     JOIN "Payment" p ON ${invoicePaymentSql("p", "i")}
+     WHERE i.id = $1 AND p.status = 'COMPLETED'`,
+    [invoiceId],
   );
   return {
     paid: Math.round((parseFloat(rows[0]?.paid ?? "0") || 0) * 100) / 100,
@@ -130,7 +144,7 @@ async function getInvoiceKpis(organizationId: string): Promise<InvoiceKpis> {
     unpaidCount: string;
   }>(
     `WITH inv AS (
-      SELECT i.id, i.total, i.status, i."appointmentId",
+      SELECT i.id, i."organizationId", i.total, i.status, i."appointmentId",
         COALESCE(i."issuedAt", i."createdAt") AS ts
       FROM "Invoice" i
       WHERE i."organizationId" = $1
@@ -142,8 +156,7 @@ async function getInvoiceKpis(organizationId: string): Promise<InvoiceKpis> {
           SELECT ${paidExpr("p")}
           FROM "Payment" p
           WHERE p.status = 'COMPLETED'
-            AND (p."invoiceId" = inv.id
-              OR (inv."appointmentId" IS NOT NULL AND p."appointmentId" = inv."appointmentId" AND p."invoiceId" IS NULL))
+            AND ${invoicePaymentSql("p", "inv")}
         ), 0) AS paid
       FROM inv
     )
@@ -278,7 +291,7 @@ export async function listInvoices(
     conditions.push(`EXISTS (
       SELECT 1 FROM "Payment" p
       WHERE p.status = 'COMPLETED' AND p.method = $${pi}::"PaymentMethod"
-        AND (p."invoiceId" = i.id OR (i."appointmentId" IS NOT NULL AND p."appointmentId" = i."appointmentId"))
+        AND ${invoicePaymentSql("p", "i")}
     )`);
     params.push(opts.method);
     pi++;
@@ -313,10 +326,7 @@ export async function listInvoices(
 
   const items: InvoiceListItem[] = [];
   for (const row of listRes.rows) {
-    const { paid, methods } = await computePaidForInvoice(
-      row.id as string,
-      (row.appointmentId as string) ?? null,
-    );
+    const { paid, methods } = await computePaidForInvoice(row.id as string);
     items.push(mapListRow(row as Record<string, unknown>, paid, methods));
   }
 
@@ -364,7 +374,7 @@ export async function getInvoiceById(
 
   const [items, pay] = await Promise.all([
     loadItems(invoiceId),
-    computePaidForInvoice(invoiceId, rows[0].appointmentId),
+    computePaidForInvoice(invoiceId),
   ]);
 
   const base = mapListRow(rows[0] as Record<string, unknown>, pay.paid, pay.methods);
@@ -582,13 +592,9 @@ export async function issueInvoiceFromAppointment(
     }
 
     // Lier les paiements du RDV à la facture
-    await client.query(
-      `UPDATE "Payment" SET "invoiceId" = $1
-       WHERE "appointmentId" = $2 AND "organizationId" = $3 AND "invoiceId" IS NULL`,
-      [invoiceId, input.appointmentId, organizationId],
-    );
+    await linkServicePayments(organizationId, invoiceId, input.appointmentId, client);
 
-    const pay = await computePaidForInvoice(invoiceId, input.appointmentId, client);
+    const pay = await computePaidForInvoice(invoiceId, client);
     const status = statusFromPaid(total, pay.paid, "ISSUED");
     await client.query(
       `UPDATE "Invoice" SET status = $1::"InvoiceStatus", "updatedAt" = NOW() WHERE id = $2`,
@@ -619,6 +625,23 @@ export async function issueInvoiceFromAppointment(
   return { invoice, created: true };
 }
 
+/** Rattache à une facture de prestation les règlements du RDV encore libres, hors boutique. */
+async function linkServicePayments(
+  organizationId: string,
+  invoiceId: string,
+  appointmentId: string,
+  client?: PoolClient,
+) {
+  const c = client ?? pool;
+  await c.query(
+    `UPDATE "Payment" p SET "invoiceId" = $1
+     WHERE p."appointmentId" = $2 AND p."organizationId" = $3 AND p."invoiceId" IS NULL
+       AND NOT ${shopInvoiceSql("$1")}
+       AND NOT ${shopPaymentSql("p")}`,
+    [invoiceId, appointmentId, organizationId],
+  );
+}
+
 async function linkPaymentsAndRefreshStatus(
   organizationId: string,
   invoiceId: string,
@@ -631,14 +654,10 @@ async function linkPaymentsAndRefreshStatus(
   if (!inv.rows[0] || inv.rows[0].status === "VOID") return;
 
   if (inv.rows[0].appointmentId) {
-    await pool.query(
-      `UPDATE "Payment" SET "invoiceId" = $1
-       WHERE "appointmentId" = $2 AND "organizationId" = $3 AND "invoiceId" IS NULL`,
-      [invoiceId, inv.rows[0].appointmentId, organizationId],
-    );
+    await linkServicePayments(organizationId, invoiceId, inv.rows[0].appointmentId);
   }
 
-  const pay = await computePaidForInvoice(invoiceId, inv.rows[0].appointmentId);
+  const pay = await computePaidForInvoice(invoiceId);
   const total = parseFloat(inv.rows[0].total) || 0;
   const status = statusFromPaid(total, pay.paid, inv.rows[0].status as InvoiceStatus);
   await pool.query(

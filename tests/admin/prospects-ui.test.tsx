@@ -219,11 +219,13 @@ describe("balisage de la page Prospects", () => {
     expect(html).toContain("droit d&#x27;opposition");
   });
 
-  it("état vide : invite à synchroniser OSM ou importer un CSV", () => {
-    const html = renderToStaticMarkup(<ProspectsEmptyState onSync={noop} onImport={noop} onCreate={noop} />);
+  it("état vide : invite à importer un fichier ou à ajouter un prospect, sans synchronisation OSM", () => {
+    const html = renderToStaticMarkup(<ProspectsEmptyState onImport={noop} onCreate={noop} />);
     expect(html).toContain("Aucun prospect pour l&#x27;instant");
-    expect(html).toContain("Synchroniser OpenStreetMap");
     expect(html).toContain("Importer un fichier");
+    expect(html).toContain("Ajouter un prospect");
+    expect(html).not.toContain("Synchronis");
+    expect(html).not.toContain("OpenStreetMap");
   });
 
   it("dialogue d'import : deux onglets accessibles, étapes Google Sheets et avertissement de partage", () => {
@@ -278,7 +280,7 @@ describe("balisage de la page Prospects", () => {
     expect(html).toContain("<h1");
     expect(html).toContain("Prospects");
     expect(html).toContain("Chargement des prospects");
-    expect(html).toContain("Synchroniser OpenStreetMap");
+    expect(html).not.toContain("Synchronis");
     expect(html).toContain(">Importer<");
     expect(html).toContain("Ajouter un prospect");
     expect(html).toContain('aria-haspopup="menu"');
@@ -301,8 +303,12 @@ describe("balisage de la page Prospects", () => {
 
   it("vue remplie : compteurs, filtres, tableau + cartes, pagination, export avec filtres", () => {
     const html = renderToStaticMarkup(<AdminProspectsView initialData={response()} />);
-    expect(html).toContain("Dernière synchronisation OpenStreetMap");
-    expect(html).toContain("jamais");
+    expect(html).not.toContain("synchronisation");
+    expect(html).not.toContain("Synchroniser");
+    // Bascule Liste / Carte, liste affichée par défaut.
+    expect(html).toContain('aria-label="Affichage des prospects"');
+    expect(html).toMatch(/aria-pressed="true"[^>]*>(<svg.*?<\/svg>)?Liste</);
+    expect(html).toMatch(/aria-pressed="false"[^>]*>(<svg.*?<\/svg>)?Carte</);
     expect(html).toContain('id="prospects-search"');
     expect(html).toContain("Ville Test (120)");
     expect(html).toContain("<table");

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CheckCircle2, Gift, Plus, Search } from "lucide-react";
 import { listCustomers } from "@/modules/customers/service";
 import type { CustomerListItem } from "@/types/customer";
@@ -59,11 +59,14 @@ export function LoyaltyManualVisit({
   onConfirmed,
   focusedCustomer,
   canRevoke,
+  pickRequest,
 }: {
   onIdentified: (customerId: string) => void;
   onConfirmed: (customerId: string) => void;
   focusedCustomer?: { id: string; name: string };
   canRevoke: boolean;
+  /** Cliente choisie dans la liste ; `seq` change à chaque clic, même sur la même cliente. */
+  pickRequest?: { customerId: string; seq: number } | null;
 }) {
   const [mode, setMode] = useState<"customer" | "code">("customer");
   const [query, setQuery] = useState("");
@@ -73,8 +76,14 @@ export function LoyaltyManualVisit({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const sectionRef = useRef<HTMLElement>(null);
+  /** Seule la réponse de la dernière identification est affichée. */
+  const identifyRef = useRef(0);
+  const confirmingRef = useRef(false);
 
   function reset() {
+    identifyRef.current += 1;
+    setBusy(false);
     setPreview(null);
     setMatches(null);
     setResult(null);
@@ -83,19 +92,34 @@ export function LoyaltyManualVisit({
   }
 
   async function identify(body: { token: string } | { customerId: string }) {
+    const request = ++identifyRef.current;
     setBusy(true);
     setError("");
     try {
       const found = await post<Preview>("/api/loyalty/scan/", { action: "scan", ...body });
+      if (request !== identifyRef.current) return;
       setPreview(found);
       setMatches(null);
       onIdentified(found.customerId);
     } catch (err) {
+      if (request !== identifyRef.current) return;
       setError(err instanceof Error ? err.message : "Impossible de lire la carte.");
     } finally {
-      setBusy(false);
+      if (request === identifyRef.current) setBusy(false);
     }
   }
+
+  // Clic dans « Clientes fidélité » : la cliente est préparée ici ; le passage reste à confirmer par le bouton.
+  useEffect(() => {
+    if (!pickRequest || confirmingRef.current) return;
+    reset();
+    setMode("customer");
+    setQuery("");
+    sectionRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    void identify({ customerId: pickRequest.customerId });
+    // Un nouveau clic (seq) est le seul déclencheur.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pickRequest?.seq]);
 
   async function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -122,6 +146,7 @@ export function LoyaltyManualVisit({
 
   async function confirm(current: Preview) {
     if (busy) return;
+    confirmingRef.current = true;
     setBusy(true);
     setError("");
     try {
@@ -138,6 +163,7 @@ export function LoyaltyManualVisit({
         onConfirmed(current.customerId);
       }
     } finally {
+      confirmingRef.current = false;
       setBusy(false);
     }
   }
@@ -159,13 +185,13 @@ export function LoyaltyManualVisit({
   }
 
   return (
-    <section className="mt-4 rounded-[26px] border border-[#F1E8EC] bg-white p-5 text-[#30202C] shadow-sm" aria-labelledby="loyalty-manual-title">
+    <section ref={sectionRef} className="mt-4 scroll-mt-24 rounded-[26px] border border-[#F1E8EC] bg-white p-5 text-[#30202C] shadow-sm" aria-labelledby="loyalty-manual-title">
       <div className="flex items-center gap-3">
         <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#FFF1F6] text-[#981C52]">
           <CheckCircle2 size={22} aria-hidden />
         </span>
         <div>
-          <h2 id="loyalty-manual-title" className="text-base font-bold">Valider le passage</h2>
+          <h2 id="loyalty-manual-title" className="text-base font-bold">Ajouter passage</h2>
           <p className="text-sm text-[#765E6B]">Sans caméra : cherchez la cliente ou saisissez le code de sa carte.</p>
         </div>
       </div>
@@ -248,7 +274,7 @@ export function LoyaltyManualVisit({
           </div>
           <button type="button" disabled={busy} onClick={() => void confirm(preview)} className={primary}>
             <Plus size={18} aria-hidden />
-            {busy ? "Confirmation…" : "Valider le passage (+1)"}
+            {busy ? "Confirmation…" : "Ajouter passage (+1)"}
           </button>
           <button type="button" disabled={busy} onClick={reset} className={secondary}>Annuler</button>
         </div>

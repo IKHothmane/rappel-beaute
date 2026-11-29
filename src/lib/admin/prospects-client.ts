@@ -399,20 +399,6 @@ export function createProspect(input: CreateProspectInput) {
   return prospectsFetch<{ item: Prospect }>("/api/admin/prospects/", { method: "POST", body: input });
 }
 
-export type OsmSyncResult = { inserted: number; updated: number; total: number; durationMs: number };
-
-export function syncProspectsFromOsm() {
-  return prospectsFetch<OsmSyncResult>("/api/admin/prospects/sync-osm/", {
-    method: "POST",
-    body: {},
-    messages: {
-      409: "Une synchronisation OpenStreetMap est déjà en cours. Réessayez dans quelques minutes.",
-      502: "OpenStreetMap ne répond pas pour le moment. Réessayez plus tard.",
-      504: "OpenStreetMap a mis trop de temps à répondre. Réessayez plus tard.",
-    },
-  });
-}
-
 export type ProspectImportResult = {
   inserted: number;
   updated: number;
@@ -468,6 +454,53 @@ export function importProspectsSheet(url: string) {
       502: "Google Sheets ne répond pas pour le moment. Réessayez plus tard ou envoyez le fichier.",
     },
   });
+}
+
+// ---------------------------------------------------------------------------
+// Carte
+// ---------------------------------------------------------------------------
+
+export type ProspectMapPoint = {
+  id: string;
+  name: string;
+  category: ProspectCategory;
+  status: ProspectStatus;
+  city: string | null;
+  phone: string | null;
+  latitude: number;
+  longitude: number;
+};
+
+export type ProspectMapResponse = {
+  points: ProspectMapPoint[];
+  /** Fiches correspondant aux filtres, avec ou sans position. */
+  total: number;
+  withoutPosition: number;
+  /** Le serveur n'a pas renvoyé tous les points. */
+  truncated: boolean;
+};
+
+/** Mêmes filtres que la liste, sans tri ni pagination : la carte montre tous les résultats. */
+export function buildProspectMapQuery(filters: ProspectFilters): string {
+  const params = filterParams(filters);
+  params.delete("sort");
+  return params.toString();
+}
+
+/** `query` : résultat de buildProspectMapQuery. Les points sans coordonnées exploitables sont écartés. */
+export async function fetchProspectMap(query: string, signal?: AbortSignal): Promise<ProspectMapResponse> {
+  const body = await prospectsFetch<Partial<ProspectMapResponse> | null>(`/api/admin/prospects/map/${query ? `?${query}` : ""}`, {
+    signal,
+    messages: { 404: NOT_YET_AVAILABLE },
+  });
+  if (!body || !Array.isArray(body.points)) throw new ProspectsApiError("Réponse du serveur illisible.", 200);
+  const count = (value: unknown) => (typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0);
+  return {
+    points: body.points.filter((p) => p && osmMapHref(p.latitude, p.longitude) !== null),
+    total: count(body.total),
+    withoutPosition: count(body.withoutPosition),
+    truncated: body.truncated === true,
+  };
 }
 
 export function formatDateTime(iso: string | null | undefined): string {

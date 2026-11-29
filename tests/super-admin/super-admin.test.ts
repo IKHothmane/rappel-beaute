@@ -86,7 +86,9 @@ run("Super Admin — création institut atomique", () => {
     const org = await getOrganizationById(orgId);
     expect(org?.status).toBe("ACTIVE");
     expect(org?.subscription?.plan).toBe("INSTITUT");
-    expect(org?.subscription?.price).toBe(799);
+    // Le tarif vient du catalogue (modifié par migration), pas d'un montant figé ici.
+    const catalogPlan = await getPlanByCode("INSTITUT");
+    expect(org?.subscription?.price).toBe(catalogPlan?.price);
 
     const users = await listOrganizationUsers(orgId);
     expect(users.some((u) => u.role === "OWNER" && u.email === email)).toBe(true);

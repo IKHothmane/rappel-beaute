@@ -14,11 +14,12 @@ tool_timeout_sec = 120
 
 [mcp_servers."playwright"]
 command = "node"
-args = ["C:/Users/LordOfTHeRings/Desktop/rappel beauty/scripts/dev/mcp-server.mjs", "playwright"]
+args = ["C:/Users/LordOfTHeRings/Desktop/rappel beauty/scripts/dev/mcp-server.mjs", "playwright", "--obscura"]
 startup_timeout_sec = 60
 tool_timeout_sec = 120
 
 [mcp_servers."chrome-devtools"]
+enabled = false
 command = "node"
 args = ["C:/Users/LordOfTHeRings/Desktop/rappel beauty/scripts/dev/mcp-server.mjs", "chrome-devtools"]
 startup_timeout_sec = 60

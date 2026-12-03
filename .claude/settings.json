@@ -55,5 +55,23 @@
       "Bash(railway up*)",
       "Bash(railway redeploy*)"
     ]
+  },
+  "disabledMcpjsonServers": [
+    "chrome-devtools",
+    "prisma",
+    "sentry",
+    "openaiDeveloperDocs",
+    "figma",
+    "21st",
+    "memory",
+    "sequential-thinking",
+    "supabase",
+    "linear",
+    "notion",
+    "stripe",
+    "firecrawl"
+  ],
+  "skillOverrides": {
+    "react-best-practices": "off"
   }
 }

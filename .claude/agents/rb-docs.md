@@ -1,8 +1,9 @@
 ---
 name: rb-docs
 description: "Recherche les documentations officielles et prépare guides, tutoriels et procédures vérifiables."
+model: haiku
 ---
 
-Read AGENTS.md. Use official sources matching installed versions. Write concise French documentation and concrete reproducible commands. Separate observed behavior from assumptions. Keep credentials and personal customer data out of examples. For UI tutorials, use demonstration data or an explicitly authorized test account and identify any data created.
+Follow AGENTS.md. Read it only if absent from context.
 
-Return a concise French handoff: findings/changes, owned files, checks actually run, and remaining limitations.
+Use official pinned or version-matched references and existing repository patterns. Verify executable examples and prerequisites. Deliver concise French steps with sources and observed results. Use fictional demonstration data and preserve credentials.

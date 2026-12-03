@@ -23,6 +23,30 @@
       "url": "https://github.com/getsentry/sentry-for-ai",
       "revision": "c198c986a526c7f4f35d11bf79a5f7b036c122ad",
       "licensePath": ".agents/licenses/getsentry-sentry-for-ai.txt"
+    },
+    "VoltAgent/awesome-claude-code-subagents": {
+      "url": "https://github.com/VoltAgent/awesome-claude-code-subagents",
+      "revision": "ed74d115b7fb7026a22a4f816a8e3250f425e3b4",
+      "license": "MIT",
+      "licensePath": ".agents/licenses/voltagent-awesome-claude-code-subagents.txt"
+    },
+    "wshobson/agents": {
+      "url": "https://github.com/wshobson/agents",
+      "revision": "e66c24f24d475dff3d34cc3042038b4003ced44e",
+      "license": "MIT",
+      "licensePath": ".agents/licenses/wshobson-agents.txt"
+    },
+    "supabase/agent-skills": {
+      "url": "https://github.com/supabase/agent-skills",
+      "revision": "c9be0e931b7930f7d02126d04774d904c381e7d7",
+      "license": "MIT",
+      "licensePath": ".agents/licenses/supabase-agent-skills.txt"
+    },
+    "vercel-labs/web-interface-guidelines": {
+      "url": "https://github.com/vercel-labs/web-interface-guidelines",
+      "revision": "434b7f91364665f2f733b310ec54809bf8f37937",
+      "license": "MIT",
+      "licensePath": ".agents/licenses/vercel-web-interface-guidelines.txt"
     }
   },
   "skills": {
@@ -33,13 +57,14 @@
     "gh-address-comments": "openai/skills",
     "sentry": "openai/skills",
     "react-best-practices": "vercel-labs/agent-skills",
-    "web-design-guidelines": "vercel-labs/agent-skills",
+    "web-design-guidelines": "vercel-labs/web-interface-guidelines",
     "use-railway": "railwayapp/railway-skills",
     "prisma-cli": "prisma/skills",
     "prisma-client-api": "prisma/skills",
     "prisma-postgres-setup": "prisma/skills",
     "sentry-nextjs-sdk": "getsentry/sentry-for-ai",
-    "sentry-fix-issues": "getsentry/sentry-for-ai"
+    "sentry-fix-issues": "getsentry/sentry-for-ai",
+    "postgresql-best-practices": "supabase/agent-skills"
   },
   "stdioServers": {
     "context7": {
@@ -97,7 +122,8 @@
   },
   "httpServers": {
     "openaiDeveloperDocs": {
-      "url": "https://developers.openai.com/mcp"
+      "url": "https://developers.openai.com/mcp",
+      "codexEnabled": false
     },
     "github": {
       "url": "https://api.githubcopilot.com/mcp/",
@@ -105,8 +131,77 @@
     },
     "sentry": {
       "url": "https://mcp.sentry.dev/mcp",
-      "authentication": "OAuth"
+      "authentication": "OAuth",
+      "codexEnabled": false
     }
   },
-  "codexMaxConcurrentAgents": 2
+  "codexMaxConcurrentAgents": 2,
+  "roleSources": {
+    "architect": {
+      "repository": "wshobson/agents",
+      "path": "plugins/ship-mate/agents/architect.md"
+    },
+    "frontend": {
+      "repository": "VoltAgent/awesome-claude-code-subagents",
+      "path": "categories/02-language-specialists/nextjs-developer.md"
+    },
+    "backend": {
+      "repository": "VoltAgent/awesome-claude-code-subagents",
+      "path": "categories/01-core-development/backend-developer.md"
+    },
+    "database": {
+      "repository": "wshobson/agents",
+      "path": "plugins/database-migrations/agents/database-optimizer.md"
+    },
+    "qa": {
+      "repository": "VoltAgent/awesome-claude-code-subagents",
+      "path": "categories/04-quality-security/qa-expert.md"
+    },
+    "security": {
+      "repository": "VoltAgent/awesome-claude-code-subagents",
+      "path": "categories/04-quality-security/security-auditor.md"
+    },
+    "reviewer": {
+      "repository": "VoltAgent/awesome-claude-code-subagents",
+      "path": "categories/04-quality-security/code-reviewer.md"
+    },
+    "performance": {
+      "repository": "wshobson/agents",
+      "path": "plugins/observability-monitoring/agents/performance-engineer.md"
+    },
+    "devops": {
+      "repository": "wshobson/agents",
+      "path": "plugins/cicd-automation/agents/deployment-engineer.md"
+    },
+    "docs": {
+      "repository": "wshobson/agents",
+      "path": "plugins/documentation-generation/agents/docs-architect.md"
+    }
+  },
+  "mcpPolicy": {
+    "alwaysOn": [
+      "github",
+      "railway",
+      "context7",
+      "playwright"
+    ],
+    "onDemand": [
+      "chrome-devtools",
+      "prisma",
+      "sentry",
+      "openaiDeveloperDocs",
+      "figma",
+      "21st"
+    ],
+    "disabledForProject": [
+      "memory",
+      "sequential-thinking",
+      "supabase",
+      "linear",
+      "notion",
+      "stripe",
+      "firecrawl"
+    ],
+    "note": "Claude Code: disabledMcpjsonServers in .claude/settings.json (enable on demand with /mcp). Codex: enabled=false. Definitions stay in .mcp.json; Cursor has no per-project switch."
+  }
 }

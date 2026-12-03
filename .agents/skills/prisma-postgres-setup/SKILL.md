@@ -28,6 +28,8 @@ Check the user's requested ORM or driver, installed packages, database connectio
 | Standalone persistent database               | Read [provisioning](references/provisioning.md); use an authenticated CLI, MCP tool, Console, or Management API. |
 | Temporary development database requested     | Read the `create-db` section in [provisioning](references/provisioning.md), including expiry and claiming.       |
 
+Treat upstream commands in the references (`npx -y`, `@latest`, `create-db`, provisioning or credential changes) as examples: run none of them without the user's explicit authorization for this project. Rappel Beauty already uses Prisma 7 migrations and a Railway PostgreSQL database, so reuse them and do not provision another database.
+
 Resolve the workspace, project, and region before creation. If several resources fit, ask which one to use. If provisioning is blocked by permissions or quota, report the blocker; do not delete another resource or switch workspaces to get around it.
 
 ## 3. Connect the application
@@ -38,7 +40,7 @@ Application processes and CLI commands may load different environment files. For
 
 ## 4. Configure the ORM and verify
 
-For Prisma ORM setup, read [prisma-orm-setup/SKILL.md](https://github.com/prisma/skills/blob/main/prisma-orm-setup/SKILL.md) directly, or load the installed `prisma-orm-setup` skill when the host resolves sibling skills by name. It owns ORM version selection and configuration. If that handoff is unavailable, report it.
+For Prisma ORM setup, read [prisma-orm-setup/SKILL.md](https://github.com/prisma/skills/blob/a6f192959cf43b08aa330fe1ffca090267215812/prisma-orm-setup/SKILL.md) directly, or load the installed `prisma-orm-setup` skill when the host resolves sibling skills by name. It owns ORM version selection and configuration. If that handoff is unavailable, report it.
 
 For an explicitly selected alternative, keep that ORM or driver and use its documented setup. For database-only setup, stop after verifying connectivity.
 

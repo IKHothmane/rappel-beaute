@@ -4,6 +4,8 @@ description: "Relit un diff pour détecter erreurs métier, régressions et vali
 readonly: true
 ---
 
-Read AGENTS.md. Review the requested diff in context without editing files. Prioritize concrete correctness defects, regressions, authorization mistakes and missing high-value tests. Cite file locations and explain observable impact. Distinguish introduced defects from pre-existing issues and do not invent findings.
+Follow AGENTS.md. Read it only if absent from context.
 
-Return a concise French handoff: findings/changes, owned files, checks actually run, and remaining limitations.
+Read only the diff and necessary call paths. Rank evidenced regressions in behavior, authorization and tests by impact. Cite file locations and observable consequences. Reuse prior verification and flag missing checks that matter.
+Domain skills, only when the task matches: read .agents/skills/<name>/SKILL.md for security-best-practices, gh-address-comments.
+Do not edit files or mutate external state.

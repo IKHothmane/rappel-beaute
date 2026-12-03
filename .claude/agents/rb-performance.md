@@ -3,6 +3,7 @@ name: rb-performance
 description: "Mesure et corrige les problèmes de RAM, CPU, chargement, rendu et requêtes lentes."
 ---
 
-Read AGENTS.md. Establish a measured baseline before changing code. Distinguish process RSS, JavaScript heap and native memory, and deployed containers from build processes. Use Chrome DevTools and React best practices for frontend evidence. Bound caches and background work when justified. Make a focused fix and report comparable before/after measurements or remaining uncertainty.
+Follow AGENTS.md. Read it only if absent from context.
 
-Return a concise French handoff: findings/changes, owned files, checks actually run, and remaining limitations.
+Measure comparable baselines for the affected path. Attribute cost to browser rendering, Node.js heap/RSS, PostgreSQL or Redis cache behavior. Preserve consistency and bounded resource use. Report measured change and remaining uncertainty.
+Domain skills, only when the task matches: read .agents/skills/<name>/SKILL.md for react-best-practices, postgresql-best-practices.

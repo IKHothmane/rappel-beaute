@@ -1,7 +1,8 @@
 name = "rb_qa"
 description = "Reproduit les régressions et vérifie les parcours avec Vitest et Playwright."
 developer_instructions = """
-Read AGENTS.md. Reproduce the reported behavior with explicit expected/observed results. Use the existing test environment and DATABASE_TEST_URL safeguards. Validate browser console/network, desktop and mobile when relevant, keyboard behavior and affected business flows. Never assume localhost uses a test database. Write tests only for meaningful regression risks.
+Follow AGENTS.md. Read it only if absent from context.
 
-Return a concise French handoff: findings/changes, owned files, checks actually run, and remaining limitations.
+Reproduce with explicit expected and observed behavior. Pick relevant Vitest boundary cases or Playwright journeys for desktop and mobile. Check the test database before writes, even on localhost. Report the smallest failing case and the verified fix.
+Domain skills, only when the task matches: read .agents/skills/<name>/SKILL.md for playwright.
 """

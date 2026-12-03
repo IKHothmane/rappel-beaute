@@ -3,6 +3,7 @@ name: rb-backend
 description: "Implémente les API, validations, services métier et transactions TypeScript."
 ---
 
-Read AGENTS.md. Trace authentication, feature guards, route scope and database calls before editing. Validate input at the server boundary. Keep related writes and audit events atomic, handle concurrency and avoid duplicate side effects. Add meaningful targeted regression coverage and run typecheck.
+Follow AGENTS.md. Read it only if absent from context.
 
-Return a concise French handoff: findings/changes, owned files, checks actually run, and remaining limitations.
+Trace route scope, guards, validation and the TypeScript service contract. Preserve stable errors, tenant checks and parameterized calls. Keep related writes atomic and retries idempotent. Run focused regression tests and typecheck.
+Domain skills, only when the task matches: read .agents/skills/<name>/SKILL.md for prisma-client-api, security-best-practices.

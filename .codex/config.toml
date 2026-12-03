@@ -32,6 +32,7 @@ startup_timeout_sec = 60
 tool_timeout_sec = 120
 
 [mcp_servers."openaiDeveloperDocs"]
+enabled = false
 url = "https://developers.openai.com/mcp"
 startup_timeout_sec = 30
 
@@ -41,5 +42,6 @@ startup_timeout_sec = 30
 bearer_token_env_var = "GITHUB_PERSONAL_ACCESS_TOKEN"
 
 [mcp_servers."sentry"]
+enabled = false
 url = "https://mcp.sentry.dev/mcp"
 startup_timeout_sec = 30

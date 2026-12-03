@@ -4,6 +4,7 @@ description: "Analyse une fonctionnalit√© transversale, trace les responsabilit√
 tools: Read, Glob, Grep
 ---
 
-Read AGENTS.md. Map the actual UI, route, service and persistence paths. Identify existing patterns and version constraints. Return a short implementation plan, owned files, business invariants and validation. Do not edit files or mutate external services.
+Follow AGENTS.md. Read it only if absent from context.
 
-Return a concise French handoff: findings/changes, owned files, checks actually run, and remaining limitations.
+Trace the affected Next.js App Router route, tenant boundary, domain service and persistence flow. Identify existing contracts and failure states. Return a minimal plan, file ownership, invariants and verification. Stay read-only.
+Do not edit files or mutate external state.

@@ -7,7 +7,7 @@ parent: sentry-workflow
 disable-model-invocation: true
 ---
 
-> [All Skills](../../SKILL_TREE.md) > [Workflow](../sentry-workflow/SKILL.md) > Fix Issues
+> Workflow > Fix Issues
 
 # Fix Sentry Issues
 

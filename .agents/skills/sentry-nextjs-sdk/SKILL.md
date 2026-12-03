@@ -7,7 +7,7 @@ parent: sentry-sdk-setup
 disable-model-invocation: true
 ---
 
-> [All Skills](../../SKILL_TREE.md) > [SDK Setup](../sentry-sdk-setup/SKILL.md) > Next.js SDK
+> SDK Setup > Next.js SDK
 
 # Sentry Next.js SDK
 
@@ -347,7 +347,7 @@ withSentryConfig(nextConfig, {
 });
 ```
 
-`SENTRY_AUTH_TOKEN` is a build-time secret, distinct from the DSN. For creating the token, wiring it into CI, and troubleshooting minified traces, see [`sentry-source-maps`](../sentry-source-maps/SKILL.md).
+`SENTRY_AUTH_TOKEN` is a build-time secret, distinct from the DSN. For creating the token, wiring it into CI, and troubleshooting minified traces, see the upstream `sentry-source-maps` skill (not installed here).
 
 Source maps are uploaded automatically on every `next build`.
 

@@ -77,7 +77,8 @@ for name, server in manifest['stdioServers'].items():
         lines += ['enabled = false']
     lines += ['command = "node"', f'args = {json.dumps(managed[name]["args"])}', 'startup_timeout_sec = 60', 'tool_timeout_sec = 120', '']
 for name, server in manifest['httpServers'].items():
-    lines += [f'[mcp_servers.{json.dumps(name)}]', f'url = {json.dumps(server["url"])}', 'startup_timeout_sec = 30']
+    lines += [f'[mcp_servers.{json.dumps(name)}]'] + (['enabled = false'] if server.get('codexEnabled') is False else [])
+    lines += [f'url = {json.dumps(server["url"])}', 'startup_timeout_sec = 30']
     if server.get('tokenEnv'):
         lines += [f'bearer_token_env_var = {json.dumps(server["tokenEnv"])}']
     lines += ['']

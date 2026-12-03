@@ -1,6 +1,6 @@
 ---
 name: rb-database
-description: "Prépare les requêtes PostgreSQL, migrations Prisma, index et règles d’isolation des instituts. À utiliser proactivement pour tout changement de schéma, migration, requête SQL ou isolation des instituts."
+description: "Prépare les requêtes PostgreSQL, migrations Prisma, index et règles d’isolation des instituts."
 readonly: false
 ---
 

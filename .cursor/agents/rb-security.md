@@ -1,6 +1,6 @@
 ---
 name: rb-security
-description: "Audite les autorisations, sessions, RLS, entrées et risques liés aux données clientes. À utiliser proactivement pour tout changement touchant authentification, autorisations, sessions, uploads ou données clientes."
+description: "Audite les autorisations, sessions, RLS, entrées et risques liés aux données clientes."
 readonly: true
 ---
 

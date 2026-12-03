@@ -1,6 +1,6 @@
 ---
 name: rb-backend
-description: "Implémente les API, validations, services métier et transactions TypeScript. À utiliser proactivement pour tout changement de route API, validation, service métier ou transaction."
+description: "Implémente les API, validations, services métier et transactions TypeScript."
 readonly: false
 ---
 

@@ -43,5 +43,6 @@ for skill in sorted((ROOT / '.agents/skills').iterdir()):
           'For examples assuming a global CODEX_HOME skill path, use the equivalent installed project path. '
           'Follow AGENTS.md and the user\'s existing authorization.\n')
 
-write('.cursor/rules/rappel-beauty.mdc', '---\ndescription: Project conventions and verification for Rappel Beauty\nalwaysApply: true\n---\n\nRead and follow `AGENTS.md` at the repository root. Use `.cursor/agents/` for scoped specialist work and `.agents/skills/` for task-matched upstream skills. Preserve existing user changes and report verified outcomes.\n')
+write('CLAUDE.md', '@AGENTS.md\n')
+write('.cursor/rules/rappel-beauty.mdc', '---\ndescription: Rappel Beauty project instructions\nalwaysApply: true\n---\n\nFollow the root `AGENTS.md`. Read it only if Cursor has not already loaded it.\n')
 print(json.dumps({'roles_per_client':len(roles), 'shared_skills':len(list((ROOT / '.agents/skills').glob('*/SKILL.md')))}, indent=2))

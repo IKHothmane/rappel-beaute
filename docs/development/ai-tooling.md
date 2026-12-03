@@ -19,7 +19,7 @@ Configuration du projet préparée le 14 novembre 2026 pour Codex, Cursor et Cla
 | devops | Diagnostic Railway et GitHub Actions | Oui, dans le périmètre autorisé |
 | docs | Documentation officielle, procédures et tutoriels | Oui |
 
-Les noms natifs sont `rb_frontend`, `rb_backend`, etc. dans Codex et `rb-frontend`, `rb-backend`, etc. dans Cursor et Claude Code. Aucun modèle n'est imposé. Codex est limité à quatre sous-agents simultanés dans cette configuration ; dix rôles ne signifient pas dix agents lancés pour chaque demande.
+Les noms natifs sont `rb_frontend`, `rb_backend`, etc. dans Codex et `rb-frontend`, `rb-backend`, etc. dans Cursor et Claude Code. La limite est de deux sous-agents simultanés dans la configuration Codex. Cursor et Claude Code suivent la limite par défaut définie dans `AGENTS.md`.
 
 Pour les trois rôles de revue, Codex reçoit une consigne explicite de ne rien modifier et conserve les permissions de sa session parente. Cursor applique son option native `readonly`, et Claude Code reçoit uniquement les outils Read/Glob/Grep. Aucune configuration de rôle Codex n'est présentée comme une nouvelle frontière de sécurité.
 
@@ -53,7 +53,11 @@ Le projet reste en Next.js 14 et React 18. Une recommandation prévue pour une v
 
 Ces chiffres indiquent une réponse au protocole MCP, pas l'exécution de toutes les fonctions ni une nouvelle autorisation d'écrire sur un service. Les validations ont uniquement initialisé les serveurs et listé leurs outils.
 
-Les versions npm sont fixées dans `.agents/tooling.json`. `scripts/dev/mcp-server.mjs` lance les outils depuis leurs versions vérifiées, sans utiliser `@latest`. Playwright et Chrome fonctionnent sans fenêtre ; Chrome utilise un profil isolé et la télémétrie ainsi que CrUX sont désactivés. Le lanceur ne transmet pas les variables applicatives de base de données ou les secrets métier aux serveurs navigateur/documentation.
+Les versions npm et le mode Obscura de Playwright sont définis dans `.agents/tooling.json`. Chrome DevTools reste disponible dans Claude Code et Cursor pour les mesures dédiées et est désactivé dans la configuration Codex. Le lanceur ne transmet pas les variables applicatives de base de données ou les secrets métier aux serveurs navigateur/documentation.
+
+RTK s'utilise explicitement depuis le shell des trois assistants, selon `AGENTS.md`. Sur Windows, vérifier `rtk --version` dans une session neuve après l'ajout au PATH, puis `rtk gain` après utilisation. Comparer les octets des sorties et les codes de retour sur la même commande. Les statistiques RTK estiment le volume de texte traité. Comparer les compteurs d'entrée, de sortie, de cache et la facturation des sessions pour évaluer les économies réelles.
+
+Utiliser les outils MCP selon la tâche. Les configurations de projet et de profil peuvent déclarer le même serveur, notamment Railway. Cursor peut également déclarer Context7, GitHub, Playwright, Chrome DevTools et Sentry aux deux niveaux. Contrôler l'instance effective dans l'assistant avant de retirer un doublon du profil. Un service déclaré ou sans session OAuth se vérifie séparément de son usage réel.
 
 Configurations natives : `.codex/config.toml`, `.cursor/mcp.json`, `.mcp.json` pour Claude Code. Les autres serveurs déjà présents dans `.mcp.json` sont conservés. Les configurations globales personnelles ne sont pas modifiées.
 

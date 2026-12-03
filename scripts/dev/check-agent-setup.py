@@ -9,7 +9,9 @@ roles = json.loads((ROOT / '.agents/roles.json').read_text(encoding='utf-8'))
 manifest = json.loads((ROOT / '.agents/tooling.json').read_text(encoding='utf-8'))
 config = tomllib.loads((ROOT / '.codex/config.toml').read_text(encoding='utf-8'))
 assert config['agents']['enabled'] is True
-assert config['agents']['max_concurrent_threads_per_session'] == 4
+assert len(roles) == len({role['id'] for role in roles}) == 10
+assert config['agents']['max_concurrent_threads_per_session'] == manifest['codexMaxConcurrentAgents'] == 2
+assert all('proactivement' not in role['description'].lower() for role in roles)
 for role in roles:
     name = 'rb-' + role['id']
     native = tomllib.loads((ROOT / f'.codex/agents/{name}.toml').read_text(encoding='utf-8'))
@@ -33,8 +35,12 @@ for client in ['.mcp.json','.cursor/mcp.json']:
     for name, definition in manifest['stdioServers'].items():
         assert servers[name]['command'] == 'node' and Path(servers[name]['args'][0]).is_file()
         assert definition['version'] and 'latest' not in definition['version']
-        assert config['mcp_servers'][name]['args'][1] == name
+        expected = [(ROOT / 'scripts/dev/mcp-server.mjs').as_posix(), name, *definition.get('launcherArgs', [])]
+        assert servers[name]['args'] == expected == config['mcp_servers'][name]['args']
+        assert config['mcp_servers'][name].get('enabled', True) == definition.get('codexEnabled', True)
     for name in manifest['httpServers']:
         assert name in servers and name in config['mcp_servers']
-assert (ROOT / 'CLAUDE.md').read_text(encoding='utf-8').find('@AGENTS.md') >= 0
+assert (ROOT / 'CLAUDE.md').read_text(encoding='utf-8').strip() == '@AGENTS.md'
+cursor_rule = (ROOT / '.cursor/rules/rappel-beauty.mdc').read_text(encoding='utf-8')
+assert 'alwaysApply: true\n' in cursor_rule and '`AGENTS.md`' in cursor_rule
 print(json.dumps({'result':'PASS','roles_per_client':len(roles),'skills':len(manifest['skills']),'managed_mcp_servers':len(manifest['stdioServers'])+len(manifest['httpServers']),'global_permissions_modified':False},indent=2))

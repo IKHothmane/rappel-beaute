@@ -1,6 +1,6 @@
 ---
 name: rb-docs
-description: "Recherche les documentations officielles et prépare guides, tutoriels et procédures vérifiables. À utiliser proactivement pour vérifier une API de framework/bibliothèque ou rédiger guides et procédures."
+description: "Recherche les documentations officielles et prépare guides, tutoriels et procédures vérifiables."
 readonly: false
 ---
 

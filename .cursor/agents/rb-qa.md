@@ -1,6 +1,6 @@
 ---
 name: rb-qa
-description: "Reproduit les régressions et vérifie les parcours avec Vitest et Playwright. À utiliser proactivement après chaque changement pour vérifier le parcours et les régressions."
+description: "Reproduit les régressions et vérifie les parcours avec Vitest et Playwright."
 readonly: false
 ---
 

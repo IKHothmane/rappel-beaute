@@ -1,6 +1,6 @@
 ---
 name: rb-devops
-description: "Diagnostique Railway, GitHub Actions, logs, variables et configuration de déploiement. À utiliser proactivement pour tout sujet Railway, GitHub Actions, déploiement, logs ou variables."
+description: "Diagnostique Railway, GitHub Actions, logs, variables et configuration de déploiement."
 readonly: false
 ---
 

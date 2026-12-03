@@ -1,6 +1,6 @@
 ---
 name: rb-performance
-description: "Mesure et corrige les problèmes de RAM, CPU, chargement, rendu et requêtes lentes. À utiliser proactivement pour toute lenteur, hausse de RAM/CPU ou régression de chargement."
+description: "Mesure et corrige les problèmes de RAM, CPU, chargement, rendu et requêtes lentes."
 readonly: false
 ---
 

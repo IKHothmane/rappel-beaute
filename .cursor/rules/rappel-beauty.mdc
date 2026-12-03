@@ -1,6 +1,6 @@
 ---
-description: Project conventions and verification for Rappel Beauty
+description: Rappel Beauty project instructions
 alwaysApply: true
 ---
 
-Read and follow `AGENTS.md` at the repository root. Use `.cursor/agents/` for scoped specialist work and `.agents/skills/` for task-matched upstream skills. Preserve existing user changes and report verified outcomes.
+Follow the root `AGENTS.md`. Read it only if Cursor has not already loaded it.

@@ -63,6 +63,9 @@
         "--headless",
         "--browser",
         "chrome"
+      ],
+      "launcherArgs": [
+        "--obscura"
       ]
     },
     "chrome-devtools": {
@@ -77,7 +80,8 @@
         "--isolated",
         "--no-usage-statistics",
         "--no-performance-crux"
-      ]
+      ],
+      "codexEnabled": false
     },
     "railway": {
       "package": "@railway/cli",
@@ -103,5 +107,6 @@
       "url": "https://mcp.sentry.dev/mcp",
       "authentication": "OAuth"
     }
-  }
+  },
+  "codexMaxConcurrentAgents": 2
 }

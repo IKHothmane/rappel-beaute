@@ -10,7 +10,9 @@
     "playwright": {
       "command": "node",
       "args": [
-        "C:/Users/LordOfTHeRings/Desktop/rappel beauty/scripts/dev/mcp-server.mjs", "playwright", "--obscura"
+        "C:/Users/LordOfTHeRings/Desktop/rappel beauty/scripts/dev/mcp-server.mjs",
+        "playwright",
+        "--obscura"
       ]
     },
     "chrome-devtools": {

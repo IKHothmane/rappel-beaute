@@ -1,6 +1,6 @@
 ---
 name: rb-architect
-description: "Analyse une fonctionnalité transversale, trace les responsabilités et propose une architecture ciblée avant implémentation. À utiliser proactivement avant toute modification touchant plusieurs fichiers, couches ou parcours."
+description: "Analyse une fonctionnalité transversale, trace les responsabilités et propose une architecture ciblée avant implémentation."
 readonly: true
 ---
 

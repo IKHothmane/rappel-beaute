@@ -1,6 +1,6 @@
 ---
 name: rb-reviewer
-description: "Relit un diff pour détecter erreurs métier, régressions et validations manquantes. À utiliser proactivement avant de conclure ou commiter tout changement non trivial."
+description: "Relit un diff pour détecter erreurs métier, régressions et validations manquantes."
 readonly: true
 ---
 

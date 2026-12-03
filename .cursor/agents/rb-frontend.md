@@ -1,6 +1,6 @@
 ---
 name: rb-frontend
-description: "Implémente les interfaces React/Next.js, les formulaires, les interactions et le responsive. À utiliser proactivement pour tout changement de page, composant, formulaire, style ou responsive."
+description: "Implémente les interfaces React/Next.js, les formulaires, les interactions et le responsive."
 readonly: false
 ---
 

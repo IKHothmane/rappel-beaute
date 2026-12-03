@@ -94,6 +94,11 @@ function resolveDomain(
     return "www";
   }
 
+  // Chemins internes : ils portent leur domaine. Ni ?__host= ni l'en-tête x-rappel-domain (forgeables) ne
+  // doivent les faire passer pour la vitrine, qui est servie sans contrôle de session.
+  if (path === "/domains/admin" || path.startsWith("/domains/admin/")) return "admin";
+  if (path === "/domains/app" || path.startsWith("/domains/app/")) return "app";
+
   // 1) Query localhost / apex (?__host=admin)
   const explicit = parseDomainParam(request.nextUrl.searchParams.get(QUERY_HOST));
   if (explicit) return explicit;

@@ -81,6 +81,28 @@ describe("adresses inconnues sur le domaine public", () => {
     },
   );
 
+  // ?__host=www et l'en-tête x-rappel-domain sont forgeables : ils ne doivent pas ouvrir les écrans internes.
+  it.each([
+    "/domains/admin/organizations/?__host=www",
+    "/domains/app/dashboard/?__host=www",
+    "/domains/admin/dashboard/?__host=www&__host=app",
+  ])("%s exige toujours une session", async (url) => {
+    const res = await get(url);
+    expect(res.status).toBe(307);
+    expect(new URL(res.headers.get("location") as string).pathname).toMatch(/^\/(connexion|login)\/$/);
+  });
+
+  it.each(["/domains/admin/organizations/", "/domains/app/dashboard/"])(
+    "%s : l'en-tête x-rappel-domain forgé ne contourne pas la session",
+    async (url) => {
+      const res = await middleware(
+        new NextRequest(`https://${HOST}${url}`, { headers: { host: HOST, "x-rappel-domain": "www" } }),
+      );
+      expect(res.status).toBe(307);
+      expect(new URL(res.headers.get("location") as string).pathname).toMatch(/^\/(connexion|login)\/$/);
+    },
+  );
+
   it("avec une session institut, une adresse inconnue reste dans l'application", async () => {
     expect(domainOf(await getAsInstitute("/page-inexistante/"))).toBe("app");
   });

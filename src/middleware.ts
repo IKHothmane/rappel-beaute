@@ -48,8 +48,32 @@ function isMarketingPath(path: string): boolean {
     "/solutions",
     "/confidentialite",
     "/mentions-legales",
+    "/avis-essai", // Lien de l'e-mail de fin d'essai : ouvert sans session.
   ];
   return prefixes.some((p) => path === p || path.startsWith(`${p}/`));
+}
+
+/**
+ * Premiers segments servis par l'application et le Super Admin (dossiers de src/app/domains/app et admin),
+ * plus les préfixes internes "domains" (ré-entrée du middleware après rewrite) et "admin".
+ * Toute nouvelle page doit y figurer : tests/stabilization/unknown-paths-404.test.ts le vérifie.
+ */
+const WORKSPACE_SEGMENTS: ReadonlySet<string> = new Set(
+  (
+    "admin domains " +
+    "403 activate agenda ai analytics audit billing book cash-register cash-register-demo " +
+    "changer-mot-de-passe commissions content customers dashboard expenses forgot-password gift-cards " +
+    "inventory login loyalty marketing messages-whatsapp more notifications onboarding organizations " +
+    "payments planning post-visit products profile promotions prospects purchases reactivation " +
+    "reset-password resources reviews salon-3d security services settings staff stock subscriptions " +
+    "suppliers support system users verify-email"
+  ).split(" "),
+);
+
+/** Un premier segment encodé (%XX) reste soumis à la connexion : il pourrait désigner un écran protégé. */
+function isWorkspacePath(path: string): boolean {
+  const segment = path.split("/")[1] ?? "";
+  return segment.includes("%") || WORKSPACE_SEGMENTS.has(segment);
 }
 
 function resolveDomain(
@@ -94,7 +118,8 @@ function resolveDomain(
   if (!isMarketingPath(path)) {
     if (session?.scope === "platform") return "admin";
     if (session?.scope === "app") return "app";
-    return "app";
+    // Adresse inconnue sans session : la vitrine répond 404 au lieu d'envoyer vers la connexion.
+    return isWorkspacePath(path) ? "app" : "www";
   }
 
   return fromHost;

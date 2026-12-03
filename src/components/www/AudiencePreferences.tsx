@@ -14,7 +14,13 @@ type AnalyticsWindow = Window & {
   gtag?: (...args: unknown[]) => void;
 };
 
+/** Pages dont l'adresse porte un jeton personnel : elle ne doit pas partir vers la mesure d'audience. */
+export function isAudienceExcludedPath(pathname: string): boolean {
+  return pathname === "/avis-essai" || pathname.startsWith("/avis-essai/");
+}
+
 function loadAudienceScripts() {
+  if (isAudienceExcludedPath(window.location.pathname)) return;
   if (document.querySelector('script[data-rb-audience="gtag"]')) return;
   const analytics = window as AnalyticsWindow;
   analytics.dataLayer ??= [];

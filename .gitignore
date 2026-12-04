@@ -87,3 +87,18 @@ cookies*.txt
 .playwright-cli/
 firebase-debug.log
 *-debug.log
+
+# Rapports et preuves d'audits de sécurité : conservés hors du dépôt public, jamais versionnés.
+/artifacts/security*/
+/security-audit*/
+
+# Clés, certificats, bases locales et sauvegardes : jamais versionnés.
+*.key
+*.p12
+*.pfx
+*.sqlite
+*.sqlite3
+*.pgdata
+id_rsa*
+*service-account*.json
+/backups/

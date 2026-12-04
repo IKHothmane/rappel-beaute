@@ -257,67 +257,6 @@ export function isPlaceholderPhone(phone: string | null | undefined): boolean {
   return !phone || phone.startsWith("WL");
 }
 
-const CARD_RECOVERED_BY_PHONE_ACTION = "LOYALTY_CARD_RECOVERED_BY_PHONE";
-
-/**
- * Numéro déjà connu de l'institut : la cliente retrouve directement sa carte (choix produit : pas de validation par
- * l'équipe) et son prénom/nom saisis remplacent ceux de la fiche. Le téléphone et le consentement WhatsApp ne sont
- * jamais modifiés ; une carte est émise si la fiche n'en avait pas. Chaque récupération laisse une trace d'audit
- * (avec l'ancien nom en cas de changement) que l'institut peut relire.
- */
-export async function recoverCardByPhoneFromJoinQr(input: {
-  token: string;
-  phone: string;
-  /** Nom saisi par la cliente : il remplace le prénom et le nom de la fiche existante. */
-  firstName: string;
-  lastName: string;
-}): Promise<{ cardToken: string; customerId: string; organizationId: string; phone: string } | null> {
-  const preview = await previewJoinQr(input.token);
-  if (!preview || !preview.active) return null;
-  const qr = await pool.query<{ id: string; organizationId: string }>(
-    `SELECT id, "organizationId" FROM "LoyaltyJoinQr" WHERE token = $1 AND status = 'ACTIVE'`,
-    [input.token.trim().toUpperCase()],
-  );
-  const organizationId = qr.rows[0]?.organizationId;
-  if (!organizationId) return null;
-
-  const found = await pool.query<{
-    id: string; phone: string; cardToken: string | null; firstName: string; lastName: string;
-  }>(
-    `SELECT c.id, c.phone, c."firstName", c."lastName", lc."publicToken" AS "cardToken"
-     FROM "Customer" c
-     LEFT JOIN "LoyaltyCard" lc ON lc."customerId" = c.id AND lc."organizationId" = c."organizationId"
-       AND lc.status = 'ACTIVE' AND lc."mergedIntoCardId" IS NULL
-     WHERE c."organizationId" = $1 AND c.phone = ANY($2::text[]) AND c."deletedAt" IS NULL
-     ORDER BY (lc.id IS NOT NULL) DESC, c."createdAt" ASC
-     LIMIT 1`,
-    [organizationId, loyaltyPhoneLookupVariants(normalizeLoyaltyPhone(input.phone))],
-  );
-  const customer = found.rows[0];
-  if (!customer) return null;
-  const cardToken = customer.cardToken ?? (await issueLoyaltyCard(organizationId, customer.id)).publicToken;
-  const firstName = input.firstName.trim();
-  const lastName = input.lastName.trim();
-  const renamed = firstName !== customer.firstName || lastName !== customer.lastName;
-  if (renamed) {
-    await pool.query(
-      `UPDATE "Customer" SET "firstName" = $3, "lastName" = $4, "updatedAt" = NOW()
-       WHERE id = $1 AND "organizationId" = $2 AND "deletedAt" IS NULL`,
-      [customer.id, organizationId, firstName, lastName],
-    );
-  }
-  await pool.query(
-    `INSERT INTO "AuditLog" (id, "organizationId", "actorId", "actorName", "entityType", "entityId", action, after)
-     VALUES ($1, $2, NULL, 'Fidélité (public)', 'Customer', $3, $4, $5::jsonb)`,
-    [`aud_${randomBytes(8).toString("hex")}`, organizationId, customer.id, CARD_RECOVERED_BY_PHONE_ACTION,
-      JSON.stringify({
-        source: "join_form",
-        ...(renamed ? { renamedFrom: { firstName: customer.firstName, lastName: customer.lastName }, renamedTo: { firstName, lastName } } : {}),
-      })],
-  );
-  return { cardToken, customerId: customer.id, organizationId, phone: customer.phone };
-}
-
 /**
  * Carte déjà créée par ce même appareil mais sans informations (numéro provisoire) : le formulaire complète la
  * fiche au lieu d'en créer une seconde. Refusé (null) si le numéro appartient déjà à une autre fiche.

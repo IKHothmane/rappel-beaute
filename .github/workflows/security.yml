@@ -2,7 +2,7 @@
 #  - CodeQL : analyse statique du code JavaScript/TypeScript (gratuit pour un dépôt public) ;
 #  - Gitleaks : recherche de secrets dans les commits poussés ;
 #  - Semgrep : règles OWASP / Next.js / React / JWT, résultats dans l'onglet « Security » ;
-#  - npm audit : rapport des dépendances vulnérables (informatif, ne bloque pas).
+#  - npm audit : contrôle bloquant des avis élevés ou critiques, hors exceptions documentées et datées.
 # Les actions sont épinglées par SHA de commit (version en commentaire) : une étiquette peut être déplacée.
 name: Security
 
@@ -88,7 +88,7 @@ jobs:
           category: semgrep
 
   npm-audit:
-    name: npm audit (rapport)
+    name: npm audit (bloquant)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -97,9 +97,9 @@ jobs:
         with:
           node-version: "22"
       - name: Dépendances de production
-        # Informatif : Next.js 14 n'a plus de correctif ; la montée de version est suivie à part.
-        continue-on-error: true
+        # Bloquant : tout avis élevé ou critique sans exception documentée et non expirée
+        # (.github/security-audit-exceptions.json) fait échouer le contrôle.
         run: |
-          npm audit --omit=dev --audit-level=high > audit.txt 2>&1 || status=$?
-          { echo "## npm audit (production)"; echo '```'; tail -n 40 audit.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          exit "${status:-0}"
+          npm audit --omit=dev --json > audit.json || true
+          node scripts/security/audit-gate.mjs audit.json | tee audit-gate.txt
+          { echo "## npm audit (production)"; echo '```'; tail -n 40 audit-gate.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

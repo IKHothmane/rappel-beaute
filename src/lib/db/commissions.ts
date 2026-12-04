@@ -26,28 +26,53 @@ export function isUniqueViolation(error: unknown): boolean {
   );
 }
 
-/** Résout le Staff lié à un User (email, sinon prénom+nom) — pour STAFF « ses commissions » */
+/**
+ * Résout le Staff lié à un User — pour STAFF « ses commissions » / « ses statistiques ».
+ *
+ * Aucune colonne de rattachement n'existe : le lien repose sur l'e-mail, et un lien ambigu vaut « aucun lien » :
+ * - e-mail vide ou absent : null (jamais de rapprochement par chaîne vide) ;
+ * - plusieurs fiches avec le même e-mail : null ;
+ * - repli par prénom + nom seulement si la fiche est unique, sans e-mail propre, et si aucun autre utilisateur
+ *   de l'institut ne porte le même nom ; sinon null.
+ * Le résultat ne dépend pas de l'ordre des lignes.
+ */
 export async function resolveStaffIdForUser(
   organizationId: string,
-  user: { email: string; firstName: string; lastName: string },
+  user: { email: string | null | undefined; firstName: string; lastName: string },
 ): Promise<string | null> {
+  const email = (user.email ?? "").trim().toLowerCase();
+  if (!email) return null;
+
   const byEmail = await pool.query<{ id: string }>(
     `SELECT id FROM "Staff"
      WHERE "organizationId" = $1 AND "deletedAt" IS NULL
-       AND lower(COALESCE(email,'')) = lower($2)
-     LIMIT 1`,
-    [organizationId, user.email],
+       AND lower(btrim(COALESCE(email,''))) = $2
+     ORDER BY id
+     LIMIT 2`,
+    [organizationId, email],
   );
+  if (byEmail.rows.length > 1) return null;
   if (byEmail.rows[0]) return byEmail.rows[0].id;
 
+  const firstName = user.firstName.trim().toLowerCase();
+  const lastName = user.lastName.trim().toLowerCase();
+  if (!firstName || !lastName) return null;
+
   const byName = await pool.query<{ id: string }>(
-    `SELECT id FROM "Staff"
-     WHERE "organizationId" = $1 AND "deletedAt" IS NULL
-       AND lower("firstName") = lower($2) AND lower("lastName") = lower($3)
-     LIMIT 1`,
-    [organizationId, user.firstName, user.lastName],
+    `SELECT st.id FROM "Staff" st
+     WHERE st."organizationId" = $1 AND st."deletedAt" IS NULL
+       AND lower(btrim(st."firstName")) = $2 AND lower(btrim(st."lastName")) = $3
+       AND btrim(COALESCE(st.email, '')) = ''
+       AND (
+         SELECT COUNT(*) FROM "User" u
+         WHERE u."organizationId" = $1
+           AND lower(btrim(u."firstName")) = $2 AND lower(btrim(u."lastName")) = $3
+       ) <= 1
+     ORDER BY st.id
+     LIMIT 2`,
+    [organizationId, firstName, lastName],
   );
-  return byName.rows[0]?.id ?? null;
+  return byName.rows.length === 1 ? byName.rows[0].id : null;
 }
 
 function resolvePeriodRange(
@@ -412,9 +437,9 @@ export async function getCommissionById(
   }>(
     `SELECT id, amount::text, reason, "paymentId", "createdById", "createdAt"
      FROM "CommissionAdjustment"
-     WHERE "commissionRecordId" = $1
+     WHERE "commissionRecordId" = $1 AND "organizationId" = $2
      ORDER BY "createdAt" ASC`,
-    [id],
+    [id, organizationId],
   );
 
   return {
@@ -520,9 +545,10 @@ export async function createCommissionForAppointment(opts: {
     fixedAmount: string | null;
   }>(
     `SELECT type::text, percentage::text, "fixedAmount"::text
-     FROM "ServiceCommission"
-     WHERE "serviceId" = $1 AND "staffId" = $2`,
-    [apt.rows[0].serviceId, apt.rows[0].staffId],
+     FROM "ServiceCommission" sc
+     JOIN "Staff" st ON st.id = sc."staffId"
+     WHERE sc."serviceId" = $1 AND sc."staffId" = $2 AND st."organizationId" = $3`,
+    [apt.rows[0].serviceId, apt.rows[0].staffId, organizationId],
   );
   if (!rule.rows[0]) return { created: 0, skipped: 0 };
 
@@ -675,8 +701,8 @@ export async function createCommissionForPosSale(opts: {
   if (!staffId) return { created: 0, skipped: 0 };
 
   const staff = await pool.query<{ firstName: string; lastName: string }>(
-    `SELECT "firstName", "lastName" FROM "Staff" WHERE id = $1`,
-    [staffId],
+    `SELECT "firstName", "lastName" FROM "Staff" WHERE id = $1 AND "organizationId" = $2`,
+    [staffId, opts.organizationId],
   );
   if (!staff.rows[0]) return { created: 0, skipped: 0 };
 

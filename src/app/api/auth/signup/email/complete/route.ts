@@ -14,7 +14,7 @@ import {
   publicSessionUser,
 } from "@/lib/auth/google-http";
 import { authHostMismatch, wrongHostResponse } from "@/lib/auth/auth-hosts";
-import { badRequest, tooManyRequests } from "@/lib/auth/auth-route-utils";
+import { authBusy, badRequest, isAuthBusy, tooManyRequests } from "@/lib/auth/auth-route-utils";
 import { MAX_PASSWORD_LENGTH } from "@/lib/db/users";
 import { loadAppSessionForUser } from "@/lib/db/auth-identities";
 import { completeEmailSignup, getEmailPendingState } from "@/lib/db/email-signup";
@@ -61,9 +61,7 @@ export const POST = publicRoute(async function POST(request: NextRequest) {
     const ipGate = await consumeDimensions([ipLimit]);
     if (!ipGate.allowed) return tooManyRequests(ipGate.retryAfterSec);
   } catch (error) {
-    if ((error as { code?: unknown } | null)?.code === "AUTH_BUSY") {
-      return jsonNoStore({ error: "Service momentanément indisponible. Réessayez." }, 503, { "Retry-After": "5" });
-    }
+    if (isAuthBusy(error)) return authBusy();
     logger.error("email signup complete failed", { route: ROUTE, error: error instanceof Error ? error.name : "unknown" });
     return jsonNoStore({ error: "Impossible de créer le compte. Réessayez." }, 500);
   }
@@ -139,8 +137,8 @@ export const POST = publicRoute(async function POST(request: NextRequest) {
     return sessionResponse(session);
   } catch (error) {
     if (error instanceof PublicSignupError) {
-      if (error.code === "PHONE_TAKEN") return jsonNoStore({ error: error.message, code: "PHONE_TAKEN" }, 409);
-      if (error.code === "EMAIL_TAKEN") {
+      // Téléphone ou e-mail déjà utilisé : même réponse (aucun oracle de numéro pour un compte tiers).
+      if (error.code === "PHONE_TAKEN" || error.code === "EMAIL_TAKEN") {
         return jsonNoStore(
           { error: "Impossible de créer ce compte. Connectez-vous avec votre e-mail.", code: "NOT_AVAILABLE" },
           409,
@@ -148,9 +146,7 @@ export const POST = publicRoute(async function POST(request: NextRequest) {
       }
       return badRequest(error.message);
     }
-    if ((error as { code?: unknown } | null)?.code === "AUTH_BUSY") {
-      return jsonNoStore({ error: "Service momentanément indisponible. Réessayez." }, 503, { "Retry-After": "5" });
-    }
+    if (isAuthBusy(error)) return authBusy();
     logger.error("email signup complete failed", { route: ROUTE, error: error instanceof Error ? error.name : "unknown" });
     return jsonNoStore({ error: "Impossible de créer le compte. Réessayez." }, 500);
   }

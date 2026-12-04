@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { clearSessionCookie, cookieSecure, createSessionCookie, getSessionFromRequest } from "@/lib/auth/session";
+import { carriedSessionMeta, clearSessionCookie, cookieSecure, createSessionCookie, getSessionFromRequest } from "@/lib/auth/session";
 import { isAppSession, SESSION_MAX_AGE_SEC, toPublicSession } from "@/lib/auth/types";
 import { COOKIE_HOST } from "@/lib/domain";
 import { getUserSessionState } from "@/lib/db/users";
@@ -59,7 +59,8 @@ export const GET = publicRoute(async function GET(request: NextRequest) {
       path: "/",
       secure: cookieSecure(),
       sameSite: "lax",
-      maxAge: SESSION_MAX_AGE_SEC,
+      // Session navigateur (« se souvenir de moi » décoché) : l'indice d'hôte ne devient pas persistant non plus.
+      ...(session.remember === false ? {} : { maxAge: SESSION_MAX_AGE_SEC }),
     });
     return res;
   }
@@ -88,8 +89,7 @@ export const GET = publicRoute(async function GET(request: NextRequest) {
   const refreshed = {
     ...current,
     sessionVersion: current.sessionVersion ?? 0,
-    ...(session.jti ? { jti: session.jti } : {}),
-    ...(session.authAt ? { authAt: session.authAt } : {}),
+    ...carriedSessionMeta(session),
   };
   const res = NextResponse.json({ user: toPublicSession(refreshed) });
   res.cookies.set(createSessionCookie(refreshed));
@@ -97,7 +97,7 @@ export const GET = publicRoute(async function GET(request: NextRequest) {
     path: "/",
     secure: cookieSecure(),
     sameSite: "lax",
-    maxAge: SESSION_MAX_AGE_SEC,
+    ...(session.remember === false ? {} : { maxAge: SESSION_MAX_AGE_SEC }),
   });
   return res;
 });

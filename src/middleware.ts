@@ -4,11 +4,14 @@ import {
   COOKIE_HOST,
   HEADER_DOMAIN,
   QUERY_HOST,
+  isLoopbackHost,
   parseDomainParam,
   resolveDomainFromHostname,
   resolvePublicHostname,
+  trustedPublicHostname,
   type RappelDomain,
 } from "@/lib/domain";
+import { csrfWriteAllowed } from "@/lib/http/json-same-origin";
 import { originAccessAllowed } from "@/lib/http/origin-guard";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
@@ -180,20 +183,33 @@ function publicRedirect(
   const proto =
     request.headers.get("x-forwarded-proto") === "http" ? "http" : "https";
 
-  const usePublic =
-    Boolean(hostname) &&
-    !hostname.includes("up.railway.app") &&
-    hostname !== "localhost" &&
-    !hostname.startsWith("127.");
+  // Hôte de la redirection : seulement un hôte de la liste blanche (x-rappel-public-host, x-forwarded-host et
+  // host sont forgeables par un client non navigateur ; un hôte reflété dans Location, mis en cache par un
+  // intermédiaire, redirigerait d'autres visiteurs vers un site tiers). Boucle locale : adresse de la requête,
+  // avec son port. Hôte inconnu : Location relative, qui ne contient aucun hôte.
+  const trusted = trustedPublicHostname(
+    request.headers.get("host"),
+    request.headers.get("x-forwarded-host"),
+    request.headers.get("x-rappel-public-host"),
+  );
+  const mode: "public" | "local" | "relative" =
+    trusted && !isLoopbackHostname(trusted)
+      ? "public"
+      : isLoopbackHostname(request.headers.get("host") ?? "")
+        ? "local"
+        : "relative";
 
-  const url = usePublic
-    ? new URL(`${proto}://${hostname}${pathname}`)
-    : (() => {
-        const u = request.nextUrl.clone();
-        u.pathname = pathname;
-        u.search = "";
-        return u;
-      })();
+  let url: URL;
+  if (mode === "public") {
+    url = new URL(`${proto}://${trusted}${pathname}`);
+  } else if (mode === "local") {
+    const u = request.nextUrl.clone();
+    u.pathname = pathname;
+    u.search = "";
+    url = u;
+  } else {
+    url = new URL(pathname, "https://relative.invalid");
+  }
 
   url.searchParams.delete(QUERY_HOST);
   if (extraSearch) {
@@ -202,7 +218,11 @@ function publicRedirect(
     }
   }
   preserveHostParam(url, domain, hostname);
-  const res = withFrameDeny(NextResponse.redirect(url, status));
+  const res = withFrameDeny(
+    mode === "relative"
+      ? new NextResponse(null, { status, headers: { Location: `${url.pathname}${url.search}` } })
+      : NextResponse.redirect(url, status),
+  );
   // Empêche le navigateur de rejouer d’anciens 308 (ERR_TOO_MANY_REDIRECTS).
   res.headers.set("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
   res.headers.set("Pragma", "no-cache");
@@ -214,51 +234,98 @@ function publicRedirect(
  * middleware l'écrasait). Elle couvre les pages et les API, en développement comme en production. Les fichiers
  * statiques (hors matcher) n'en reçoivent pas.
  *
- * Sans nonce (avis GHSA-ffhc-5mcf-pf4q sur Next 14), deux mots-clés restent nécessaires :
- * - 'unsafe-inline' : scripts en ligne du rendu RSC de Next, attributs onload ajoutés par Critters
- *   (scripts/inline-critical-css.mjs), balises HTML personnalisées de GTM ;
- * - 'unsafe-eval' : WebAssembly du lecteur de QR (barcode-detector/zxing-wasm), variables JavaScript
- *   personnalisées de GTM, rechargement à chaud en développement.
- * connect-src et img-src gardent https: : le fichier WebAssembly du lecteur de QR vient de fastly.jsdelivr.net,
- * l'hôte d'envoi Sentry dépend du DSN, les logos et photos peuvent venir d'un stockage externe.
+ * 'unsafe-inline' RESTE dans script-src : Next 14 sans nonce (avis GHSA-ffhc-5mcf-pf4q) rend des scripts en
+ * ligne (flux RSC, bootstrap), Critters ajoute des attributs onload (scripts/inline-critical-css.mjs) et GTM
+ * injecte des balises HTML personnalisées. Plan de sortie (nonce ou hachages avec Next 15, impact sur le cache) :
+ * docs/security-migrations/csp-nonce-plan.md.
+ *
+ * Production : 'unsafe-eval' est remplacé par 'wasm-unsafe-eval', seul mot-clé dont le lecteur de QR
+ * (barcode-detector / zxing-wasm, WebAssembly) a besoin. Conséquences : Safari <= 15 et les navigateurs plus
+ * anciens que Chrome 97 / Firefox 102 ne compilent plus ce WebAssembly (le lecteur natif BarcodeDetector, utilisé
+ * en premier, n'est pas concerné) ; les variables « JavaScript personnalisé » de Google Tag Manager exigent
+ * eval et cesseraient de fonctionner (à vérifier dans le conteneur GTM). Développement : 'unsafe-eval' reste
+ * (rechargement à chaud de Next).
+ *
+ * connect-src (production) ne liste que les destinations appelées par le navigateur : l'application, Google
+ * Analytics / Tag Manager, la balise Cloudflare Web Analytics, l'hôte d'envoi Sentry (lu dans
+ * NEXT_PUBLIC_SENTRY_DSN, pas de tunnel) et fastly.jsdelivr.net (fichier .wasm de zxing). Les appels à WhatsApp,
+ * Resend, OpenAI, Google OAuth / Calendar / Wallet, Telegram partent du serveur. img-src garde https: (logos et
+ * photos de stockage externe, vignettes OpenStreetMap, Unsplash). frame-src : 'self' (aperçu de l'assistant,
+ * /salon-3d/) et le cadre GTM. frame-ancestors reste 'none' sauf pour le cadre de l'assistant public, qui
+ * l'obtient de sa route (domaines déclarés du widget).
  */
-const CSP_DIRECTIVES: ReadonlyArray<readonly [string, string]> = [
-  ["default-src", "'self'"],
-  [
-    "script-src",
-    "'self' 'unsafe-inline' 'unsafe-eval' https://static.cloudflareinsights.com https://www.googletagmanager.com https://www.google-analytics.com",
-  ],
-  ["style-src", "'self' 'unsafe-inline'"],
-  ["img-src", "'self' data: blob: https:"],
-  ["font-src", "'self' data:"],
-  ["connect-src", "'self' https:"],
-  ["frame-src", "'self' https://www.googletagmanager.com"],
-  ["object-src", "'none'"],
-  ["base-uri", "'self'"],
-  ["form-action", "'self'"],
-];
+const GOOGLE_TAG_CONNECT =
+  "https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.g.doubleclick.net https://www.google.com";
 
-function buildCsp(frameAncestors: string | null): string {
-  const directives = frameAncestors
-    ? [...CSP_DIRECTIVES, ["frame-ancestors", frameAncestors] as const]
-    : CSP_DIRECTIVES;
-  return directives.map(([name, value]) => `${name} ${value}`).join("; ");
+/** Hôte d'envoi Sentry déduit du DSN public (« https://clé@oXXX.ingest.sentry.io/ID »), sinon chaîne vide. */
+function sentryIngestSource(): string {
+  const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
+  if (!dsn) return "";
+  try {
+    const url = new URL(dsn);
+    return url.protocol === "https:" ? `https://${url.host}` : "";
+  } catch {
+    return "";
+  }
 }
 
-/** Pages et API : aucun site ne peut les afficher dans un cadre. */
-const CONTENT_SECURITY_POLICY = buildCsp("'none'");
+function cspDirectives(isProd: boolean): ReadonlyArray<readonly [string, string]> {
+  const scriptEval = isProd ? "'wasm-unsafe-eval'" : "'unsafe-eval'";
+  const connect = isProd
+    ? ["'self'", GOOGLE_TAG_CONNECT, "https://cloudflareinsights.com", "https://fastly.jsdelivr.net", sentryIngestSource()]
+        .filter(Boolean)
+        .join(" ")
+    : "'self' https: ws: wss:";
+  return [
+    ["default-src", "'self'"],
+    [
+      "script-src",
+      `'self' 'unsafe-inline' ${scriptEval} https://static.cloudflareinsights.com https://www.googletagmanager.com https://www.google-analytics.com`,
+    ],
+    ["style-src", "'self' 'unsafe-inline'"],
+    ["img-src", "'self' data: blob: https:"],
+    ["font-src", "'self' data:"],
+    ["connect-src", connect],
+    ["frame-src", "'self' https://www.googletagmanager.com"],
+    ["object-src", "'none'"],
+    ["base-uri", "'self'"],
+    ["form-action", "'self'"],
+  ];
+}
 
-/**
- * Cadre de l'assistant public : même politique, sans frame-ancestors. La route ajoute son propre en-tête
- * `frame-ancestors <domaines du widget>` ; le navigateur applique les deux politiques ensemble.
- */
-const ASSISTANT_FRAME_CSP = buildCsp(null);
+const cspCache = new Map<string, string>();
+
+/** Politique construite par appel de variante, mémoïsée selon l'environnement (production, DSN Sentry). */
+function buildCsp(frameAncestors: string | null): string {
+  const isProd = process.env.NODE_ENV === "production";
+  const key = `${isProd}|${isProd ? sentryIngestSource() : ""}|${frameAncestors ?? ""}`;
+  const cached = cspCache.get(key);
+  if (cached) return cached;
+  const base = cspDirectives(isProd);
+  const directives = frameAncestors ? [...base, ["frame-ancestors", frameAncestors] as const] : base;
+  const value = directives.map(([name, directive]) => `${name} ${directive}`).join("; ");
+  cspCache.set(key, value);
+  return value;
+}
 
 const ASSISTANT_FRAME_PATH = "/api/public/assistant/frame";
 
 function withFrameDeny(response: NextResponse) {
   response.headers.set("X-Frame-Options", "DENY");
-  response.headers.set("Content-Security-Policy", CONTENT_SECURITY_POLICY);
+  // Pages et API : aucun site ne peut les afficher dans un cadre.
+  response.headers.set("Content-Security-Policy", buildCsp("'none'"));
+  return response;
+}
+
+/**
+ * Permissions-Policy est évaluée par document : la caméra (scanner QR de la fidélité, /loyalty/) est donc
+ * autorisée sur les documents de l'espace institut (app), où une navigation interne peut y mener, et refusée
+ * ailleurs (vitrine, admin, API, cadre de l'assistant : valeur de référence de next.config.mjs).
+ */
+const APP_PERMISSIONS_POLICY = "camera=(self), microphone=(), geolocation=(), payment=()";
+
+function withAppPermissions(response: NextResponse) {
+  response.headers.set("Permissions-Policy", APP_PERMISSIONS_POLICY);
   return response;
 }
 
@@ -269,7 +336,7 @@ function matchesPathPrefix(path: string, prefix: string): boolean {
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 /**
- * Routes API exclues du refus des écritures inter-sites (Sec-Fetch-Site: cross-site) :
+ * Routes API exclues du contrôle CSRF des écritures (voir `csrfWriteAllowed`, json-same-origin.ts) :
  * - /api/public/assistant : widget intégré sur les sites des instituts (assistant.js) ; CORS par domaine
  *   déclaré, authentification par jeton Bearer, jamais par cookie ;
  * - /api/whatsapp/webhook : webhook Meta (signature HMAC) ;
@@ -277,7 +344,8 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
  * - /api/cron : tâches planifiées (secret) ;
  * - /api/apple-wallet : service web Apple Wallet (servi avant tout contrôle, voir le début du middleware).
  * Un appelant serveur n'envoie pas Sec-Fetch-Site : ces exclusions documentent les appels externes attendus.
- * Les retours OAuth (/api/auth/google/callback, /api/integrations/google-calendar/callback) sont des GET.
+ * Les retours OAuth (/api/auth/google/callback, /api/integrations/google-calendar/callback) sont des GET, donc
+ * hors contrôle ; le départ Google (/api/auth/google/start) est une navigation GET.
  */
 const CROSS_SITE_API_PREFIXES = [
   "/api/public/assistant",
@@ -288,16 +356,19 @@ const CROSS_SITE_API_PREFIXES = [
 ] as const;
 
 /**
- * Protection CSRF commune aux API : une écriture (hors GET/HEAD/OPTIONS) envoyée par un navigateur depuis un
- * autre site est refusée. same-origin, same-site (www/app/admin), none et l'absence d'en-tête (clients hors
- * navigateur) passent ; les routes sensibles gardent leur contrôle checkJsonSameOrigin.
+ * Protection CSRF commune aux API : une écriture (hors GET/HEAD/OPTIONS) est refusée sauf si elle vient de
+ * l'application elle-même. Sec-Fetch-Site: same-origin passe ; same-site (www/app/admin) n'est plus fiable en soi
+ * (un sous-domaine voisin non listé est same-site) et exige un en-tête Origin de l'application ; sans aucun des
+ * deux en-têtes, la requête est refusée si elle porte le cookie de session (un navigateur en envoie toujours un)
+ * et acceptée sinon (cURL, tests, intégrations sans cookie). Matrice complète : json-same-origin.ts. Les routes
+ * sensibles gardent en plus leur propre contrôle (checkAuthPostOrigin, checkJsonSameOrigin). GET/HEAD/OPTIONS ne
+ * sont jamais touchés.
  */
 function refuseCrossSiteApiWrite(request: NextRequest, path: string): NextResponse | null {
   if (!path.startsWith("/api/")) return null;
   if (SAFE_METHODS.has(request.method.toUpperCase())) return null;
-  const fetchSite = request.headers.get("sec-fetch-site")?.trim().toLowerCase();
-  if (fetchSite !== "cross-site") return null;
   if (CROSS_SITE_API_PREFIXES.some((prefix) => matchesPathPrefix(path, prefix))) return null;
+  if (csrfWriteAllowed(request, { cookieAuthenticated: request.cookies.has(SESSION_COOKIE) })) return null;
   const res = NextResponse.json({ error: "Requête refusée : origine externe." }, { status: 403 });
   res.headers.set("Cache-Control", "no-store");
   return withFrameDeny(res);
@@ -349,13 +420,7 @@ async function getSession(request: NextRequest) {
 }
 
 function isLoopbackHostname(hostname: string): boolean {
-  const host = hostname.split(":")[0]?.toLowerCase() ?? "";
-  return (
-    host === "localhost" ||
-    host === "127.0.0.1" ||
-    host === "::1" ||
-    host.endsWith(".localhost")
-  );
+  return isLoopbackHost(hostname);
 }
 
 export async function middleware(request: NextRequest) {
@@ -389,9 +454,21 @@ export async function middleware(request: NextRequest) {
     request.headers.get("x-forwarded-proto") === "http" &&
     !isLoopbackHostname(hostname)
   ) {
-    const httpsUrl = new URL(`https://${hostname}${path}`);
-    httpsUrl.search = request.nextUrl.search;
-    return withFrameDeny(NextResponse.redirect(httpsUrl, 308));
+    // Hôte de la liste blanche seulement. Hôte inconnu (en-têtes forgés) : pas de redirection, la requête suit
+    // son cours (un 308 vers un hôte reflété pourrait être mis en cache par un intermédiaire).
+    const publicHost = trustedPublicHostname(
+      request.headers.get("host"),
+      request.headers.get("x-forwarded-host"),
+      request.headers.get("x-rappel-public-host"),
+    );
+    if (publicHost) {
+      const httpsUrl = new URL(`https://${publicHost}${path}`);
+      httpsUrl.search = request.nextUrl.search;
+      const res = withFrameDeny(NextResponse.redirect(httpsUrl, 308));
+      // Un 308 est mis en cache par défaut : no-store évite de figer la redirection (même règle que publicRedirect).
+      res.headers.set("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
+      return res;
+    }
   }
 
   if (path === "/api/integrations/google-calendar/callback") {
@@ -411,7 +488,9 @@ export async function middleware(request: NextRequest) {
     if (matchesPathPrefix(path, ASSISTANT_FRAME_PATH)) {
       // Pas de X-Frame-Options : la page s'affiche dans un cadre sur les domaines déclarés du widget.
       const res = NextResponse.next();
-      res.headers.set("Content-Security-Policy", ASSISTANT_FRAME_CSP);
+      // Même politique que les pages, sans frame-ancestors : la route ajoute le sien (domaines du widget) et le
+      // navigateur applique les deux politiques ensemble.
+      res.headers.set("Content-Security-Policy", buildCsp(null));
       return res;
     }
     return withFrameDeny(NextResponse.next());
@@ -558,7 +637,7 @@ export async function middleware(request: NextRequest) {
   // Si on y est déjà (ré-entrée après rewrite), next() — sinon boucle infinie
   // et Playwright timeout (goto qui ne finit jamais / formulaire jamais monté).
   if (path.startsWith("/domains/app")) {
-    const res = withFrameDeny(NextResponse.next({ request: { headers } }));
+    const res = withAppPermissions(withFrameDeny(NextResponse.next({ request: { headers } })));
     if (queryHost) setHostCookie(res, request, queryHost, true);
     return res;
   }
@@ -571,17 +650,26 @@ export async function middleware(request: NextRequest) {
     url.pathname = joined.endsWith("/") ? joined : `${joined}/`;
   }
 
-  const res = withFrameDeny(NextResponse.rewrite(url, { request: { headers } }));
+  const res = withAppPermissions(withFrameDeny(NextResponse.rewrite(url, { request: { headers } })));
   setHostCookie(res, request, domain, true);
   return res;
 }
 
+/**
+ * Le matcher doit rester un littéral analysable par Next (pas de constante). Il exclut explicitement :
+ * - _next/static et _next/image ;
+ * - /.well-known/ (statique, jamais réécrit vers l'espace institut) ;
+ * - les fichiers statiques de public/ et les fichiers générés (robots.txt, sitemap.xml, icônes) par EXTENSION
+ *   en fin de chemin. Avant, tout chemin contenant un point (`.*\\..*`) échappait au middleware, y compris une page
+ *   dynamique comme /domains/admin/organizations/a.b/ (aucune redirection de connexion, aucune CSP). Ces pages
+ *   se terminent par « / » (trailingSlash) et passent donc par le middleware.
+ */
 export const config = {
   matcher: [
     "/api/health",
     "/api/health/",
     "/api/:path*",
-    "/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|.*\\..*).*)",
+    "/((?!_next/static|_next/image|\\.well-known/|.*\\.(?:ico|png|jpe?g|gif|webp|avif|svg|bmp|css|js|mjs|map|json|txt|xml|html|pdf|webmanifest|woff2?|ttf|otf|eot|wasm|mp4|webm|glb|gltf)$).*)",
     "/",
   ],
 };

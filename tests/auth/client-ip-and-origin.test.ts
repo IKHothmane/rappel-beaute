@@ -30,7 +30,12 @@ describe("IP client : confiance dans les en-têtes de l'infrastructure", () => {
     expect(getClientIp(proven)).toBe("1.2.3.4");
   });
 
-  it("origine non protégée (pas d'ORIGIN_SECRET) : comportement historique conservé", () => {
+  it("origine non protégée (pas d'ORIGIN_SECRET), production NON publique : comportement historique conservé", () => {
+    vi.stubEnv("RAILWAY_ENVIRONMENT_NAME", "");
+    vi.stubEnv("RAILWAY_ENVIRONMENT", "");
+    vi.stubEnv("APP_URL", "");
+    vi.stubEnv("APP_BASE_URL", "");
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "");
     expect(getClientIp(get({ "cf-connecting-ip": "1.2.3.4, 5.6.7.8" }))).toBe("1.2.3.4");
     expect(getClientIp(get({ "true-client-ip": "2.2.2.2" }))).toBe("2.2.2.2");
     expect(getClientIp(get({ "x-real-ip": "3.3.3.3" }))).toBe("3.3.3.3");

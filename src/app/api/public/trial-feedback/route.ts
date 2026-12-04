@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { isEmailConfigured, sendTransactionalEmail } from "@/lib/email/send";
 import { PROFESSIONAL_SIGNUP_NOTIFY_EMAIL } from "@/lib/email/signup-lead";
+import { readBodyBytesCapped } from "@/lib/auth/auth-route-utils";
 import { clientIp } from "@/lib/http/client-ip";
 import { publicRoute } from "@/lib/http/route-scope";
 import { logger } from "@/lib/logger";
@@ -38,11 +39,12 @@ export const POST = publicRoute(async function POST(request: NextRequest) {
   if (request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() !== "application/json") {
     return json({ error: "Demande invalide." }, 415);
   }
-  const raw = await request.text().catch(() => null);
-  if (raw === null || Buffer.byteLength(raw, "utf8") > MAX_BODY_BYTES) return json({ error: "Demande invalide." }, 400);
+  // Lecture plafonnée pendant le flux : un corps trop gros n'est jamais chargé en entier.
+  const bytes = await readBodyBytesCapped(request, MAX_BODY_BYTES);
+  if (!bytes) return json({ error: "Demande trop volumineuse." }, 413);
   let body: Record<string, unknown>;
   try {
-    const parsed: unknown = JSON.parse(raw);
+    const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("shape");
     body = parsed as Record<string, unknown>;
   } catch {

@@ -249,9 +249,12 @@ export async function getAIConversation(
     metadata: unknown;
     createdAt: Date;
   }>(
-    `SELECT role::text, content, metadata, "createdAt"
-     FROM "AIMessage" WHERE "conversationId" = $1 ORDER BY "createdAt"`,
-    [conversationId],
+    `SELECT m.role::text, m.content, m.metadata, m."createdAt"
+     FROM "AIMessage" m
+     JOIN "AIConversation" c ON c.id = m."conversationId"
+     WHERE m."conversationId" = $1 AND c."organizationId" = $2
+     ORDER BY m."createdAt"`,
+    [conversationId, organizationId],
   );
 
   return {
@@ -414,8 +417,8 @@ export async function runAIChat(
   );
 
   await pool.query(
-    `UPDATE "AIConversation" SET "updatedAt" = NOW() WHERE id = $1`,
-    [conversationId],
+    `UPDATE "AIConversation" SET "updatedAt" = NOW() WHERE id = $1 AND "organizationId" = $2`,
+    [conversationId, ctx.organizationId],
   );
 
   await recordUsage(ctx.organizationId, {

@@ -8,12 +8,14 @@ import {
 import {
   getAppointmentById,
   isExclusionViolation,
+  resolveCatalogPrice,
   updateAppointmentRow,
 } from "@/lib/db/appointments";
 import { assertAppointmentBookable } from "@/lib/db/planning";
 import { assertResourceBookable } from "@/lib/db/resources";
 import { onAppointmentCompleted } from "@/lib/db/invoices";
-import type { AppointmentStatus, CreateAppointmentInput } from "@/types/appointment";
+import { canSetAppointmentPricing } from "@/lib/rbac";
+import { pricingPatchForbidden, validateUpdateAppointmentBody } from "@/lib/validation/appointment";
 import { tenantRoute } from "@/lib/http/route-scope";
 
 function resourceBookingError(error: unknown) {
@@ -65,15 +67,45 @@ export const PATCH = tenantRoute(async function PATCH(request: NextRequest, cont
   const { id } = await context.params;
 
   try {
-    const body = stripOrganizationId(
-      (await request.json()) as Partial<
-        CreateAppointmentInput & { status: AppointmentStatus; organizationId?: string; promotionCode?: string }
-      >,
+    const rawBody: unknown = await request.json().catch(() => null);
+    if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
+      return NextResponse.json({ error: "Données invalides." }, { status: 400 });
+    }
+    // Champs inattendus ignorés ; types et bornes vérifiés avant toute lecture en base.
+    const validated = validateUpdateAppointmentBody(
+      stripOrganizationId(rawBody as Record<string, unknown>),
     );
+    if (!validated.ok) {
+      return NextResponse.json(
+        { error: "Données invalides.", details: validated.errors },
+        { status: 400 },
+      );
+    }
+    const body = validated.data;
 
     const existing = await getAppointmentById(id, auth.session.organizationId);
     if (!existing) {
       return NextResponse.json({ error: "Rendez-vous introuvable." }, { status: 404 });
+    }
+
+    // Prix, acompte et promotion : OWNER/MANAGER librement ; les autres rôles reçoivent un 403 seulement si
+    // la valeur change. Un prix qui change avec la prestation (agenda : changement de soin) reste accepté
+    // quand il égale le total du catalogue.
+    if (!canSetAppointmentPricing(auth.session.role)) {
+      const catalog =
+        body.price !== undefined && Math.abs(body.price - existing.price) > 0.004
+          ? await resolveCatalogPrice(
+              auth.session.organizationId,
+              body.serviceId ?? existing.serviceId,
+              body.notes !== undefined ? body.notes : existing.notes,
+            )
+          : existing.price;
+      if (pricingPatchForbidden(body, existing, catalog)) {
+        return NextResponse.json(
+          { error: "Prix, acompte et promotion : modification réservée aux responsables." },
+          { status: 403 },
+        );
+      }
     }
 
     if (typeof body.promotionCode === "string") {
@@ -104,9 +136,17 @@ export const PATCH = tenantRoute(async function PATCH(request: NextRequest, cont
         if (!computed) {
           return NextResponse.json({ error: "Code promo introuvable." }, { status: 400 });
         }
-        const appointment = await updateAppointmentRow(id, auth.session.organizationId, {
-          promotionId: computed.promotionId,
-        });
+        const appointment = await updateAppointmentRow(
+          id,
+          auth.session.organizationId,
+          { promotionId: computed.promotionId },
+          {
+            actor: {
+              id: auth.session.id,
+              name: `${auth.session.firstName} ${auth.session.lastName}`.trim(),
+            },
+          },
+        );
         if (!appointment) {
           return NextResponse.json({ error: "Rendez-vous introuvable." }, { status: 404 });
         }
@@ -123,6 +163,8 @@ export const PATCH = tenantRoute(async function PATCH(request: NextRequest, cont
           PROMO_MAX_PER_CUSTOMER: "Cette cliente a déjà utilisé ce code.",
           PROMO_WEEKDAY: "Ce code n'est pas valable aujourd'hui.",
           PROMO_TIME: "Ce code n'est pas valable à cette heure.",
+          PROMO_CUSTOMER_MISMATCH: "Ce code est réservé à une autre cliente.",
+          PROMO_CATEGORY_MISMATCH: "Ce code ne s'applique pas à cette catégorie.",
         };
         if (known[message]) {
           return NextResponse.json({ error: known[message] }, { status: 400 });

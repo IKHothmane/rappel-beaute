@@ -621,8 +621,9 @@ export async function markWhatsAppTaskSent(
   await pool.query(
     `UPDATE "CampaignRecipient"
      SET status = 'SENT'::"CampaignRecipientStatus", "updatedAt" = NOW()
-     WHERE "whatsappTaskId" = $1 AND status = 'PENDING'::"CampaignRecipientStatus"`,
-    [taskId],
+     WHERE "whatsappTaskId" = $1 AND status = 'PENDING'::"CampaignRecipientStatus"
+       AND EXISTS (SELECT 1 FROM "Campaign" cp WHERE cp.id = "campaignId" AND cp."organizationId" = $2)`,
+    [taskId, organizationId],
   );
 
   const { syncReviewRequestOnWhatsAppSent } = await import("@/lib/db/reviews");
@@ -648,8 +649,8 @@ export async function markWhatsAppTaskSent(
      JOIN "Customer" c ON c.id = t."customerId"
      LEFT JOIN "Appointment" a ON a.id = t."appointmentId"
      LEFT JOIN "Service" s ON s.id = a."serviceId"
-     WHERE t.id = $1`,
-    [taskId],
+     WHERE t.id = $1 AND t."organizationId" = $2`,
+    [taskId, organizationId],
   );
   return mapTask(full.rows[0] as Record<string, unknown>);
 }
@@ -669,8 +670,8 @@ export async function skipWhatsAppTask(
   await pool.query(
     `UPDATE "ReviewRequest"
      SET status = 'SKIPPED'::"ReviewRequestStatus", "updatedAt" = NOW()
-     WHERE "whatsappTaskId" = $1 AND status = 'PENDING'::"ReviewRequestStatus"`,
-    [taskId],
+     WHERE "whatsappTaskId" = $1 AND "organizationId" = $2 AND status = 'PENDING'::"ReviewRequestStatus"`,
+    [taskId, organizationId],
   );
   await writeAuditLog({
     organizationId,
@@ -764,8 +765,8 @@ export async function createWhatsAppTemplate(
     actorName: actor.name,
   });
   const { rows } = await pool.query(
-    `SELECT id, name, type::text, body, active, "isDefault" FROM "WhatsAppTemplate" WHERE id = $1`,
-    [id],
+    `SELECT id, name, type::text, body, active, "isDefault" FROM "WhatsAppTemplate" WHERE id = $1 AND "organizationId" = $2`,
+    [id, organizationId],
   );
   return mapTemplate(rows[0] as Record<string, unknown>);
 }
@@ -828,8 +829,8 @@ export async function updateWhatsAppTemplate(
   });
 
   const { rows } = await pool.query(
-    `SELECT id, name, type::text, body, active, "isDefault" FROM "WhatsAppTemplate" WHERE id = $1`,
-    [input.id],
+    `SELECT id, name, type::text, body, active, "isDefault" FROM "WhatsAppTemplate" WHERE id = $1 AND "organizationId" = $2`,
+    [input.id, organizationId],
   );
   return rows[0] ? mapTemplate(rows[0] as Record<string, unknown>) : null;
 }

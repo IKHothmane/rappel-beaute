@@ -1,6 +1,7 @@
 import { randomBytes } from "crypto";
 import type { PoolClient } from "pg";
 import { pool } from "@/lib/db/pool";
+import { withTransaction } from "@/lib/db/transaction";
 import type {
   CreateStaffInput,
   CreateStaffLeaveInput,
@@ -287,14 +288,20 @@ async function loadAgendaChildren(staffIds: string[], organizationId: string): P
 
   const [schedRes, breakRes, leaveRes, overtimeRes, absentRes, substituteRes] = await Promise.all([
     pool.query<{ staffId: string; id: string; dayOfWeek: number; startTime: string; endTime: string; active: boolean }>(
-      `SELECT "staffId", id, "dayOfWeek", "startTime", "endTime", active
-       FROM "StaffSchedule" WHERE "staffId" = ANY($1::text[]) ORDER BY "dayOfWeek"`,
-      [staffIds],
+      `SELECT sc."staffId", sc.id, sc."dayOfWeek", sc."startTime", sc."endTime", sc.active
+       FROM "StaffSchedule" sc
+       JOIN "Staff" st ON st.id = sc."staffId"
+       WHERE sc."staffId" = ANY($1::text[]) AND st."organizationId" = $2
+       ORDER BY sc."dayOfWeek"`,
+      [staffIds, organizationId],
     ),
     pool.query<{ staffId: string; id: string; dayOfWeek: number; startTime: string; endTime: string }>(
-      `SELECT "staffId", id, "dayOfWeek", "startTime", "endTime"
-       FROM "StaffBreak" WHERE "staffId" = ANY($1::text[]) ORDER BY "dayOfWeek", "startTime"`,
-      [staffIds],
+      `SELECT b."staffId", b.id, b."dayOfWeek", b."startTime", b."endTime"
+       FROM "StaffBreak" b
+       JOIN "Staff" st ON st.id = b."staffId"
+       WHERE b."staffId" = ANY($1::text[]) AND st."organizationId" = $2
+       ORDER BY b."dayOfWeek", b."startTime"`,
+      [staffIds, organizationId],
     ),
     pool.query<{
       staffId: string;
@@ -417,7 +424,7 @@ async function loadAgendaChildren(staffIds: string[], organizationId: string): P
   return out;
 }
 
-async function loadSchedules(staffId: string) {
+async function loadSchedules(staffId: string, organizationId: string) {
   const { rows } = await pool.query<{
     id: string;
     dayOfWeek: number;
@@ -425,9 +432,12 @@ async function loadSchedules(staffId: string) {
     endTime: string;
     active: boolean;
   }>(
-    `SELECT id, "dayOfWeek", "startTime", "endTime", active
-     FROM "StaffSchedule" WHERE "staffId" = $1 ORDER BY "dayOfWeek"`,
-    [staffId],
+    `SELECT sc.id, sc."dayOfWeek", sc."startTime", sc."endTime", sc.active
+     FROM "StaffSchedule" sc
+     JOIN "Staff" st ON st.id = sc."staffId"
+     WHERE sc."staffId" = $1 AND st."organizationId" = $2
+     ORDER BY sc."dayOfWeek"`,
+    [staffId, organizationId],
   );
   return rows.map((r) => ({
     id: r.id,
@@ -438,16 +448,19 @@ async function loadSchedules(staffId: string) {
   }));
 }
 
-async function loadBreaks(staffId: string) {
+async function loadBreaks(staffId: string, organizationId: string) {
   const { rows } = await pool.query<{
     id: string;
     dayOfWeek: number;
     startTime: string;
     endTime: string;
   }>(
-    `SELECT id, "dayOfWeek", "startTime", "endTime"
-     FROM "StaffBreak" WHERE "staffId" = $1 ORDER BY "dayOfWeek", "startTime"`,
-    [staffId],
+    `SELECT b.id, b."dayOfWeek", b."startTime", b."endTime"
+     FROM "StaffBreak" b
+     JOIN "Staff" st ON st.id = b."staffId"
+     WHERE b."staffId" = $1 AND st."organizationId" = $2
+     ORDER BY b."dayOfWeek", b."startTime"`,
+    [staffId, organizationId],
   );
   return rows.map((r) => ({
     id: r.id,
@@ -485,7 +498,7 @@ async function loadLeaves(staffId: string, organizationId: string): Promise<Staf
   }));
 }
 
-async function loadPerformance(staffId: string): Promise<StaffPerformance> {
+async function loadPerformance(staffId: string, organizationId: string): Promise<StaffPerformance> {
   const { rows } = await pool.query<{
     appointmentCount: string;
     completedCount: string;
@@ -499,18 +512,18 @@ async function loadPerformance(staffId: string): Promise<StaffPerformance> {
       COUNT(*) FILTER (WHERE status = 'CANCELLED')::text AS "cancelledCount",
       COUNT(*) FILTER (WHERE status = 'NO_SHOW')::text AS "noShowCount",
       COALESCE(SUM(price) FILTER (WHERE status = 'COMPLETED'), 0)::text AS revenue
-     FROM "Appointment" WHERE "staffId" = $1`,
-    [staffId],
+     FROM "Appointment" WHERE "staffId" = $1 AND "organizationId" = $2`,
+    [staffId, organizationId],
   );
 
   const monthly = await pool.query<{ month: string; revenue: string }>(
     `SELECT to_char("startAt", 'YYYY-MM') AS month,
             COALESCE(SUM(price), 0)::text AS revenue
      FROM "Appointment"
-     WHERE "staffId" = $1 AND status = 'COMPLETED'
+     WHERE "staffId" = $1 AND "organizationId" = $2 AND status = 'COMPLETED'
        AND "startAt" >= NOW() - INTERVAL '6 months'
      GROUP BY 1 ORDER BY 1`,
-    [staffId],
+    [staffId, organizationId],
   );
 
   const completed = parseInt(rows[0]?.completedCount ?? "0", 10);
@@ -560,8 +573,8 @@ export async function getStaffById(
 
   const base = rowToListItem(rows[0]);
   const [schedules, breaks, leaves, services, commissions, performance] = await Promise.all([
-    loadSchedules(staffId),
-    loadBreaks(staffId),
+    loadSchedules(staffId, organizationId),
+    loadBreaks(staffId, organizationId),
     loadLeaves(staffId, organizationId),
     pool.query<{ serviceId: string; serviceName: string; category: string | null; active: boolean }>(
       `SELECT s.id AS "serviceId", s.name AS "serviceName", s.category, s.active
@@ -584,7 +597,7 @@ export async function getStaffById(
        WHERE sc."staffId" = $1 ORDER BY s.name`,
       [staffId],
     ),
-    loadPerformance(staffId),
+    loadPerformance(staffId, organizationId),
   ]);
 
   return {
@@ -613,17 +626,49 @@ export async function getStaffById(
   };
 }
 
-async function syncStaffServices(staffId: string, serviceIds: string[], organizationId: string) {
-  await pool.query(`DELETE FROM "ServiceStaff" WHERE "staffId" = $1`, [staffId]);
-  for (const serviceId of serviceIds) {
-    await pool.query(
-      `INSERT INTO "ServiceStaff" ("serviceId", "staffId")
-       SELECT s.id, $2 FROM "Service" s
-       WHERE s.id = $1 AND s."organizationId" = $3
-       ON CONFLICT DO NOTHING`,
-      [serviceId, staffId, organizationId],
-    );
-  }
+/**
+ * Verrouille l'employée de l'institut dans la transaction de l'appelant.
+ * Même erreur pour une employée absente, supprimée ou d'un autre institut : aucune écriture n'a eu lieu.
+ */
+async function lockStaffInOrganization(
+  client: PoolClient,
+  organizationId: string,
+  staffId: string,
+): Promise<void> {
+  const { rowCount } = await client.query(
+    `SELECT id FROM "Staff" WHERE id = $1 AND "organizationId" = $2 AND "deletedAt" IS NULL FOR UPDATE`,
+    [staffId, organizationId],
+  );
+  if (!rowCount) throw new Error("NOT_FOUND");
+}
+
+/**
+ * Remplace les services d'une employée. À appeler dans la transaction qui a déjà verrouillé l'employée
+ * (lockStaffInOrganization) : la suppression passe malgré tout par une jointure filtrée par institut, et seuls les
+ * services de l'institut sont insérés (les identifiants étrangers sont ignorés).
+ */
+async function syncStaffServices(
+  client: PoolClient,
+  staffId: string,
+  serviceIds: string[],
+  organizationId: string,
+) {
+  await client.query(
+    `DELETE FROM "ServiceStaff" ss
+     USING "Staff" st
+     WHERE ss."staffId" = st.id AND st.id = $1 AND st."organizationId" = $2`,
+    [staffId, organizationId],
+  );
+  if (serviceIds.length === 0) return;
+  await client.query(
+    `INSERT INTO "ServiceStaff" ("serviceId", "staffId")
+     SELECT s.id, st.id
+     FROM "Service" s
+     JOIN "Staff" st ON st.id = $2 AND st."organizationId" = s."organizationId"
+     WHERE s.id = ANY($1::text[]) AND s."organizationId" = $3
+     ON CONFLICT DO NOTHING`,
+    [serviceIds, staffId, organizationId],
+  );
 }
 
 export async function createStaff(
@@ -631,28 +676,30 @@ export async function createStaff(
   input: CreateStaffInput,
 ): Promise<StaffDetail> {
   const id = newId("emp");
-  await pool.query(
-    `INSERT INTO "Staff" (
-      id, "organizationId", "firstName", "lastName", phone, email, position,
-      status, "hireDate", notes, "updatedAt"
-    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NOW())`,
-    [
-      id,
-      organizationId,
-      input.firstName,
-      input.lastName ?? "",
-      input.phone ?? null,
-      input.email ?? null,
-      input.position ?? null,
-      input.status ?? "ACTIVE",
-      input.hireDate ? new Date(input.hireDate) : null,
-      input.notes ?? null,
-    ],
-  );
-
-  if (input.serviceIds) {
-    await syncStaffServices(id, input.serviceIds, organizationId);
-  }
+  // Création et liens de services dans la même transaction : pas d'employée à moitié configurée.
+  await withTransaction(async (client) => {
+    await client.query(
+      `INSERT INTO "Staff" (
+        id, "organizationId", "firstName", "lastName", phone, email, position,
+        status, "hireDate", notes, "updatedAt"
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NOW())`,
+      [
+        id,
+        organizationId,
+        input.firstName,
+        input.lastName ?? "",
+        input.phone ?? null,
+        input.email ?? null,
+        input.position ?? null,
+        input.status ?? "ACTIVE",
+        input.hireDate ? new Date(input.hireDate) : null,
+        input.notes ?? null,
+      ],
+    );
+    if (input.serviceIds) {
+      await syncStaffServices(client, id, input.serviceIds, organizationId);
+    }
+  });
 
   const detail = await getStaffById(organizationId, id);
   if (!detail) throw new Error("Staff introuvable après création.");
@@ -685,18 +732,23 @@ export async function updateStaff(
   }
   if (input.notes !== undefined) setField("notes", input.notes ?? null);
 
-  if (input.serviceIds !== undefined) {
-    await syncStaffServices(staffId, input.serviceIds, organizationId);
-  }
+  // Le contrôle d'appartenance précède toute suppression ou insertion de lien ; le tout est atomique.
+  await withTransaction(async (client) => {
+    await lockStaffInOrganization(client, organizationId, staffId);
 
-  if (sets.length > 0) {
-    sets.push(`"updatedAt" = NOW()`);
-    params.push(staffId, organizationId);
-    await pool.query(
-      `UPDATE "Staff" SET ${sets.join(", ")} WHERE id = $${pi} AND "organizationId" = $${pi + 1} AND "deletedAt" IS NULL`,
-      params,
-    );
-  }
+    if (input.serviceIds !== undefined) {
+      await syncStaffServices(client, staffId, input.serviceIds, organizationId);
+    }
+
+    if (sets.length > 0) {
+      sets.push(`"updatedAt" = NOW()`);
+      params.push(staffId, organizationId);
+      await client.query(
+        `UPDATE "Staff" SET ${sets.join(", ")} WHERE id = $${pi} AND "organizationId" = $${pi + 1} AND "deletedAt" IS NULL`,
+        params,
+      );
+    }
+  });
 
   const detail = await getStaffById(organizationId, staffId);
   if (!detail) throw new Error("NOT_FOUND");
@@ -708,17 +760,18 @@ export async function updateStaffSchedule(
   staffId: string,
   input: UpdateStaffScheduleInput,
 ): Promise<StaffDetail> {
-  const exists = await pool.query(
-    `SELECT id FROM "Staff" WHERE id = $1 AND "organizationId" = $2 AND "deletedAt" IS NULL`,
-    [staffId, organizationId],
-  );
-  if (!exists.rows[0]) throw new Error("NOT_FOUND");
-
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    await client.query(`DELETE FROM "StaffSchedule" WHERE "staffId" = $1`, [staffId]);
-    await client.query(`DELETE FROM "StaffBreak" WHERE "staffId" = $1`, [staffId]);
+  await withTransaction(async (client) => {
+    await lockStaffInOrganization(client, organizationId, staffId);
+    await client.query(
+      `DELETE FROM "StaffSchedule" sc USING "Staff" st
+       WHERE sc."staffId" = st.id AND st.id = $1 AND st."organizationId" = $2`,
+      [staffId, organizationId],
+    );
+    await client.query(
+      `DELETE FROM "StaffBreak" b USING "Staff" st
+       WHERE b."staffId" = st.id AND st.id = $1 AND st."organizationId" = $2`,
+      [staffId, organizationId],
+    );
 
     for (const s of input.schedules) {
       await client.query(
@@ -734,13 +787,7 @@ export async function updateStaffSchedule(
         [newId("brk"), staffId, b.dayOfWeek, b.startTime, b.endTime],
       );
     }
-    await client.query("COMMIT");
-  } catch (e) {
-    await client.query("ROLLBACK");
-    throw e;
-  } finally {
-    client.release();
-  }
+  });
 
   const detail = await getStaffById(organizationId, staffId);
   if (!detail) throw new Error("NOT_FOUND");
@@ -752,26 +799,23 @@ export async function createStaffLeave(
   staffId: string,
   input: CreateStaffLeaveInput,
 ): Promise<StaffLeaveItem> {
-  const exists = await pool.query(
-    `SELECT id FROM "Staff" WHERE id = $1 AND "organizationId" = $2 AND "deletedAt" IS NULL`,
-    [staffId, organizationId],
-  );
-  if (!exists.rows[0]) throw new Error("NOT_FOUND");
-
   const id = newId("lv");
-  await pool.query(
-    `INSERT INTO "StaffLeave" (id, "staffId", "startAt", "endAt", type, reason, status, "updatedAt")
-     VALUES ($1,$2,$3,$4,$5::"LeaveType",$6,$7::"LeaveStatus",NOW())`,
-    [
-      id,
-      staffId,
-      new Date(input.startAt),
-      new Date(input.endAt),
-      input.type ?? "CONGE",
-      input.reason ?? null,
-      input.status ?? "APPROVED",
-    ],
-  );
+  await withTransaction(async (client) => {
+    await lockStaffInOrganization(client, organizationId, staffId);
+    await client.query(
+      `INSERT INTO "StaffLeave" (id, "staffId", "startAt", "endAt", type, reason, status, "updatedAt")
+       VALUES ($1,$2,$3,$4,$5::"LeaveType",$6,$7::"LeaveStatus",NOW())`,
+      [
+        id,
+        staffId,
+        new Date(input.startAt),
+        new Date(input.endAt),
+        input.type ?? "CONGE",
+        input.reason ?? null,
+        input.status ?? "APPROVED",
+      ],
+    );
+  });
 
   await syncStaffLeaveStatuses(organizationId);
 

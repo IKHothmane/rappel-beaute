@@ -1,7 +1,9 @@
 import { randomBytes } from "crypto";
 import type { PoolClient } from "pg";
 import { promotionDiscount, shopInvoiceSql, shopPaymentSql } from "@/lib/db/appointments";
+import { writeAuditLog } from "@/lib/db/audit";
 import { pool } from "@/lib/db/pool";
+import { canCreateRefund, type AppRole } from "@/lib/rbac";
 import type {
   AppointmentPaymentSummary,
   CashRegisterState,
@@ -132,8 +134,18 @@ function mapCashTxn(r: Record<string, unknown>): CashTxnItem {
   };
 }
 
-async function getOpenSessionRow(organizationId: string, client?: PoolClient) {
+/**
+ * Session de caisse ouverte. Avec `lock` (et un client de transaction) la ligne est verrouillée :
+ * "share" pour toute écriture espèces (elle ne peut plus être clôturée avant le COMMIT), "update"
+ * pour la clôture (elle attend les écritures espèces en cours).
+ */
+async function getOpenSessionRow(
+  organizationId: string,
+  client?: PoolClient,
+  lock?: "share" | "update",
+) {
   const c = client ?? pool;
+  const lockClause = client && lock ? (lock === "update" ? "FOR UPDATE OF s" : "FOR SHARE OF s") : "";
   const { rows } = await c.query(
     `SELECT
       s.id, s.status::text, s."openingFloat"::text, s."openedAt", s."openedById",
@@ -145,7 +157,8 @@ async function getOpenSessionRow(organizationId: string, client?: PoolClient) {
      LEFT JOIN "User" ou ON ou.id = s."openedById"
      LEFT JOIN "User" cu ON cu.id = s."closedById"
      WHERE s."organizationId" = $1 AND s.status = 'OPEN'
-     LIMIT 1`,
+     LIMIT 1
+     ${lockClause}`,
     [organizationId],
   );
   return rows[0] ?? null;
@@ -358,6 +371,15 @@ export async function openCashRegister(
         `open:${id}`,
       ],
     );
+    await writeAuditLog({
+      organizationId,
+      actorId: userId,
+      entityType: "CashRegisterSession",
+      entityId: id,
+      action: "CASH_SESSION_OPENED",
+      after: { openingFloat: input.openingFloat },
+      client,
+    });
     await client.query("COMMIT");
   } catch (e) {
     await client.query("ROLLBACK");
@@ -370,17 +392,22 @@ export async function openCashRegister(
   return getCashRegisterState(organizationId);
 }
 
+/**
+ * Clôture : la session est verrouillée FOR UPDATE, ce qui attend les écritures espèces en cours (elles
+ * la tiennent FOR SHARE jusqu'à leur COMMIT) ; le solde attendu est donc calculé sur des données
+ * définitives. L'UPDATE exige status = 'OPEN' : une seconde clôture simultanée échoue.
+ */
 export async function closeCashRegister(
   organizationId: string,
   input: CloseCashInput,
   userId: string,
 ): Promise<CashRegisterState> {
-  const open = await getOpenSessionRow(organizationId);
-  if (!open) throw new Error("NO_OPEN_SESSION");
-
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
+    const open = await getOpenSessionRow(organizationId, client, "update");
+    if (!open) throw new Error("NO_OPEN_SESSION");
+
     const sums = await sumSessionCash(String(open.id), client);
     const expected = sums.balance;
     const difference =
@@ -401,7 +428,7 @@ export async function closeCashRegister(
       ],
     );
 
-    await client.query(
+    const closed = await client.query(
       `UPDATE "CashRegisterSession"
        SET status = 'CLOSED'::"CashRegisterStatus",
            "closedById" = $1,
@@ -411,9 +438,20 @@ export async function closeCashRegister(
            difference = $4,
            "closeReason" = $5,
            "updatedAt" = NOW()
-       WHERE id = $6`,
-      [userId, input.countedAmount, expected, difference, input.reason, open.id],
+       WHERE id = $6 AND "organizationId" = $7 AND status = 'OPEN'::"CashRegisterStatus"`,
+      [userId, input.countedAmount, expected, difference, input.reason, open.id, organizationId],
     );
+    if (closed.rowCount !== 1) throw new Error("ALREADY_CLOSED");
+
+    await writeAuditLog({
+      organizationId,
+      actorId: userId,
+      entityType: "CashRegisterSession",
+      entityId: String(open.id),
+      action: "CASH_SESSION_CLOSED",
+      after: { expectedBalance: expected, countedAmount: input.countedAmount, difference },
+      client,
+    });
     await client.query("COMMIT");
   } catch (e) {
     await client.query("ROLLBACK");
@@ -426,38 +464,80 @@ export async function closeCashRegister(
   return getCashRegisterState(organizationId);
 }
 
+async function loadCashTxn(organizationId: string, id: string): Promise<CashTxnItem | null> {
+  const { rows } = await pool.query(
+    `SELECT
+      t.id, t."sessionId", t.type::text, t.amount::text, t.method::text,
+      t.reason, t."paymentId", t."userId", t."createdAt",
+      u."firstName" AS "userFirst", u."lastName" AS "userLast"
+     FROM "CashRegisterTransaction" t
+     LEFT JOIN "User" u ON u.id = t."userId"
+     WHERE t."organizationId" = $1 AND t.id = $2`,
+    [organizationId, id],
+  );
+  return rows[0] ? mapCashTxn(rows[0] as Record<string, unknown>) : null;
+}
+
 export async function createManualCashTxn(
   organizationId: string,
   input: ManualCashTxnInput,
   userId: string,
 ): Promise<CashTxnItem> {
-  const open = await getOpenSessionRow(organizationId);
-  if (!open) throw new Error("NO_OPEN_SESSION");
-
   const signed = input.type === "CASH_IN" ? Math.abs(input.amount) : -Math.abs(input.amount);
-  const key = input.idempotencyKey ?? `manual:${open.id}:${input.type}:${signed}:${input.reason}:${Date.now()}`;
+  const id = newId("ctx");
+  let resultId = id;
 
-  const existing = await pool.query(
-    `SELECT id FROM "CashRegisterTransaction"
-     WHERE "organizationId" = $1 AND "idempotencyKey" = $2`,
-    [organizationId, key],
-  );
-  if (existing.rows[0]) {
-    const list = await listCashTransactions(organizationId, { sessionId: String(open.id), limit: 20 });
-    const found = list.find((t) => t.id === existing.rows[0].id);
-    if (found) return found;
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    // Session verrouillée FOR SHARE : elle ne peut pas être clôturée avant le COMMIT de cette écriture.
+    const open = await getOpenSessionRow(organizationId, client, "share");
+    if (!open) throw new Error("NO_OPEN_SESSION");
+
+    // Sans clé fournie par le client, une clé aléatoire propre à cet appel : aucun horodatage devinable.
+    const key = input.idempotencyKey ?? `manual:${id}`;
+    const existing = await client.query<{ id: string }>(
+      `SELECT id FROM "CashRegisterTransaction"
+       WHERE "organizationId" = $1 AND "idempotencyKey" = $2`,
+      [organizationId, key],
+    );
+    if (existing.rows[0]) {
+      resultId = existing.rows[0].id;
+    } else {
+      await client.query(
+        `INSERT INTO "CashRegisterTransaction" (
+          id, "organizationId", "sessionId", type, amount, method, reason, "userId", "idempotencyKey"
+        ) VALUES ($1,$2,$3,$4::"CashTxnType",$5,'CASH'::"PaymentMethod",$6,$7,$8)`,
+        [id, organizationId, open.id, input.type, signed, input.reason, userId, key],
+      );
+      await writeAuditLog({
+        organizationId,
+        actorId: userId,
+        entityType: "CashRegisterTransaction",
+        entityId: id,
+        action: input.type === "CASH_IN" ? "CASH_IN_RECORDED" : "CASH_OUT_RECORDED",
+        after: { sessionId: String(open.id), amount: signed },
+        client,
+      });
+    }
+    await client.query("COMMIT");
+  } catch (e) {
+    await client.query("ROLLBACK");
+    if (isUniqueViolation(e) && input.idempotencyKey) {
+      const dup = await pool.query<{ id: string }>(
+        `SELECT id FROM "CashRegisterTransaction"
+         WHERE "organizationId" = $1 AND "idempotencyKey" = $2`,
+        [organizationId, input.idempotencyKey],
+      );
+      const found = dup.rows[0] ? await loadCashTxn(organizationId, dup.rows[0].id) : null;
+      if (found) return found;
+    }
+    throw e;
+  } finally {
+    client.release();
   }
 
-  const id = newId("ctx");
-  await pool.query(
-    `INSERT INTO "CashRegisterTransaction" (
-      id, "organizationId", "sessionId", type, amount, method, reason, "userId", "idempotencyKey"
-    ) VALUES ($1,$2,$3,$4::"CashTxnType",$5,'CASH'::"PaymentMethod",$6,$7,$8)`,
-    [id, organizationId, open.id, input.type, signed, input.reason, userId, key],
-  );
-
-  const list = await listCashTransactions(organizationId, { sessionId: String(open.id), limit: 5 });
-  const created = list.find((t) => t.id === id);
+  const created = await loadCashTxn(organizationId, resultId);
   if (!created) throw new Error("TXN_NOT_FOUND");
   return created;
 }
@@ -767,7 +847,7 @@ export async function createPayments(
 
     let open: Awaited<ReturnType<typeof getOpenSessionRow>> = null;
     if (!replayed) {
-      open = needsCash ? await getOpenSessionRow(organizationId, client) : null;
+      open = needsCash ? await getOpenSessionRow(organizationId, client, "share") : null;
       if (needsCash && !open) throw new Error("NO_OPEN_SESSION");
 
       const balance = await loadAppointmentBalance(organizationId, input.appointmentId, client);
@@ -845,6 +925,23 @@ export async function createPayments(
           idempotencyKey: `cashpay:${id}`,
         });
       }
+
+      await writeAuditLog({
+        organizationId,
+        actorId: userId,
+        entityType: "Payment",
+        entityId: id,
+        action: "PAYMENT_CREATED",
+        after: {
+          appointmentId: input.appointmentId,
+          amount: line.amount,
+          method: line.method,
+          kind: line.kind ?? "PAYMENT",
+          giftCardId,
+          ticketNumber: ticket.ticketNumber,
+        },
+        client,
+      });
     }
 
     await client.query("COMMIT");
@@ -922,11 +1019,18 @@ export async function createPayments(
   return { payments, summary };
 }
 
+/**
+ * Remboursement. Le paiement d'origine est verrouillé FOR UPDATE dans la transaction et le total déjà
+ * remboursé est recalculé sous ce verrou : deux remboursements simultanés ne peuvent pas dépasser le
+ * montant payé (OVER_REFUND). La clé d'idempotence reste facultative ; avec une clé, une reprise
+ * renvoie le remboursement déjà enregistré. `actorRole` applique le seuil caissier, cumulé par paiement.
+ */
 export async function refundPayment(
   organizationId: string,
   paymentId: string,
   input: RefundPaymentInput,
   userId: string,
+  opts: { actorRole?: AppRole; actorName?: string | null } = {},
 ): Promise<PaymentItem> {
   if (input.idempotencyKey) {
     const existing = await pool.query<{ id: string }>(
@@ -940,63 +1044,115 @@ export async function refundPayment(
     }
   }
 
-  const original = await getPaymentById(organizationId, paymentId);
-  if (!original) throw new Error("NOT_FOUND");
-  if (original.kind === "REFUND") throw new Error("CANNOT_REFUND_REFUND");
-  if (original.status !== "COMPLETED") throw new Error("NOT_REFUNDABLE");
-
-  // Total déjà remboursé sur ce paiement
-  const { rows: refundedRows } = await pool.query<{ t: string }>(
-    `SELECT COALESCE(SUM(amount), 0)::text AS t FROM "Payment"
-     WHERE "parentPaymentId" = $1 AND kind = 'REFUND' AND status = 'COMPLETED'`,
-    [paymentId],
-  );
-  const already = parseFloat(refundedRows[0]?.t ?? "0") || 0;
-  if (input.amount > original.amount - already + 0.01) throw new Error("OVER_REFUND");
-
-  const needsCash = input.method === "CASH";
-  const open = needsCash ? await getOpenSessionRow(organizationId) : null;
-  if (needsCash && !open) throw new Error("NO_OPEN_SESSION");
-
   const id = newId("pay");
+  const needsCash = input.method === "CASH";
+  let replayId: string | null = null;
+  const original = { appointmentId: null as string | null, customerId: null as string | null, amount: 0 };
+
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    const ticket = await nextPaymentTicket(organizationId, client);
-    await client.query(
-      `INSERT INTO "Payment" (
-        id, "organizationId", "appointmentId", "customerId", amount, method, kind,
-        status, "parentPaymentId", "ticketNumber", "ticketDay", notes, "userId", "idempotencyKey", "paidAt", "updatedAt"
-      ) VALUES (
-        $1,$2,$3,$4,$5,$6::"PaymentMethod",'REFUND'::"PaymentKind",
-        'COMPLETED'::"PaymentStatus",$7,$8,$9::date,$10,$11,$12,NOW(),NOW()
-      )`,
-      [
-        id,
-        organizationId,
-        original.appointmentId,
-        original.customerId,
-        input.amount,
-        input.method,
-        paymentId,
-        ticket.ticketNumber,
-        ticket.ticketDay,
-        input.reason ?? "Remboursement",
-        userId,
-        input.idempotencyKey ?? null,
-      ],
-    );
 
-    if (needsCash && open) {
-      await insertCashTxnForPayment(client, {
+    const parent = await client.query<{
+      appointmentId: string | null;
+      customerId: string | null;
+      amount: string;
+      kind: string;
+      status: string;
+    }>(
+      `SELECT "appointmentId", "customerId", amount::text, kind::text, status::text
+       FROM "Payment"
+       WHERE id = $1 AND "organizationId" = $2
+       FOR UPDATE`,
+      [paymentId, organizationId],
+    );
+    const row = parent.rows[0];
+    if (!row) throw new Error("NOT_FOUND");
+    if (row.kind === "REFUND") throw new Error("CANNOT_REFUND_REFUND");
+    if (row.status !== "COMPLETED") throw new Error("NOT_REFUNDABLE");
+    original.appointmentId = row.appointmentId;
+    original.customerId = row.customerId;
+    original.amount = parseFloat(row.amount) || 0;
+
+    // La même demande a pu être enregistrée pendant l'attente du verrou.
+    if (input.idempotencyKey) {
+      const dup = await client.query<{ id: string }>(
+        `SELECT id FROM "Payment" WHERE "organizationId" = $1 AND "idempotencyKey" = $2`,
+        [organizationId, input.idempotencyKey],
+      );
+      replayId = dup.rows[0]?.id ?? null;
+    }
+
+    if (!replayId) {
+      // Total déjà remboursé, lu sous le verrou du paiement d'origine.
+      const { rows: refundedRows } = await client.query<{ t: string }>(
+        `SELECT COALESCE(SUM(amount), 0)::text AS t FROM "Payment"
+         WHERE "parentPaymentId" = $1 AND "organizationId" = $2
+           AND kind = 'REFUND' AND status = 'COMPLETED'`,
+        [paymentId, organizationId],
+      );
+      const already = parseFloat(refundedRows[0]?.t ?? "0") || 0;
+      if (input.amount > original.amount - already + 0.01) throw new Error("OVER_REFUND");
+      if (opts.actorRole && !canCreateRefund(opts.actorRole, input.amount, already)) {
+        throw new Error("REFUND_THRESHOLD_EXCEEDED");
+      }
+
+      const open = needsCash ? await getOpenSessionRow(organizationId, client, "share") : null;
+      if (needsCash && !open) throw new Error("NO_OPEN_SESSION");
+
+      const ticket = await nextPaymentTicket(organizationId, client);
+      await client.query(
+        `INSERT INTO "Payment" (
+          id, "organizationId", "appointmentId", "customerId", amount, method, kind,
+          status, "parentPaymentId", "ticketNumber", "ticketDay", notes, "userId", "idempotencyKey", "paidAt", "updatedAt"
+        ) VALUES (
+          $1,$2,$3,$4,$5,$6::"PaymentMethod",'REFUND'::"PaymentKind",
+          'COMPLETED'::"PaymentStatus",$7,$8,$9::date,$10,$11,$12,NOW(),NOW()
+        )`,
+        [
+          id,
+          organizationId,
+          original.appointmentId,
+          original.customerId,
+          input.amount,
+          input.method,
+          paymentId,
+          ticket.ticketNumber,
+          ticket.ticketDay,
+          input.reason ?? "Remboursement",
+          userId,
+          input.idempotencyKey ?? null,
+        ],
+      );
+
+      if (needsCash && open) {
+        await insertCashTxnForPayment(client, {
+          organizationId,
+          sessionId: String(open.id),
+          type: "REFUND_OUT",
+          amount: input.amount,
+          paymentId: id,
+          userId,
+          reason: input.reason ?? "Remboursement espèces",
+          idempotencyKey: `cashrefund:${id}`,
+        });
+      }
+
+      await writeAuditLog({
         organizationId,
-        sessionId: String(open.id),
-        type: "REFUND_OUT",
-        amount: input.amount,
-        paymentId: id,
-        userId,
-        reason: input.reason ?? "Remboursement espèces",
-        idempotencyKey: `cashrefund:${id}`,
+        actorId: userId,
+        actorName: opts.actorName,
+        entityType: "Payment",
+        entityId: id,
+        action: "PAYMENT_REFUNDED",
+        after: {
+          parentPaymentId: paymentId,
+          appointmentId: original.appointmentId,
+          amount: input.amount,
+          method: input.method,
+          alreadyRefunded: Math.round(already * 100) / 100,
+        },
+        client,
       });
     }
 
@@ -1016,6 +1172,12 @@ export async function refundPayment(
     throw e;
   } finally {
     client.release();
+  }
+
+  if (replayId) {
+    const replayed = await getPaymentById(organizationId, replayId);
+    if (replayed) return replayed;
+    throw new Error("NOT_FOUND");
   }
 
   const created = await getPaymentById(organizationId, id);

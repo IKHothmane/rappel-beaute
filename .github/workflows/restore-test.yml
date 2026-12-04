@@ -45,9 +45,9 @@ jobs:
       ENCRYPTION_KEY: restore-test-encryption-key-32chars!!
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
@@ -87,7 +87,7 @@ jobs:
         run: |
           DUMP=$(cat backups/LATEST)
           test -f "backups/$DUMP"
-          CONFIRM=yes DATABASE_URL="$RESTORE_DATABASE_URL" npx tsx scripts/ops/restore.ts "backups/$DUMP"
+          CONFIRM=yes ALLOW_RESTORE_WARNINGS=1 DATABASE_URL="$RESTORE_DATABASE_URL" npx tsx scripts/ops/restore.ts "backups/$DUMP"
         # restore.ts tolère les warnings pg_restore (--no-owner) puis vérifie Organization
 
       - name: Migrations post-restore
@@ -127,7 +127,7 @@ jobs:
           ls -la backups/
           cp backups/LATEST artifacts/LATEST.txt
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: success()
         with:
           name: restore-test-proof

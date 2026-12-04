@@ -73,7 +73,9 @@ describe("notifications Web Push clientes", () => {
     expect(subscriptionExpiration(now.getTime() - 1000, now)).toBe("expired");
     expect(subscriptionExpiration(now.getTime() + 60_000, now)).toBeInstanceOf(Date);
     expect(validPushEndpoint("http://push.example/abonnement")).toBe(false);
-    expect(validPushEndpoint("https://push.example/abonnement")).toBe(true);
+    expect(validPushEndpoint("https://fcm.googleapis.com/fcm/send/abonnement-valide")).toBe(true);
+    // Hôte inconnu : refusé même en https (liste blanche des services push, Y-7).
+    expect(validPushEndpoint("https://push.example/abonnement")).toBe(false);
   });
 
   it("isole les instituts", () => {

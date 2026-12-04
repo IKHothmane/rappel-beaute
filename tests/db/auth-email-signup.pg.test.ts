@@ -358,6 +358,24 @@ describe.skipIf(!adminUrl)("inscription e-mail vérifiée et sécurisation du co
       expect(await asPublic(() => authenticateUser(email("chg-new"), PASSWORD))).toMatchObject({ id: userId });
     });
 
+    it("changement d'une adresse EXISTANTE : sessionVersion + 1 dans la même transaction, ancienne adresse renvoyée pour l'alerte (A-15)", async () => {
+      const { userId, org } = await seedUser("chgold", { email: email("chgold-old"), verified: true, password: pwHash });
+      const req = await asTenant(org, () => requestEmailChange({ userId, organizationId: org, email: email("chgold-new") }));
+      if (req.kind !== "created") throw new Error("created attendu");
+      const before = Number((await admin.query(`SELECT "sessionVersion" v FROM "User" WHERE id = $1`, [userId])).rows[0].v);
+
+      const done = await asPublic(() => verifyEmailChange(req.token));
+      expect(done).toEqual({
+        kind: "verified", email: email("chgold-new"), changed: true, previousEmail: email("chgold-old"),
+        userId, sessionVersionBefore: before, sessionVersionAfter: before + 1,
+      });
+      const user = (await admin.query(`SELECT email, "sessionVersion" sv FROM "User" WHERE id = $1`, [userId])).rows[0];
+      expect(user).toEqual({ email: email("chgold-new"), sv: before + 1 });
+      // Vérification de l'adresse déjà portée (même adresse) : aucune révocation.
+      const same = await asTenant(org, () => requestEmailChange({ userId, organizationId: org, email: email("chgold-new") }));
+      expect(same).toMatchObject({ kind: "noop" });
+    });
+
     it("doublon refusé sans indice : autre institut (casse comprise) et administrateur plateforme", async () => {
       const mine = await seedUser("dupme", { email: null, password: pwHash });
       await seedUser("dupother", { email: email("dupother"), verified: true });

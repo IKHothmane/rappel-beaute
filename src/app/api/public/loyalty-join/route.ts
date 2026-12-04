@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { clientIp } from "@/lib/http/client-ip";
 import { bindPublicInstitute } from "@/lib/db/tenant-context";
 import { publicRoute } from "@/lib/http/route-scope";
-import { consumeDimensions, identityHash } from "@/lib/rate-limit";
+import { consumeDimensions } from "@/lib/rate-limit";
 import {
   completePlaceholderProfile,
   enrollFromJoinQr,
@@ -10,7 +10,6 @@ import {
   JOIN_FORM_IP_LIMIT_PER_HOUR,
   joinCreationRateLimits,
   previewJoinQr,
-  recoverCardByPhoneFromJoinQr,
 } from "@/lib/loyalty/join-qr";
 import { parseMarketingWhatsappConsent, MARKETING_WHATSAPP_CONSENT_INVALID_MESSAGE } from "@/lib/loyalty/card-review";
 import { LOYALTY_NAME_MAX_LENGTH, normalizeLoyaltyPhone, validLoyaltyPhone } from "@/lib/loyalty/profile-input";
@@ -30,6 +29,9 @@ const noStore = { "Cache-Control": "no-store" };
 function isFormName(value: string) {
   return value.length >= 2 && value.length <= 40 && /^[\p{L}\p{M}][\p{L}\p{M} '’-]*$/u.test(value);
 }
+
+const PHONE_KNOWN_MESSAGE =
+  "Ce numéro est déjà connu de l’institut. Pour protéger votre fiche, votre carte ne s’ouvre pas automatiquement : choisissez « Retrouver ma carte » pour que l’équipe valide votre demande.";
 
 function fail(status: number, code: string, error: string) {
   return NextResponse.json({ code, error }, { status, headers: noStore });
@@ -89,8 +91,9 @@ export const POST = publicRoute(async function POST(request: NextRequest) {
       // Profil rempli d'abord (prénom, nom, téléphone), puis la carte s'ouvre aussitôt, sans code :
       //  - appareil qui a déjà une carte sans informations : la fiche est complétée (pas de doublon) ;
       //  - numéro nouveau : fiche et carte créées ;
-      //  - numéro déjà connu de l'institut : la carte existante est retrouvée directement, avec le prénom et le nom
-      //    saisis (choix produit, tracé en audit).
+      //  - numéro déjà connu de l'institut : AUCUNE fiche n'est récupérée, renommée ni rattachée (rien ne prouve que
+      //    la personne est la titulaire du numéro) : 409 sans cookie, vers « Retrouver ma carte » (demande validée
+      //    par l'équipe, action « request »). Le conflit est tracé par enrollFromJoinQr (recordPhoneAlreadyKnown).
       const firstName = typeof input.firstName === "string" ? input.firstName.trim() : "";
       const lastName = typeof input.lastName === "string" ? input.lastName.trim() : "";
       if (!isFormName(firstName) || !isFormName(lastName)) {
@@ -120,35 +123,22 @@ export const POST = publicRoute(async function POST(request: NextRequest) {
         }
       }
 
-      let owner: { cardToken: string; customerId: string; organizationId: string; phone: string } | null = null;
-      let created = false;
+      let owner: { cardToken: string; customerId: string; organizationId: string; phone: string };
       try {
         owner = await enrollFromJoinQr({
           token: input.token, firstName, lastName, phone: input.phone, marketingWhatsappConsent: consent.value,
         });
-        created = true;
       } catch (error) {
         const code = error instanceof Error ? error.message : "";
-        if (code !== "PHONE_ALREADY_KNOWN") {
-          if (code === "INVALID_PHONE") return fail(400, code, "Indiquez un numéro marocain de 8 à 10 chiffres.");
-          if (code === "INVALID_NAME") return fail(400, code, "Indiquez votre prénom et votre nom.");
-          throw error;
+        if (code === "PHONE_ALREADY_KNOWN") {
+          return fail(409, "PHONE_ALREADY_KNOWN", PHONE_KNOWN_MESSAGE);
         }
+        if (code === "INVALID_PHONE") return fail(400, code, "Indiquez un numéro marocain de 8 à 10 chiffres.");
+        if (code === "INVALID_NAME") return fail(400, code, "Indiquez votre prénom et votre nom.");
+        throw error;
       }
-      if (!owner) {
-        const phoneLimit = await consumeDimensions([
-          { key: `loyalty:join:phone:${identityHash(normalizeLoyaltyPhone(input.phone))}`, limit: 5, windowMs: 60 * 60 * 1000, sensitivity: "sensitive" as const },
-        ]);
-        if (!phoneLimit.allowed) {
-          return NextResponse.json({ error: "Trop de tentatives pour ce numéro. Réessayez plus tard.", code: "RATE_LIMITED" },
-            { status: 429, headers: { ...noStore, "Retry-After": String(phoneLimit.retryAfterSec ?? 3600) } });
-        }
-        owner = await recoverCardByPhoneFromJoinQr({ token: input.token, phone: input.phone, firstName, lastName });
-      }
-      if (!owner) return fail(409, "PHONE_ALREADY_KNOWN", "Impossible de retrouver votre carte pour le moment. Demandez de l’aide à l’équipe.");
       const session = await createLoyaltyCustomerSession(owner.organizationId, owner.customerId, owner.phone);
-      const response = NextResponse.json({ cardPath: `/carte/${owner.cardToken}/`, ...(created ? {} : { recovered: true }) },
-        { status: created ? 201 : 200, headers: noStore });
+      const response = NextResponse.json({ cardPath: `/carte/${owner.cardToken}/` }, { status: 201, headers: noStore });
       applyLoyaltySession(response, organizationId, session);
       return response;
     }

@@ -21,6 +21,7 @@ import { phoneLoginEnabled } from "@/lib/auth/env";
 import { burnPasswordCheck } from "@/lib/auth/crypto";
 import { getEmailSetupRequired } from "@/lib/db/account-security";
 import { publicRoute } from "@/lib/http/route-scope";
+import { authBusy, isAuthBusy } from "@/lib/auth/auth-route-utils";
 import { checkAuthPostOrigin } from "@/lib/http/json-same-origin";
 
 async function readLoginBody(request: NextRequest): Promise<{
@@ -191,12 +192,9 @@ export const POST = publicRoute(async function POST(request: NextRequest) {
     return res;
   } catch (error) {
     logger.error("login error", { route: "/api/auth/login", error: String(error) });
-    if ((error as { code?: unknown } | null)?.code === "AUTH_BUSY") {
-      // File de vérification des mots de passe pleine : surcharge, indépendante du compte visé.
-      return NextResponse.json(
-        { error: "Service momentanément indisponible. Réessayez." },
-        { status: 503, headers: { "Retry-After": "5" } },
-      );
+    if (isAuthBusy(error)) {
+      // File de vérification des mots de passe pleine (la limite par IP est déjà passée) : 429 + Retry-After.
+      return authBusy();
     }
     if (isDatabaseUnavailable(error)) {
       return NextResponse.json({ error: "Service momentanément indisponible. Réessayez." }, { status: 503 });

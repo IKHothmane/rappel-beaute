@@ -6,15 +6,21 @@ const isProd = process.env.NODE_ENV === "production";
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  // Valeur de référence : aucune permission sensible. La caméra (scanner QR de la fidélité) est rouverte par
+  // src/middleware.ts (`camera=(self)`) sur les documents de l'espace institut seulement ; l'en-tête du
+  // middleware remplace celui-ci sur ses chemins.
   {
     key: "Permissions-Policy",
-    value: "camera=(self), microphone=(), geolocation=(), payment=()",
+    value: "camera=(), microphone=(), geolocation=(), payment=()",
   },
+  // HSTS : 2 ans, sous-domaines compris (app., admin., www. sont tous servis en HTTPS). Le drapeau `preload`
+  // n'est volontairement pas posé : il autorise une inscription sur la liste de préchargement des navigateurs,
+  // quasi irréversible ; à n'ajouter qu'après décision explicite et inscription sur hstspreload.org.
   ...(isProd
     ? [
         {
           key: "Strict-Transport-Security",
-          value: "max-age=63072000; includeSubDomains; preload",
+          value: "max-age=63072000; includeSubDomains",
         },
       ]
     : []),

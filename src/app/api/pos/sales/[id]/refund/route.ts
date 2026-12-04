@@ -27,6 +27,7 @@ export const POST = tenantRoute(async function POST(request: NextRequest, contex
     const sale = await refundPosSale(auth.session.organizationId, id, {
       id: auth.session.id,
       name: `${auth.session.firstName} ${auth.session.lastName}`.trim(),
+      role: auth.session.role,
     });
     return NextResponse.json(sale);
   } catch (error) {
@@ -35,6 +36,12 @@ export const POST = tenantRoute(async function POST(request: NextRequest, contex
       return NextResponse.json(
         { error: "Ouvrez la caisse pour rembourser en espèces." },
         { status: 409 },
+      );
+    }
+    if (code === "REFUND_THRESHOLD_EXCEEDED") {
+      return NextResponse.json(
+        { error: "Remboursement non autorisé pour votre rôle / montant." },
+        { status: 403 },
       );
     }
     if (code === "SALE_NOT_REFUNDABLE" || code === "SALE_NOT_FOUND") {

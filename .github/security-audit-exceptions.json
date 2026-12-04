@@ -1,0 +1,117 @@
+{
+  "comment": "Exceptions temporaires du contrôle npm audit. Chaque entrée doit être justifiée et datée ; l'expiration fait échouer la CI.",
+  "exceptions": [
+    {
+      "id": "GHSA-7589-6fvf-x4pw",
+      "package": "effect",
+      "severity": "high",
+      "reason": "Outillage Prisma CLI (migrations au déploiement) ; non exposé aux requêtes ; correctif à suivre avec la prochaine version de Prisma.",
+      "expires": "2027-03-01"
+    },
+    {
+      "id": "GHSA-h25m-26qc-wcjf",
+      "package": "next",
+      "severity": "high",
+      "reason": "RISQUE RÉSIDUEL RÉEL : déni de service par requêtes RSC ; correctif seulement en Next 15.5.x (migration majeure à planifier). Atténuation : limites Cloudflare.",
+      "expires": "2027-03-01"
+    },
+    {
+      "id": "GHSA-q4gf-8mx6-v5v3",
+      "package": "next",
+      "severity": "high",
+      "reason": "RISQUE RÉSIDUEL RÉEL : déni de service Server Components ; correctif en Next 15.5.15 ou plus (migration majeure à planifier).",
+      "expires": "2027-03-01"
+    },
+    {
+      "id": "GHSA-8h8q-6873-q5fj",
+      "package": "next",
+      "severity": "high",
+      "reason": "RISQUE RÉSIDUEL RÉEL : déni de service Server Components ; correctif en Next 15.5.16 ou plus (migration majeure à planifier).",
+      "expires": "2027-03-01"
+    },
+    {
+      "id": "GHSA-c4j6-fc7j-m34r",
+      "package": "next",
+      "severity": "high",
+      "reason": "Exige des WebSockets proxifiés ; l'application n'en utilise pas.",
+      "expires": "2027-03-01"
+    },
+    {
+      "id": "GHSA-36qx-fr4f-26g5",
+      "package": "next",
+      "severity": "high",
+      "reason": "Concerne le Pages Router avec i18n ; l'application utilise l'App Router sans i18n.",
+      "expires": "2027-03-01"
+    },
+    {
+      "id": "GHSA-m99w-x7hq-7vfj",
+      "package": "next",
+      "severity": "high",
+      "reason": "Server Actions : aucune dans le code.",
+      "expires": "2027-03-01"
+    },
+    {
+      "id": "GHSA-89xv-2m56-2m9x",
+      "package": "next",
+      "severity": "high",
+      "reason": "Concerne les serveurs personnalisés et les Server Actions ; aucune Server Action ('use server') ni serveur personnalisé.",
+      "expires": "2027-03-01"
+    },
+    {
+      "id": "GHSA-p9j2-gv94-2wf4",
+      "package": "next",
+      "severity": "high",
+      "reason": "Concerne les rewrites vers une destination contrôlée par l'attaquant ; les rewrites du middleware visent des chemins internes fixes.",
+      "expires": "2027-03-01"
+    },
+    {
+      "id": "GHSA-p293-qw3h-jr36",
+      "package": "next",
+      "severity": "critical",
+      "reason": "Concerne les serveurs hébergés sous Windows ; la production tourne sous Linux (Railway).",
+      "expires": "2027-03-01"
+    },
+    {
+      "id": "GHSA-2xp9-vwfh-vxw4",
+      "package": "next",
+      "severity": "critical",
+      "reason": "Exige le format d'image AVIF ; next.config.mjs n'autorise que image/webp.",
+      "expires": "2027-03-01"
+    },
+    {
+      "id": "GHSA-2464-fhr4-w9xw",
+      "package": "next",
+      "severity": "critical",
+      "reason": "Exige les SVG dans l'optimiseur d'images ; non activés (formats : image/webp).",
+      "expires": "2027-03-01"
+    },
+    {
+      "id": "GHSA-p3m5-59mp-jv5r",
+      "package": "next",
+      "severity": "high",
+      "reason": "Server Actions : aucune dans le code.",
+      "expires": "2027-03-01"
+    },
+    {
+      "id": "GHSA-6g55-p6wh-862q",
+      "package": "postcss",
+      "severity": "high",
+      "reason": "Dépendance de build interne à Next (lecture de source maps à la compilation) ; non exposée aux requêtes en production.",
+      "expires": "2027-03-01"
+    },
+    {
+      "id": "GHSA-r28c-9q8g-f849",
+      "package": "postcss",
+      "severity": "high",
+      "reason": "Dépendance de build interne à Next (lecture de source maps à la compilation) ; non exposée aux requêtes en production.",
+      "expires": "2027-03-01"
+    },
+    {
+      "id": "GHSA-mw96-cpmx-2vgc",
+      "package": "rollup",
+      "severity": "high",
+      "reason": "Dépendance du plugin Sentry utilisée uniquement au build ; correctif dans @sentry/nextjs 11 (migration majeure à planifier).",
+      "expires": "2027-03-01"
+    }
+  ]
+}

@@ -10,6 +10,7 @@ import type {
   PromotionType,
 } from "@/types/promo";
 import { pool } from "@/lib/db/pool";
+import { containsPattern } from "@/lib/validation/like-escape";
 
 function newId(prefix: string) {
   return `${prefix}_${randomBytes(8).toString("hex")}`;
@@ -121,7 +122,7 @@ export async function listPromotions(
   }
   if (opts.search) {
     conditions.push(`(p.name ILIKE $${pi} OR COALESCE(p.code,'') ILIKE $${pi})`);
-    params.push(`%${opts.search}%`);
+    params.push(containsPattern(opts.search));
     pi++;
   }
   const where = conditions.join(" AND ");
@@ -173,6 +174,18 @@ export async function createPromotion(
   actor: { id: string; name?: string | null },
 ): Promise<PromotionListItem> {
   const id = newId("promo");
+  // Service et cliente visés doivent appartenir à cet institut (les clés étrangères ne le vérifient pas).
+  for (const [table, ref] of [
+    ["Service", input.serviceId],
+    ["Customer", input.customerId],
+  ] as const) {
+    if (!ref) continue;
+    const { rowCount } = await pool.query(
+      `SELECT 1 FROM "${table}" WHERE id = $1 AND "organizationId" = $2`,
+      [ref, organizationId],
+    );
+    if (!rowCount) throw new Error("REFERENCE_NOT_FOUND");
+  }
   await pool.query(
     `INSERT INTO "Promotion" (
       id, "organizationId", name, code, type, status, value, "serviceId", category,
@@ -223,11 +236,12 @@ export async function setPromotionStatus(
   status: PromotionStatus,
   actor: { id: string; name?: string | null },
 ): Promise<PromotionListItem> {
-  await pool.query(
+  const updated = await pool.query(
     `UPDATE "Promotion" SET status = $1::"PromotionStatus", "updatedAt" = NOW()
      WHERE id = $2 AND "organizationId" = $3 AND "deletedAt" IS NULL`,
     [status, promotionId, organizationId],
   );
+  if (!updated.rowCount) throw new Error("NOT_FOUND");
   await writeAuditLog({
     organizationId,
     actorId: actor.id,
@@ -250,6 +264,8 @@ export async function setPromotionStatus(
 
 /**
  * Recalcule la remise côté serveur — ne jamais faire confiance au frontend.
+ * Avec `client` (transaction qui enregistrera l'usage), la promotion est verrouillée FOR UPDATE : le
+ * contrôle de maxUses / maxUsesPerCustomer et l'enregistrement de l'usage sont alors sérialisés.
  */
 export async function computePromotionDiscount(opts: {
   organizationId: string;
@@ -260,28 +276,36 @@ export async function computePromotionDiscount(opts: {
   customerId: string;
   amount: number;
   at?: Date;
+  client?: PoolClient;
 }): Promise<ComputedPromotionDiscount | null> {
   const at = opts.at ?? new Date();
+  const c = opts.client ?? pool;
+  const lock = opts.client ? " FOR UPDATE" : "";
   let promo: Record<string, unknown> | null = null;
 
   if (opts.promotionId) {
-    const { rows } = await pool.query(
+    const { rows } = await c.query(
       `SELECT * FROM "Promotion"
-       WHERE id = $1 AND "organizationId" = $2 AND "deletedAt" IS NULL`,
+       WHERE id = $1 AND "organizationId" = $2 AND "deletedAt" IS NULL${lock}`,
       [opts.promotionId, opts.organizationId],
     );
     promo = (rows[0] as Record<string, unknown>) ?? null;
   } else if (opts.promotionCode) {
-    const { rows } = await pool.query(
+    const { rows } = await c.query(
       `SELECT * FROM "Promotion"
        WHERE "organizationId" = $1 AND upper(code) = upper($2) AND "deletedAt" IS NULL
-       ORDER BY CASE WHEN status = 'ACTIVE' THEN 0 ELSE 1 END, "updatedAt" DESC`,
+       ORDER BY CASE WHEN status = 'ACTIVE' THEN 0 ELSE 1 END, "updatedAt" DESC${lock}`,
       [opts.organizationId, opts.promotionCode.trim()],
     );
     promo = (rows[0] as Record<string, unknown>) ?? null;
   }
   if (!promo) return null;
   if (String(promo.status) !== "ACTIVE") throw new Error("PROMO_INACTIVE");
+
+  // Promotion réservée à une cliente (récompense fidélité, offre nominative).
+  if (promo.customerId && String(promo.customerId) !== opts.customerId) {
+    throw new Error("PROMO_CUSTOMER_MISMATCH");
+  }
 
   if (promo.startsAt && new Date(promo.startsAt as Date) > at) throw new Error("PROMO_NOT_STARTED");
   if (promo.endsAt && new Date(promo.endsAt as Date) < at) throw new Error("PROMO_EXPIRED");
@@ -299,7 +323,7 @@ export async function computePromotionDiscount(opts: {
     throw new Error("PROMO_MAX_USES");
   }
   if (promo.maxUsesPerCustomer != null) {
-    const { rows } = await pool.query<{ n: number }>(
+    const { rows } = await c.query<{ n: number }>(
       `SELECT COUNT(*)::int AS n FROM "PromotionUsage"
        WHERE "promotionId" = $1 AND "customerId" = $2`,
       [promo.id, opts.customerId],
@@ -355,6 +379,13 @@ export async function recordPromotionUsage(opts: {
   client?: PoolClient;
 }): Promise<void> {
   const c = opts.client ?? pool;
+  if (opts.client) {
+    // Même verrou que computePromotionDiscount : l'usage et le compteur sont écrits sous verrou.
+    await c.query(
+      `SELECT id FROM "Promotion" WHERE id = $1 AND "organizationId" = $2 FOR UPDATE`,
+      [opts.promotionId, opts.organizationId],
+    );
+  }
   await c.query(
     `INSERT INTO "PromotionUsage" (
       id, "organizationId", "promotionId", "customerId", "appointmentId",
@@ -392,8 +423,8 @@ export async function recordPromotionUsage(opts: {
     `UPDATE "Promotion" p SET "usageCount" = (
        SELECT COUNT(*) FROM "PromotionUsage" u WHERE u."promotionId" = p.id
      ), "updatedAt" = NOW()
-     WHERE p.id = $1`,
-    [opts.promotionId],
+     WHERE p.id = $1 AND p."organizationId" = $2`,
+    [opts.promotionId, opts.organizationId],
   );
   await c.query(
     `UPDATE "LoyaltyVisitReward" r

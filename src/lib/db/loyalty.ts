@@ -1,6 +1,7 @@
 import { randomBytes } from "crypto";
 import { type PoolClient } from "pg";
 import { writeAuditLog } from "@/lib/db/audit";
+import { assertTenantReference } from "@/lib/db/tenant-reference";
 import { shortCardCode } from "@/lib/loyalty/card-code";
 import type {
   CreatePackageInput,
@@ -23,6 +24,24 @@ import { pool } from "@/lib/db/pool";
 
 function newId(prefix: string) {
   return `${prefix}_${randomBytes(8).toString("hex")}`;
+}
+
+/**
+ * Vérifie, dans la transaction de l'appelant, qu'un rendez-vous ou un service appartient à l'institut
+ * (même erreur pour « absent » et « d'un autre institut », sans effet de bord).
+ */
+async function assertOrgRow(
+  client: PoolClient,
+  organizationId: string,
+  table: "Appointment" | "Service",
+  id: string | null | undefined,
+): Promise<void> {
+  if (id == null) return;
+  const { rowCount } = await client.query(
+    `SELECT id FROM "${table}" WHERE id = $1 AND "organizationId" = $2 FOR SHARE`,
+    [id, organizationId],
+  );
+  if (!rowCount) throw new Error("REFERENCE_NOT_FOUND");
 }
 
 export function isUniqueViolation(error: unknown): boolean {
@@ -205,6 +224,8 @@ export async function getOrCreateAccount(
   customerId: string,
   client: PoolClient,
 ): Promise<{ id: string; balance: number; lifetimePoints: number; level: LoyaltyLevel }> {
+  // La cliente doit appartenir à l'institut avant toute lecture ou création de compte.
+  await assertTenantReference(client, organizationId, "Customer", customerId);
   const existing = await client.query<{
     id: string;
     balance: number;
@@ -286,8 +307,8 @@ async function appendTxn(
       "lifetimePoints" = $2,
       level = $3::"LoyaltyLevel",
       "updatedAt" = NOW()
-     WHERE id = $4`,
-    [opts.balanceAfter, opts.lifetimePoints, opts.level, opts.accountId],
+     WHERE id = $4 AND "organizationId" = $5`,
+    [opts.balanceAfter, opts.lifetimePoints, opts.level, opts.accountId, opts.organizationId],
   );
   return id;
 }
@@ -521,6 +542,10 @@ export async function redeemReward(
       return { redemptionId: dup.rows[0].id, pointsSpent: dup.rows[0].pointsSpent };
     }
 
+    // Références du corps de requête : cliente et rendez-vous doivent être de l'institut.
+    await assertTenantReference(client, organizationId, "Customer", input.customerId);
+    await assertOrgRow(client, organizationId, "Appointment", input.appointmentId);
+
     const reward = await client.query<{
       id: string;
       pointsCost: number;
@@ -593,8 +618,8 @@ export async function redeemReward(
     await client.query(
       `UPDATE "LoyaltyReward"
        SET "redemptionCount" = "redemptionCount" + 1, "updatedAt" = NOW()
-       WHERE id = $1`,
-      [input.rewardId],
+       WHERE id = $1 AND "organizationId" = $2`,
+      [input.rewardId, organizationId],
     );
 
     await writeAuditLog({
@@ -1041,6 +1066,8 @@ export async function createPackage(
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
+    await assertTenantReference(client, organizationId, "Customer", input.customerId);
+    await assertOrgRow(client, organizationId, "Service", input.serviceId);
     await client.query(
       `INSERT INTO "Package" (
         id, "organizationId", "customerId", name, "serviceId",
@@ -1131,8 +1158,8 @@ export async function listPackages(
             p."pricePaid"::text, p.status::text, p."purchasedAt", p."expiresAt",
             c."firstName", c."lastName", s.name AS "serviceName"
      FROM "Package" p
-     JOIN "Customer" c ON c.id = p."customerId"
-     LEFT JOIN "Service" s ON s.id = p."serviceId"
+     JOIN "Customer" c ON c.id = p."customerId" AND c."organizationId" = p."organizationId"
+     LEFT JOIN "Service" s ON s.id = p."serviceId" AND s."organizationId" = p."organizationId"
      WHERE ${conditions.join(" AND ")}
      ORDER BY p."purchasedAt" DESC`,
     params,
@@ -1149,8 +1176,8 @@ async function getPackageById(
             p."pricePaid"::text, p.status::text, p."purchasedAt", p."expiresAt",
             c."firstName", c."lastName", s.name AS "serviceName"
      FROM "Package" p
-     JOIN "Customer" c ON c.id = p."customerId"
-     LEFT JOIN "Service" s ON s.id = p."serviceId"
+     JOIN "Customer" c ON c.id = p."customerId" AND c."organizationId" = p."organizationId"
+     LEFT JOIN "Service" s ON s.id = p."serviceId" AND s."organizationId" = p."organizationId"
      WHERE p.id = $1 AND p."organizationId" = $2`,
     [packageId, organizationId],
   );
@@ -1215,8 +1242,8 @@ export async function consumePackageSessionForAppointment(opts: {
         "sessionUsed" = $1,
         status = CASE WHEN $2 THEN 'EXHAUSTED'::"PackageStatus" ELSE status END,
         "updatedAt" = NOW()
-       WHERE id = $3`,
-      [used, exhausted, packageId],
+       WHERE id = $3 AND "organizationId" = $4`,
+      [used, exhausted, packageId, opts.organizationId],
     );
 
     await client.query(

@@ -68,8 +68,11 @@ export function decryptSecret(stored: string, aad?: string): string {
   }
   if (!ivB64 || !tagB64 || !dataB64) throw new Error("CIPHER_INVALID");
 
-  const decipher = createDecipheriv(ALGO, key, Buffer.from(ivB64, "base64url"));
-  decipher.setAuthTag(Buffer.from(tagB64, "base64url"));
+  // Tag GCM de 16 octets exigé : sans authTagLength, Node accepte des tags tronqués (4 à 15 octets) et facilite la falsification.
+  const tag = Buffer.from(tagB64, "base64url");
+  if (tag.length !== 16) throw new Error("CIPHER_INVALID");
+  const decipher = createDecipheriv(ALGO, key, Buffer.from(ivB64, "base64url"), { authTagLength: 16 });
+  decipher.setAuthTag(tag);
   if (aadBytes) decipher.setAAD(aadBytes);
   return Buffer.concat([
     decipher.update(Buffer.from(dataB64, "base64url")),

@@ -139,13 +139,27 @@ export function requestEmailChange(opts: { userId: string; organizationId: strin
   });
 }
 
-export type VerifyEmailChangeResult = { kind: "verified"; email: string; changed: boolean } | { kind: "invalid" };
+export type VerifyEmailChangeResult =
+  | {
+      kind: "verified";
+      email: string;
+      changed: boolean;
+      /** Ancienne adresse (changement d'une adresse existante seulement) : destinataire de l'alerte. */
+      previousEmail?: string;
+      /** Présent quand sessionVersion a été incrémentée : toutes les sessions antérieures sont révoquées. */
+      userId?: string;
+      sessionVersionBefore?: number;
+      sessionVersionAfter?: number;
+    }
+  | { kind: "invalid" };
 
 /**
  * Lien du courriel (public : il doit marcher depuis un autre appareil, sans session). Une transaction verrouille
  * l'adresse, le compte puis le jeton (FOR UPDATE), contrôle usage unique / expiration / compte actif, REVÉRIFIE
- * l'unicité globale, pose User.email + emailVerifiedAt et écrit l'audit. sessionVersion n'est PAS modifiée : les
- * sessions en cours restent ouvertes. Inconnu, expiré, déjà utilisé, adresse reprise entre-temps : "invalid".
+ * l'unicité globale, pose User.email + emailVerifiedAt et écrit l'audit. Un CHANGEMENT d'une adresse existante
+ * incrémente sessionVersion dans la même transaction (toutes les sessions sont révoquées ; l'appelant ré-émet la
+ * session courante s'il peut la prouver) et renvoie l'ancienne adresse pour l'alerte. Ajout d'une première adresse ou
+ * vérification de l'adresse actuelle : sessions conservées. Inconnu, expiré, déjà utilisé, adresse reprise : "invalid".
  */
 export async function verifyEmailChange(token: string): Promise<VerifyEmailChangeResult> {
   if (!token || token.length > 256) return { kind: "invalid" };
@@ -166,8 +180,8 @@ export async function verifyEmailChange(token: string): Promise<VerifyEmailChang
     try {
       await client.query("BEGIN");
       await lockEmailKey(client, email);
-      const { rows: userRows } = await client.query<{ email: string | null; status: string; firstName: string; lastName: string }>(
-        `SELECT email, status::text AS status, "firstName", "lastName" FROM "User" WHERE id = $1 FOR UPDATE`,
+      const { rows: userRows } = await client.query<{ email: string | null; status: string; firstName: string; lastName: string; sessionVersion: number }>(
+        `SELECT email, status::text AS status, "firstName", "lastName", "sessionVersion" FROM "User" WHERE id = $1 FOR UPDATE`,
         [found.userId],
       );
       const { rows: tokenRows } = await client.query<{ id: string; usedAt: Date | null; expired: boolean }>(
@@ -188,7 +202,13 @@ export async function verifyEmailChange(token: string): Promise<VerifyEmailChang
         await client.query("COMMIT");
         return { kind: "invalid" } as const;
       }
-      await client.query(`UPDATE "User" SET email = $2, "emailVerifiedAt" = NOW(), "updatedAt" = NOW() WHERE id = $1`, [found.userId, email]);
+      // Changement d'une adresse EXISTANTE : sessionVersion + 1 (même transaction) coupe les sessions ouvertes.
+      const previousEmail = changed && user.email && user.email.trim() ? normalizeEmail(user.email) : undefined;
+      const sessionVersionBefore = Number(user.sessionVersion) || 0;
+      await client.query(
+        `UPDATE "User" SET email = $2, "emailVerifiedAt" = NOW(), "updatedAt" = NOW()${previousEmail ? `, "sessionVersion" = "sessionVersion" + 1` : ""} WHERE id = $1`,
+        [found.userId, email],
+      );
       await client.query(`UPDATE "EmailVerificationToken" SET "usedAt" = NOW() WHERE "userId" = $1 AND "usedAt" IS NULL`, [found.userId]);
       await writeAuditLog({
         organizationId: found.organizationId,
@@ -198,11 +218,18 @@ export async function verifyEmailChange(token: string): Promise<VerifyEmailChang
         entityId: found.userId,
         action: changed ? "EMAIL_CHANGED" : "EMAIL_VERIFIED",
         before: { email: user.email ? maskEmail(user.email) : null },
-        after: { email: maskEmail(email), sessionsKept: true },
+        after: { email: maskEmail(email), sessionsKept: !previousEmail },
         client,
       });
       await client.query("COMMIT");
-      return { kind: "verified", email, changed } as const;
+      return {
+        kind: "verified",
+        email,
+        changed,
+        ...(previousEmail
+          ? { previousEmail, userId: found.userId, sessionVersionBefore, sessionVersionAfter: sessionVersionBefore + 1 }
+          : {}),
+      } as const;
     } catch (error) {
       await client.query("ROLLBACK").catch(() => undefined);
       if (isUserEmailUniqueViolation(error)) return { kind: "invalid" } as const;

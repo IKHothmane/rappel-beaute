@@ -5,9 +5,12 @@ import { unsubscribeCustomerPush } from "@/lib/push/customer-push";
 import { grantFromRequest } from "@/lib/push/grant";
 import { limitCustomerPush, tooMany } from "@/lib/push/guard";
 import { publicRoute } from "@/lib/http/route-scope";
+import { PUSH_BODY_MAX_BYTES, readPublicJson } from "@/lib/public-booking/body";
 
 export const POST = publicRoute(async function POST(request: NextRequest) {
-  const body = publicPushBody(await request.json().catch(() => null));
+  const read = await readPublicJson(request, PUSH_BODY_MAX_BYTES);
+  if (!read.ok) return read.response;
+  const body = publicPushBody(read.body);
   if (!body.cardToken) return NextResponse.json({ error: "Carte introuvable." }, { status: 404 });
   const limited = await limitCustomerPush(request, body.cardToken);
   if (!limited.allowed) return tooMany();

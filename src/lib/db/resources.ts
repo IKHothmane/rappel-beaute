@@ -1,5 +1,7 @@
 import { randomBytes } from "crypto";
+import type { PoolClient } from "pg";
 import { pool } from "@/lib/db/pool";
+import { withTransaction } from "@/lib/db/transaction";
 import type {
   CreateMaintenanceInput,
   CreateResourceInput,
@@ -129,17 +131,49 @@ async function loadMaintenancesForResources(
   return byResource;
 }
 
-async function syncServices(resourceId: string, serviceIds: string[], organizationId: string) {
-  await pool.query(`DELETE FROM "ServiceResource" WHERE "resourceId" = $1`, [resourceId]);
-  for (const serviceId of serviceIds) {
-    await pool.query(
-      `INSERT INTO "ServiceResource" ("serviceId", "resourceId", quantity)
-       SELECT s.id, $2, 1 FROM "Service" s
-       WHERE s.id = $1 AND s."organizationId" = $3
-       ON CONFLICT DO NOTHING`,
-      [serviceId, resourceId, organizationId],
-    );
-  }
+/**
+ * Verrouille la ressource de l'institut dans la transaction de l'appelant.
+ * Même erreur pour une ressource absente, supprimée ou d'un autre institut : aucune écriture n'a eu lieu.
+ */
+async function lockResourceInOrganization(
+  client: PoolClient,
+  organizationId: string,
+  resourceId: string,
+): Promise<void> {
+  const { rowCount } = await client.query(
+    `SELECT id FROM "Resource" WHERE id = $1 AND "organizationId" = $2 AND "deletedAt" IS NULL FOR UPDATE`,
+    [resourceId, organizationId],
+  );
+  if (!rowCount) throw new Error("NOT_FOUND");
+}
+
+/**
+ * Remplace les services d'une ressource. À appeler dans la transaction qui a déjà verrouillé la ressource :
+ * la suppression passe par une jointure filtrée par institut, et seuls les services de l'institut sont insérés
+ * (les identifiants étrangers sont ignorés).
+ */
+async function syncServices(
+  client: PoolClient,
+  resourceId: string,
+  serviceIds: string[],
+  organizationId: string,
+) {
+  await client.query(
+    `DELETE FROM "ServiceResource" sr
+     USING "Resource" r
+     WHERE sr."resourceId" = r.id AND r.id = $1 AND r."organizationId" = $2`,
+    [resourceId, organizationId],
+  );
+  if (serviceIds.length === 0) return;
+  await client.query(
+    `INSERT INTO "ServiceResource" ("serviceId", "resourceId", quantity)
+     SELECT s.id, r.id, 1
+     FROM "Service" s
+     JOIN "Resource" r ON r.id = $2 AND r."organizationId" = s."organizationId"
+     WHERE s.id = ANY($1::text[]) AND s."organizationId" = $3
+     ON CONFLICT DO NOTHING`,
+    [serviceIds, resourceId, organizationId],
+  );
 }
 
 export async function listResources(
@@ -341,24 +375,26 @@ export async function createResource(
   input: CreateResourceInput,
 ): Promise<ResourceDetail> {
   const id = newId("res");
-  await pool.query(
-    `INSERT INTO "Resource" (
-      id, "organizationId", name, type, capacity, location, notes, active, "updatedAt"
-    ) VALUES ($1,$2,$3,$4::"ResourceType",$5,$6,$7,$8,NOW())`,
-    [
-      id,
-      organizationId,
-      input.name,
-      input.type ?? "CABINE",
-      input.capacity ?? 1,
-      input.location ?? null,
-      input.notes ?? null,
-      input.active !== false,
-    ],
-  );
-  if (input.serviceIds?.length) {
-    await syncServices(id, input.serviceIds, organizationId);
-  }
+  await withTransaction(async (client) => {
+    await client.query(
+      `INSERT INTO "Resource" (
+        id, "organizationId", name, type, capacity, location, notes, active, "updatedAt"
+      ) VALUES ($1,$2,$3,$4::"ResourceType",$5,$6,$7,$8,NOW())`,
+      [
+        id,
+        organizationId,
+        input.name,
+        input.type ?? "CABINE",
+        input.capacity ?? 1,
+        input.location ?? null,
+        input.notes ?? null,
+        input.active !== false,
+      ],
+    );
+    if (input.serviceIds?.length) {
+      await syncServices(client, id, input.serviceIds, organizationId);
+    }
+  });
   const detail = await getResourceById(organizationId, id);
   if (!detail) throw new Error("Ressource introuvable après création.");
   return detail;
@@ -386,19 +422,24 @@ export async function updateResource(
   if (input.notes !== undefined) setField("notes", input.notes ?? null);
   if (input.active !== undefined) setField("active", input.active);
 
-  if (sets.length > 0) {
-    sets.push(`"updatedAt" = NOW()`);
-    params.push(resourceId, organizationId);
-    await pool.query(
-      `UPDATE "Resource" SET ${sets.join(", ")}
-       WHERE id = $${pi} AND "organizationId" = $${pi + 1} AND "deletedAt" IS NULL`,
-      params,
-    );
-  }
+  // Le contrôle d'appartenance précède toute suppression ou insertion de lien ; le tout est atomique.
+  await withTransaction(async (client) => {
+    await lockResourceInOrganization(client, organizationId, resourceId);
 
-  if (input.serviceIds !== undefined) {
-    await syncServices(resourceId, input.serviceIds, organizationId);
-  }
+    if (sets.length > 0) {
+      sets.push(`"updatedAt" = NOW()`);
+      params.push(resourceId, organizationId);
+      await client.query(
+        `UPDATE "Resource" SET ${sets.join(", ")}
+         WHERE id = $${pi} AND "organizationId" = $${pi + 1} AND "deletedAt" IS NULL`,
+        params,
+      );
+    }
+
+    if (input.serviceIds !== undefined) {
+      await syncServices(client, resourceId, input.serviceIds, organizationId);
+    }
+  });
 
   const detail = await getResourceById(organizationId, resourceId);
   if (!detail) throw new Error("NOT_FOUND");
@@ -427,26 +468,23 @@ export async function createResourceMaintenance(
   resourceId: string,
   input: CreateMaintenanceInput,
 ): Promise<ResourceMaintenanceItem> {
-  const exists = await pool.query(
-    `SELECT id FROM "Resource" WHERE id = $1 AND "organizationId" = $2 AND "deletedAt" IS NULL`,
-    [resourceId, organizationId],
-  );
-  if (!exists.rows[0]) throw new Error("NOT_FOUND");
-
   const id = newId("mnt");
-  await pool.query(
-    `INSERT INTO "ResourceMaintenance" (id, "resourceId", "startAt", "endAt", type, reason, status, "updatedAt")
-     VALUES ($1,$2,$3,$4,$5::"MaintenanceType",$6,$7::"MaintenanceStatus",NOW())`,
-    [
-      id,
-      resourceId,
-      new Date(input.startAt),
-      new Date(input.endAt),
-      input.type ?? "PREVENTIVE",
-      input.reason ?? null,
-      input.status ?? "SCHEDULED",
-    ],
-  );
+  await withTransaction(async (client) => {
+    await lockResourceInOrganization(client, organizationId, resourceId);
+    await client.query(
+      `INSERT INTO "ResourceMaintenance" (id, "resourceId", "startAt", "endAt", type, reason, status, "updatedAt")
+       VALUES ($1,$2,$3,$4,$5::"MaintenanceType",$6,$7::"MaintenanceStatus",NOW())`,
+      [
+        id,
+        resourceId,
+        new Date(input.startAt),
+        new Date(input.endAt),
+        input.type ?? "PREVENTIVE",
+        input.reason ?? null,
+        input.status ?? "SCHEDULED",
+      ],
+    );
+  });
   const list = await loadMaintenances(resourceId);
   const created = list.find((m) => m.id === id);
   if (!created) throw new Error("Maintenance introuvable.");
@@ -490,6 +528,12 @@ export async function updateResourceMaintenance(
   }
 
   if (sets.length === 0) {
+    // Lecture seule : la ressource doit appartenir à l'institut avant de renvoyer ses maintenances.
+    const owned = await pool.query(
+      `SELECT id FROM "Resource" WHERE id = $1 AND "organizationId" = $2`,
+      [resourceId, organizationId],
+    );
+    if (!owned.rowCount) throw new Error("NOT_FOUND");
     const list = await loadMaintenances(resourceId);
     const found = list.find((m) => m.id === maintenanceId);
     if (!found) throw new Error("NOT_FOUND");

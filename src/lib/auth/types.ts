@@ -22,6 +22,8 @@ export type AppSessionUser = {
   jti?: string;
   /** Instant (s) de l'authentification d'origine : borne la durée ABSOLUE de la session, renouvellements compris. */
   authAt?: number;
+  /** `false` : session « navigateur » (case « se souvenir de moi » décochée), préservée au renouvellement. Absent = persistante. */
+  remember?: false;
 };
 
 export type PlatformSessionUser = {
@@ -41,6 +43,8 @@ export type PlatformSessionUser = {
   jti?: string;
   /** Instant (s) de l'authentification d'origine : borne la durée ABSOLUE de la session. */
   authAt?: number;
+  /** `false` : session « navigateur » (case « se souvenir de moi » décochée), préservée au renouvellement. Absent = persistante. */
+  remember?: false;
 };
 
 export type SessionUser = AppSessionUser | PlatformSessionUser;
@@ -58,9 +62,9 @@ export const PLATFORM_SESSION_MAX_AGE_SEC = 60 * 60 * 24 * 7;
 
 export type PublicSession = SessionUser;
 
-/** Le profil renvoyé au navigateur ne porte ni l'identifiant de session ni la date d'authentification. */
+/** Le profil renvoyé au navigateur ne porte ni l'identifiant de session, ni la date d'authentification, ni le mode de session. */
 export function toPublicSession(user: SessionUser): PublicSession {
-  const { jti: _jti, authAt: _authAt, ...rest } = user;
+  const { jti: _jti, authAt: _authAt, remember: _remember, ...rest } = user;
   return rest as PublicSession;
 }
 

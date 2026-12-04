@@ -311,11 +311,31 @@ export function canArchiveExpense(role: AppRole): boolean {
   return getFeatureAccess(role, "expenses") === "write";
 }
 
-/** Remboursement : OWNER/MANAGER libre ; CASHIER jusqu'à REFUND_CASHIER_MAX */
-export function canCreateRefund(role: AppRole, amount: number): boolean {
+/**
+ * Remboursement : OWNER/MANAGER libre ; CASHIER jusqu'au seuil (200), cumulé par paiement :
+ * `alreadyRefunded` est le total déjà remboursé sur le paiement d'origine.
+ */
+export function canCreateRefund(role: AppRole, amount: number, alreadyRefunded = 0): boolean {
   if (role === "OWNER" || role === "MANAGER") return true;
-  if (role === "CASHIER") return amount <= 200;
+  if (role === "CASHIER") {
+    return Math.round((Math.max(0, alreadyRefunded) + amount) * 100) / 100 <= 200;
+  }
   return false;
+}
+
+/** Prix, acompte et promotion d'un rendez-vous fixés librement : OWNER/MANAGER. Les autres rôles suivent le catalogue. */
+export function canSetAppointmentPricing(role: AppRole): boolean {
+  return role === "OWNER" || role === "MANAGER";
+}
+
+/** Annulation d'une facture, remise manuelle sur facture, remise libre au POS : OWNER/MANAGER. */
+export function canManageInvoiceAdjustments(role: AppRole): boolean {
+  return role === "OWNER" || role === "MANAGER";
+}
+
+/** Codes complets des cartes cadeaux (valeur au porteur) : OWNER/MANAGER. */
+export function canViewGiftCardCodes(role: AppRole): boolean {
+  return role === "OWNER" || role === "MANAGER";
 }
 
 export function canViewStaffCommissions(role: AppRole): boolean {

@@ -1,6 +1,7 @@
 import { randomBytes } from "crypto";
 import type { PoolClient } from "pg";
 import { pool } from "@/lib/db/pool";
+import { containsPattern } from "@/lib/validation/like-escape";
 import type {
   CreateMovementInput,
   CreateProductInput,
@@ -156,7 +157,7 @@ export async function listProducts(
     conditions.push(
       `(p.name ILIKE $${pi} OR p.sku ILIKE $${pi} OR COALESCE(p.brand, '') ILIKE $${pi} OR COALESCE(p."supplierName", '') ILIKE $${pi})`,
     );
-    params.push(`%${search}%`);
+    params.push(containsPattern(search));
     pi++;
   }
   if (category) {
@@ -171,7 +172,7 @@ export async function listProducts(
   }
   if (supplier) {
     conditions.push(`p."supplierName" ILIKE $${pi}`);
-    params.push(`%${supplier}%`);
+    params.push(containsPattern(supplier));
     pi++;
   }
 
@@ -310,7 +311,7 @@ export async function listMovements(
     conditions.push(
       `(p.name ILIKE $${pi} OR p.sku ILIKE $${pi} OR COALESCE(im.reason, '') ILIKE $${pi})`,
     );
-    params.push(`%${opts.search}%`);
+    params.push(containsPattern(opts.search));
     pi++;
   }
 

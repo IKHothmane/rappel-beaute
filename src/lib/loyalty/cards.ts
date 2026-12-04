@@ -165,7 +165,8 @@ type VisitCardListItem = {
   /** Dernier scan / passage / création — pour tri « Clientes fidèles ». */
   lastActivityAt: string;
   lastVisitAt: string | null;
-  publicToken: string;
+  /** Secret d'accès à la carte publique : présent seulement si l'appelant l'a demandé explicitement. */
+  publicToken?: string;
   cardCode: string;
   promoCode: string | null;
 };
@@ -175,8 +176,12 @@ const VISIT_CARDS_MAX_LIMIT = 1000;
 const VISIT_CARDS_MAX_PINS = 20;
 
 export type ListVisitCardsOptions = {
-  /** Nombre maximal de cartes renvoyées (défaut 200, borné à [1, 1000]). */
+  /** Nombre maximal de cartes renvoyées (défaut 200, borné à [1, `maxLimit`]). */
   limit?: number;
+  /** Plafond de `limit` (défaut 1000) : réduit pour les rôles limités. */
+  maxLimit?: number;
+  /** Inclut `publicToken` (propriétaire / gérante). Absent par défaut : le jeton ouvre la carte de la cliente. */
+  includePublicToken?: boolean;
   /** customerId à remonter en priorité (max 20). Sans effet sur l'isolation par institut. */
   pinIds?: string[];
 };
@@ -187,9 +192,10 @@ export type ListVisitCardsResult = {
   total: number;
 };
 
-function normalizeVisitCardsLimit(limit: number | undefined): number {
-  if (typeof limit !== "number" || !Number.isFinite(limit)) return VISIT_CARDS_DEFAULT_LIMIT;
-  return Math.min(VISIT_CARDS_MAX_LIMIT, Math.max(1, Math.floor(limit)));
+function normalizeVisitCardsLimit(limit: number | undefined, maxLimit = VISIT_CARDS_MAX_LIMIT): number {
+  const max = Math.min(VISIT_CARDS_MAX_LIMIT, Math.max(1, Math.floor(maxLimit)));
+  if (typeof limit !== "number" || !Number.isFinite(limit)) return Math.min(VISIT_CARDS_DEFAULT_LIMIT, max);
+  return Math.min(max, Math.max(1, Math.floor(limit)));
 }
 
 function normalizeVisitCardsPins(pinIds: string[] | undefined): string[] {
@@ -208,7 +214,7 @@ export async function listVisitCards(
   organizationId: string,
   opts: ListVisitCardsOptions = {},
 ): Promise<ListVisitCardsResult> {
-  const limit = normalizeVisitCardsLimit(opts.limit);
+  const limit = normalizeVisitCardsLimit(opts.limit, opts.maxLimit);
   const pinIds = normalizeVisitCardsPins(opts.pinIds);
   const program = await getVisitProgram(organizationId);
   const holders = await pool.query<{ customerId: string }>(
@@ -280,7 +286,7 @@ export async function listVisitCards(
     createdAt: row.createdAt.toISOString(),
     lastActivityAt: row.lastActivityAt.toISOString(),
     lastVisitAt: row.lastVisitAt?.toISOString() ?? null,
-    publicToken: row.publicToken,
+    ...(opts.includePublicToken ? { publicToken: row.publicToken } : {}),
     cardCode: shortCardCode(row.publicToken),
     promoCode: row.rewardsReady > 0 ? shortCardCode(row.publicToken) : null,
   }));

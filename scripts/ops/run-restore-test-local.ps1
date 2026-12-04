@@ -40,6 +40,7 @@ docker exec rappel_beaute_db psql -U postgres -d postgres -c "CREATE DATABASE ra
 $dump = (Get-Content backups\LATEST).Trim()
 Write-Host "`n→ restore $dump" -ForegroundColor Yellow
 $env:DATABASE_URL = $env:RESTORE_DATABASE_URL
+$env:CONFIRM = "yes"
 npx tsx scripts/ops/restore.ts "backups\$dump"
 
 Write-Host "`n→ migrate post-restore" -ForegroundColor Yellow

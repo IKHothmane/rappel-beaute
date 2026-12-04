@@ -1,5 +1,6 @@
 import { pool } from "@/lib/db/pool";
 import { logger } from "@/lib/logger";
+import { isPublicProduction } from "@/lib/auth/session";
 
 /**
  * Révocation de sessions et jetons à usage unique ("SessionRevocation", migration 20261120100000).
@@ -34,7 +35,11 @@ function isUndefinedTable(error: unknown): boolean {
 
 /**
  * true si la session a été déconnectée. Résultat « non révoquée » mis en cache 10 s ; « révoquée » est définitif.
- * Table absente (migration non appliquée) : tolérée, journalisée une fois — le déploiement ne verrouille personne.
+ * Table absente (migration non appliquée) : hors production publique, tolérée et journalisée une fois (le
+ * développement et les tests sans migration continuent). EN PRODUCTION PUBLIQUE, la session est considérée comme
+ * révoquée (échec fermé, erreur journalisée) : une déconnexion ne peut pas être contrôlée, un jeton ne doit pas
+ * passer pour valide. SESSION_REVOCATION_FAIL_OPEN=true rétablit l'ancien comportement le temps d'appliquer la
+ * migration 20261120100000.
  */
 export async function isSessionRevoked(jti: string): Promise<boolean> {
   const now = Date.now();
@@ -50,11 +55,16 @@ export async function isSessionRevoked(jti: string): Promise<boolean> {
     return revoked;
   } catch (error) {
     if (isUndefinedTable(error)) {
+      const failClosed = isPublicProduction() && process.env.SESSION_REVOCATION_FAIL_OPEN !== "true";
       if (!missingTableWarned) {
         missingTableWarned = true;
-        logger.warn("SessionRevocation absente : révocation de session inactive", { route: "db/session-revocation" });
+        if (failClosed) {
+          logger.error("SessionRevocation absente en production : les sessions sont refusées tant que la migration 20261120100000 n'est pas appliquée", { route: "db/session-revocation" });
+        } else {
+          logger.warn("SessionRevocation absente : révocation de session inactive", { route: "db/session-revocation" });
+        }
       }
-      return false;
+      return failClosed;
     }
     throw error;
   }

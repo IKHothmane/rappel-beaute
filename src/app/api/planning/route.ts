@@ -4,7 +4,9 @@ import {
   requireFeatureRead,
   requireFeatureWrite,
   stripOrganizationId,
+  type AppAuthResult,
 } from "@/lib/auth/api-guard";
+import { canEditStaffLeaves } from "@/lib/rbac";
 import {
   createOrganizationClosure,
   createStaffOvertime,
@@ -20,6 +22,22 @@ import {
   updateStaffReplacement,
 } from "@/lib/db/planning";
 import { tenantRoute } from "@/lib/http/route-scope";
+
+/**
+ * Fermetures de l'institut, heures supplémentaires et remplacements engagent tout le salon : l'écriture exige le
+ * droit d'agenda ET celui de gérer le personnel (comme les congés). La lecture reste ouverte à l'agenda.
+ */
+async function requirePlanningWrite(request: NextRequest): Promise<AppAuthResult> {
+  const auth = await requireFeatureWrite(request, "agenda");
+  if (!auth.ok) return auth;
+  if (!canEditStaffLeaves(auth.session.role)) {
+    return {
+      ok: false,
+      response: NextResponse.json({ error: "Accès refusé." }, { status: 403 }),
+    };
+  }
+  return auth;
+}
 
 function actor(session: { id: string; firstName: string; lastName: string }) {
   return { id: session.id, name: `${session.firstName} ${session.lastName}`.trim() };
@@ -52,7 +70,7 @@ export const GET = tenantRoute(async function GET(request: NextRequest) {
 });
 
 export const POST = tenantRoute(async function POST(request: NextRequest) {
-  const auth = await requireFeatureWrite(request, "agenda");
+  const auth = await requirePlanningWrite(request);
   if (!auth.ok) return auth.response;
 
   try {
@@ -127,7 +145,7 @@ export const POST = tenantRoute(async function POST(request: NextRequest) {
 });
 
 export const PATCH = tenantRoute(async function PATCH(request: NextRequest) {
-  const auth = await requireFeatureWrite(request, "agenda");
+  const auth = await requirePlanningWrite(request);
   if (!auth.ok) return auth.response;
 
   try {
@@ -194,7 +212,7 @@ export const PATCH = tenantRoute(async function PATCH(request: NextRequest) {
 });
 
 export const DELETE = tenantRoute(async function DELETE(request: NextRequest) {
-  const auth = await requireFeatureWrite(request, "agenda");
+  const auth = await requirePlanningWrite(request);
   if (!auth.ok) return auth.response;
 
   try {

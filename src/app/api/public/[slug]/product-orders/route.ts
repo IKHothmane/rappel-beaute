@@ -12,6 +12,8 @@ import {
 } from "@/lib/rate-limit";
 import type { PublicProductOrderInput } from "@/types/public-booking";
 import { publicRoute } from "@/lib/http/route-scope";
+import { readPublicJson } from "@/lib/public-booking/body";
+import { parsePublicProductOrderBody } from "@/lib/public-booking/validation";
 
 type RouteContext = { params: Promise<{ slug: string }> };
 
@@ -33,14 +35,13 @@ export const POST = publicRoute(async function POST(request: NextRequest, contex
     );
   }
 
-  let body: PublicProductOrderInput;
-  try {
-    body = (await request.json()) as PublicProductOrderInput;
-  } catch {
-    return NextResponse.json({ error: "Requête invalide." }, { status: 400 });
-  }
+  const read = await readPublicJson(request);
+  if (!read.ok) return read.response;
+  const parsed = parsePublicProductOrderBody(read.body);
+  if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
+  const body: PublicProductOrderInput = parsed.data;
 
-  const phone = phoneKey(body.customer?.phone ?? "");
+  const phone = phoneKey(body.customer.phone);
   const phoneRl = await consumeDimensions([
     {
       key: `order:phone:${phone}`,
@@ -56,7 +57,7 @@ export const POST = publicRoute(async function POST(request: NextRequest, contex
   }
 
   const headerKey = request.headers.get("idempotency-key")?.trim();
-  const lines = (body.lines ?? [])
+  const lines = body.lines
     .map((l) => `${l.productId}:${l.quantity}`)
     .sort()
     .join(",");

@@ -8,11 +8,14 @@ import { limitCustomerPush, tooMany } from "@/lib/push/guard";
 import { consumeDimensions } from "@/lib/rate-limit";
 import { clientIp } from "@/lib/http/client-ip";
 import { publicRoute } from "@/lib/http/route-scope";
+import { PUSH_BODY_MAX_BYTES, readPublicJson } from "@/lib/public-booking/body";
 
 export const POST = publicRoute(async function POST(request: NextRequest) {
-  const raw = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  const read = await readPublicJson(request, PUSH_BODY_MAX_BYTES);
+  if (!read.ok) return read.response;
+  const raw = read.body;
   const body = publicPushBody(raw);
-  const phone = typeof raw?.phone === "string" ? raw.phone : "";
+  const phone = typeof raw.phone === "string" ? raw.phone.slice(0, 40) : "";
   if (!body.cardToken) return NextResponse.json({ error: "Carte introuvable." }, { status: 404 });
   const limited = await limitCustomerPush(request, body.cardToken);
   const phoneLimited = await consumeDimensions([

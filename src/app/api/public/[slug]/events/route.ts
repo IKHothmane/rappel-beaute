@@ -7,6 +7,7 @@ import {
 } from "@/lib/db/public-booking";
 import { recordPublicBookingEvent } from "@/lib/db/public-booking-events";
 import { consumeDimensions, RATE_POLICIES } from "@/lib/rate-limit";
+import { readPublicJson } from "@/lib/public-booking/body";
 import { clientIp } from "@/lib/public-booking/validation";
 import { publicRoute } from "@/lib/http/route-scope";
 
@@ -25,21 +26,24 @@ export const POST = publicRoute(async function POST(request: NextRequest, contex
     );
   }
 
+  // Les événements de vue sont minuscules : plafond de lecture 4 Ko.
+  const read = await readPublicJson(request, 4 * 1024);
+  if (!read.ok) return read.response;
+  const raw = read.body;
+  const text = (value: unknown, max: number): string | null | undefined =>
+    value == null || value === "" ? null : typeof value === "string" && value.length <= max ? value : undefined;
+  const source = text(raw.source, 40);
+  const service = text(raw.service, 100);
+  const staff = text(raw.staff, 100);
+  if (raw.eventType !== "VIEW" || source === undefined || service === undefined || staff === undefined) {
+    return NextResponse.json({ error: "Type d'événement invalide." }, { status: 400 });
+  }
+  const body = { source, service, staff };
+
   try {
     const org = await resolveOrganizationBySlug(slug);
     if (!org) {
       return NextResponse.json({ error: "Institut introuvable." }, { status: 404 });
-    }
-
-    const body = (await request.json()) as {
-      eventType?: string;
-      source?: string;
-      service?: string;
-      staff?: string;
-    };
-
-    if (body.eventType !== "VIEW") {
-      return NextResponse.json({ error: "Type d'événement invalide." }, { status: 400 });
     }
 
     let serviceId: string | null = null;

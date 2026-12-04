@@ -1,5 +1,5 @@
 import type { PoolClient } from "pg";
-import { generateSignupPin, hashPassword } from "@/lib/auth/crypto";
+import { generateSignupPin, hashPasswordAsync } from "@/lib/auth/crypto";
 import { pool } from "@/lib/db/pool";
 import { bindPublicInstitute } from "@/lib/db/tenant-context";
 import { normalizeLoginPhone } from "@/lib/auth/login-identifier";
@@ -40,7 +40,9 @@ export async function createPublicSignup(input: PublicSignupInput): Promise<Publ
   const institut = input.institut.trim();
   const { firstName, lastName } = splitPersonName(input.personName);
   const temporaryPassword = generateSignupPin();
-  const passwordHash = hashPassword(temporaryPassword);
+  // Haché au coût courant (scrypt N=2^17, file bornée) : même coût que l'e-mail ou le numéro existe ou non (le
+  // hachage précède les contrôles d'unicité). Les hachés historiques se relèvent à la connexion.
+  const passwordHash = await hashPasswordAsync(temporaryPassword);
   const plan = await resolveSignupPlan();
 
   const orgId = newId("org");

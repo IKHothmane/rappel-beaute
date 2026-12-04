@@ -154,10 +154,10 @@ describe("POST /api/auth/login : CSRF et réponses génériques", () => {
     expect(m.authenticateUser).not.toHaveBeenCalled();
   });
 
-  it("file de vérification pleine : 503 générique avec Retry-After, jamais « identifiants invalides »", async () => {
+  it("file de vérification pleine : 429 avec Retry-After (plus de 503), jamais « identifiants invalides »", async () => {
     m.authenticateUser.mockRejectedValueOnce(Object.assign(new Error("PASSWORD_CHECK_BUSY"), { code: "AUTH_BUSY" }));
     const res = await login(req("/api/auth/login", { body: creds }));
-    expect(res.status).toBe(503);
+    expect(res.status).toBe(429);
     expect(res.headers.get("retry-after")).toBe("5");
   });
 

@@ -89,6 +89,78 @@ describe("Content-Security-Policy complète", () => {
   });
 });
 
+describe("CSP de production : sans unsafe-eval, connect-src resserré", () => {
+  const SENTRY_DSN = "https://publickey@o123456.ingest.de.sentry.io/789";
+  const surfaces: Array<[string, string]> = [
+    ["vitrine", "https://rappelbeauty.com/"],
+    ["espace institut (redirection de connexion)", "https://app.rappelbeauty.com/dashboard/"],
+    ["admin", "https://admin.rappelbeauty.com/login/"],
+    ["API", "https://app.rappelbeauty.com/api/customers/"],
+    ["cadre assistant", "https://rappelbeauty.com/api/public/assistant/frame/?publicId=pub_x"],
+  ];
+
+  beforeEach(() => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("NEXT_PUBLIC_SENTRY_DSN", SENTRY_DSN);
+  });
+
+  it.each(surfaces)("%s : ni 'unsafe-eval' ni https: nu, 'unsafe-inline' conservé", async (_name, url) => {
+    const csp = directives((await get(url)).headers.get("content-security-policy"));
+    const script = csp.get("script-src") ?? "";
+    expect(script).not.toContain("'unsafe-eval'");
+    expect(script).toContain("'wasm-unsafe-eval'");
+    expect(script).toContain("'unsafe-inline'");
+    const connect = (csp.get("connect-src") ?? "").split(" ");
+    expect(connect).not.toContain("https:");
+    expect(connect).not.toContain("*");
+    expect(connect).toContain("'self'");
+    expect(connect).toContain("https://*.google-analytics.com");
+    expect(connect).toContain("https://cloudflareinsights.com");
+    expect(connect).toContain("https://fastly.jsdelivr.net");
+    expect(connect).toContain("https://o123456.ingest.de.sentry.io");
+    expect(csp.get("frame-src")).toBe("'self' https://www.googletagmanager.com");
+  });
+
+  it("sans DSN Sentry, aucun hôte Sentry n'est ajouté", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SENTRY_DSN", "");
+    const csp = directives((await get("https://rappelbeauty.com/")).headers.get("content-security-policy"));
+    expect(csp.get("connect-src")).not.toContain("sentry");
+  });
+
+  it("développement : 'unsafe-eval' conservé pour le rechargement à chaud", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    const csp = directives((await get("https://rappelbeauty.com/")).headers.get("content-security-policy"));
+    expect(csp.get("script-src")).toContain("'unsafe-eval'");
+  });
+
+  it("frame-ancestors reste 'none' sur les pages et absent du cadre de l'assistant", async () => {
+    expect(directives((await get("https://rappelbeauty.com/")).headers.get("content-security-policy")).get("frame-ancestors")).toBe("'none'");
+    const frame = await get("https://rappelbeauty.com/api/public/assistant/frame/?publicId=pub_x");
+    expect(directives(frame.headers.get("content-security-policy")).has("frame-ancestors")).toBe(false);
+  });
+});
+
+describe("Permissions-Policy : caméra seulement dans l'espace institut", () => {
+  it("documents de l'espace institut : camera=(self), le reste refusé", async () => {
+    const res = await get("https://app.rappelbeauty.com/loyalty/", { cookie: appSessionCookie() });
+    expect(res.headers.get("x-middleware-rewrite")).toContain("/domains/app/loyalty/");
+    expect(res.headers.get("permissions-policy")).toBe("camera=(self), microphone=(), geolocation=(), payment=()");
+    const reentry = await get("https://app.rappelbeauty.com/domains/app/dashboard/", { cookie: appSessionCookie() });
+    expect(reentry.headers.get("permissions-policy")).toContain("camera=(self)");
+  });
+
+  it("vitrine, admin, API et cadre de l'assistant : le middleware ne rouvre pas la caméra", async () => {
+    for (const url of [
+      "https://rappelbeauty.com/",
+      "https://admin.rappelbeauty.com/login/",
+      "https://app.rappelbeauty.com/api/customers/",
+      "https://rappelbeauty.com/api/public/assistant/frame/?publicId=pub_x",
+    ]) {
+      expect((await get(url)).headers.get("permissions-policy")).toBeNull();
+    }
+  });
+});
+
 describe("cookie __rappel_host", () => {
   it("HTTPS : Secure", async () => {
     const www = await get("https://rappelbeauty.com/");

@@ -25,7 +25,7 @@ export default scopedPage("public", async function BookingConfirmationPage({ par
     );
   }
 
-  const apt = await getAppointmentById(id, org.id);
+  const apt = await getAppointmentById(id, org.id, { readOnly: true });
   const awaitingDeposit = apt?.depositState === "AWAITING";
 
   return (

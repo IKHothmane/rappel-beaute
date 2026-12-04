@@ -9,6 +9,7 @@ import {
   passwordNeedsRehash,
   verifyPasswordAsync,
 } from "@/lib/auth/crypto";
+import { checkPasswordPolicy } from "@/lib/auth/password-policy";
 import { logger } from "@/lib/logger";
 import type { AppSessionUser, SessionUser } from "@/lib/auth/types";
 import type { AppRole } from "@/lib/rbac";
@@ -252,12 +253,10 @@ export async function changeOwnPassword(opts: {
   newPassword: string;
   currentPassword?: string | null;
 }): Promise<AppSessionUser> {
-  if (typeof opts.newPassword !== "string" || opts.newPassword.length < 8) {
-    throw new Error("PASSWORD_TOO_SHORT");
-  }
-  if (opts.newPassword.length > MAX_PASSWORD_LENGTH) {
-    throw new Error("PASSWORD_TOO_LONG");
-  }
+  // Même politique que les parcours récents (10 caractères, mots de passe courants) : elle s'applique à la
+  // DÉFINITION d'un mot de passe, jamais à la connexion des comptes existants (les anciens hachés restent valables).
+  const policy = checkPasswordPolicy(opts.newPassword);
+  if (policy) throw new Error(policy);
 
   // Calculé avant la transaction : le verrou de ligne n'est pas tenu pendant le hachage.
   const nextPasswordHash = await hashPasswordAsync(opts.newPassword);
@@ -293,6 +292,10 @@ export async function changeOwnPassword(opts: {
 
     const user = rows[0];
     if (!user) throw new Error("USER_NOT_FOUND");
+    // Le mot de passe ne doit pas être l'adresse e-mail du compte (connue seulement ici, sous le verrou).
+    if (user.email && checkPasswordPolicy(opts.newPassword, { email: user.email }) === "PASSWORD_SAME_AS_EMAIL") {
+      throw new Error("PASSWORD_SAME_AS_EMAIL");
+    }
 
     const mustChange = Boolean(user.mustChangePassword);
     if (!mustChange) {

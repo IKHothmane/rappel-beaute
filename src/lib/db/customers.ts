@@ -17,6 +17,7 @@ import {
 } from "@/types/customer";
 import { normalizePhone } from "@/lib/validation/customer";
 import { pool } from "@/lib/db/pool";
+import { containsPattern } from "@/lib/validation/like-escape";
 import { newId } from "@/lib/db/ids";
 
 type DbClient = Pool | PoolClient;
@@ -185,7 +186,7 @@ export async function listCustomers(
     conditions.push(
       `(c."firstName" ILIKE $${pi} OR c."lastName" ILIKE $${pi} OR c.phone ILIKE $${pi} OR COALESCE(c.email, '') ILIKE $${pi})`,
     );
-    params.push(`%${search}%`);
+    params.push(containsPattern(search));
     pi++;
   }
 
@@ -456,7 +457,14 @@ export async function findCustomerByPhone(
   return rows[0] ?? null;
 }
 
-/** Réutilise une cliente existante (organizationId + phone) ou en crée une nouvelle */
+/**
+ * Réutilise une cliente existante (organizationId + phone) ou en crée une nouvelle.
+ *
+ * Utilisé par les flux publics (réservation, commande boutique) : le numéro de téléphone n'y est pas
+ * authentifié. Pour un numéro déjà connu, la fiche est donc réutilisée TELLE QUELLE : ni le nom, ni l'e-mail,
+ * ni les consentements marketing ne sont modifiés. Les valeurs fournies (dont l'opt-in marketing) ne sont
+ * enregistrées que pour une fiche créée par cet appel.
+ */
 export async function findOrCreateCustomerByPhone(
   organizationId: string,
   input: {
@@ -472,26 +480,7 @@ export async function findOrCreateCustomerByPhone(
   const phone = normalizePhone(input.phone);
   const existing = await findCustomerByPhone(organizationId, phone, c);
 
-  if (existing) {
-    const marketingWhatsapp = input.marketingOptIn || existing.marketingWhatsapp;
-    const marketingEmail = input.marketingOptIn || existing.marketingEmail;
-    await c.query(
-      `UPDATE "Customer"
-       SET "firstName" = $1, "lastName" = $2,
-           email = COALESCE($3, email),
-           "marketingWhatsapp" = $4, "marketingEmail" = $5, "updatedAt" = NOW()
-       WHERE id = $6`,
-      [
-        input.firstName.trim(),
-        input.lastName.trim(),
-        input.email?.trim() || null,
-        marketingWhatsapp,
-        marketingEmail,
-        existing.id,
-      ],
-    );
-    return { customerId: existing.id, created: false };
-  }
+  if (existing) return { customerId: existing.id, created: false };
 
   const id = `cust-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const optIn = input.marketingOptIn ?? false;

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { isEmailConfigured, sendTransactionalEmail } from "@/lib/email/send";
+import { readBodyBytesCapped } from "@/lib/auth/auth-route-utils";
 import { clientIp } from "@/lib/http/client-ip";
 import { publicRoute } from "@/lib/http/route-scope";
 import { logger } from "@/lib/logger";
@@ -27,12 +28,12 @@ export const POST = publicRoute(async function POST(request: NextRequest) {
   if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) {
     return json({ error: "Demande trop volumineuse." }, 413);
   }
-  const raw = await request.text().catch(() => null);
-  if (raw === null) return json({ error: "Demande invalide." }, 400);
-  if (Buffer.byteLength(raw, "utf8") > MAX_BODY_BYTES) return json({ error: "Demande trop volumineuse." }, 413);
+  // Lecture plafonnée pendant le flux (un Content-Length absent ou faux ne contourne pas le plafond).
+  const bytes = await readBodyBytesCapped(request, MAX_BODY_BYTES);
+  if (!bytes) return json({ error: "Demande trop volumineuse." }, 413);
   let body: unknown;
   try {
-    body = JSON.parse(raw);
+    body = JSON.parse(new TextDecoder().decode(bytes));
   } catch {
     return json({ error: "Demande invalide." }, 400);
   }

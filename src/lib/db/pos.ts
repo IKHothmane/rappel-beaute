@@ -11,6 +11,9 @@ import type {
   PosSaleLine,
 } from "@/types/pos";
 import { pool } from "@/lib/db/pool";
+import { canManageInvoiceAdjustments, type AppRole } from "@/lib/rbac";
+import { REFUND_CASHIER_MAX } from "@/types/finance";
+import { containsPattern } from "@/lib/validation/like-escape";
 
 function newId(prefix: string) {
   return `${prefix}_${randomBytes(8).toString("hex")}`;
@@ -35,12 +38,16 @@ async function nextInvoiceNumber(organizationId: string, client: PoolClient): Pr
   return `FAC-${year}-${String(seq).padStart(6, "0")}`;
 }
 
+/**
+ * Avec un client de transaction, la session est verrouillée FOR SHARE : elle ne peut pas être clôturée
+ * avant le COMMIT de l'écriture espèces qui suit.
+ */
 async function getOpenCashSession(organizationId: string, client?: PoolClient) {
   const c = client ?? pool;
   const { rows } = await c.query<{ id: string }>(
     `SELECT id FROM "CashRegisterSession"
      WHERE "organizationId" = $1 AND status = 'OPEN'::"CashRegisterStatus"
-     LIMIT 1`,
+     LIMIT 1 ${client ? "FOR SHARE" : ""}`,
     [organizationId],
   );
   return rows[0] ?? null;
@@ -62,7 +69,7 @@ export async function listPosProducts(
     conditions.push(
       `(p.name ILIKE $${pi} OR p.sku ILIKE $${pi} OR COALESCE(p.brand,'') ILIKE $${pi})`,
     );
-    params.push(`%${opts.search.trim()}%`);
+    params.push(containsPattern(opts.search.trim()));
     pi++;
   }
   if (opts?.category) {
@@ -125,7 +132,7 @@ export async function searchPosCustomers(
        )
      ORDER BY "lastName", "firstName"
      LIMIT 20`,
-    [organizationId, `%${needle}%`],
+    [organizationId, containsPattern(needle)],
   );
   return rows.map((r) => ({
     id: r.id,
@@ -228,13 +235,44 @@ async function loadSaleDetail(
 }
 
 /**
+ * Plus forte remise qu'une promotion ACTIVE de l'institut accorderait sur ce sous-total (même calcul que
+ * le panneau de vente). Sert à distinguer une remise de promotion d'une remise libre.
+ */
+async function bestPromotionDiscount(
+  client: PoolClient,
+  organizationId: string,
+  subtotal: number,
+  customerId: string | null,
+): Promise<number> {
+  const { rows } = await client.query<{ type: string; value: string | null; minAmount: string | null }>(
+    `SELECT type::text, value::text, "minAmount"::text FROM "Promotion"
+     WHERE "organizationId" = $1 AND status = 'ACTIVE'::"PromotionStatus" AND "deletedAt" IS NULL
+       AND ("startsAt" IS NULL OR "startsAt" <= NOW()) AND ("endsAt" IS NULL OR "endsAt" >= NOW())
+       AND ("customerId" IS NULL OR "customerId" = $2)`,
+    [organizationId, customerId],
+  );
+  let best = 0;
+  for (const p of rows) {
+    const value = p.value != null ? Number(p.value) : 0;
+    const minAmount = p.minAmount != null ? Number(p.minAmount) : 0;
+    if (subtotal < minAmount) continue;
+    let d = 0;
+    if (p.type === "PERCENTAGE") d = subtotal * (value / 100);
+    else if (p.type === "FIXED_AMOUNT" || p.type === "HAPPY_HOUR" || p.type === "PACKAGE") d = Math.min(subtotal, value);
+    else if (p.type === "FREE_SERVICE") d = 0;
+    best = Math.max(best, d);
+  }
+  return Math.round(best * 100) / 100;
+}
+
+/**
  * Vente POS transactionnelle :
  * stock → Invoice → Payment → InventoryMovement SALE → PosSale → Audit
  */
 export async function createPosSale(
   organizationId: string,
   input: CreatePosSaleInput,
-  actor: { id: string; name?: string | null },
+  actor: { id: string; name?: string | null; role?: AppRole },
 ): Promise<PosSaleDetail> {
   if (!input.lines?.length) throw new Error("EMPTY_CART");
   if (!input.idempotencyKey?.trim()) throw new Error("IDEMPOTENCY_REQUIRED");
@@ -262,12 +300,17 @@ export async function createPosSale(
 
   const client = await pool.connect();
   let saleId = "";
+  // Cliente résolue et validée pour cet institut (rendez-vous ou customerId) : seule valeur utilisée
+  // pour la fidélité, jamais le customerId brut de la requête.
+  let resolvedCustomerId: string | null = null;
   try {
     await client.query("BEGIN");
 
+    let openSessionId: string | null = null;
     if (method === "CASH") {
       const open = await getOpenCashSession(organizationId, client);
       if (!open) throw new Error("NO_OPEN_SESSION");
+      openSessionId = open.id;
     }
 
     let customerName = "Passage";
@@ -309,6 +352,8 @@ export async function createPosSale(
       customerName = `${cust[0].firstName} ${cust[0].lastName}`.trim();
       customerPhone = cust[0].phone;
     }
+
+    resolvedCustomerId = customerId;
 
     const { rows: orgRows } = await client.query<{
       name: string;
@@ -363,8 +408,17 @@ export async function createPosSale(
 
     const subtotal = Math.round(resolved.reduce((s, r) => s + r.lineTotal, 0) * 100) / 100;
     let discount = Math.max(0, Number(input.discountTotal) || 0);
+    if (!Number.isFinite(discount)) throw new Error("INVALID_TOTAL");
     if (discount > subtotal) discount = subtotal;
     discount = Math.round(discount * 100) / 100;
+    // Remise libre : OWNER/MANAGER, ou jusqu'au seuil caissier, ou au plus le montant d'une promotion active.
+    if (
+      discount > REFUND_CASHIER_MAX + 0.004 &&
+      !(actor.role && canManageInvoiceAdjustments(actor.role)) &&
+      discount > (await bestPromotionDiscount(client, organizationId, subtotal, customerId)) + 0.004
+    ) {
+      throw new Error("DISCOUNT_NOT_ALLOWED");
+    }
     const total = Math.round((subtotal - discount) * 100) / 100;
     if (total < 0) throw new Error("INVALID_TOTAL");
 
@@ -467,8 +521,7 @@ export async function createPosSale(
     );
 
     if (method === "CASH") {
-      const open = await getOpenCashSession(organizationId, client);
-      if (!open) throw new Error("NO_OPEN_SESSION");
+      if (!openSessionId) throw new Error("NO_OPEN_SESSION");
       await client.query(
         `INSERT INTO "CashRegisterTransaction" (
           id, "organizationId", "sessionId", type, amount, method, "paymentId",
@@ -479,7 +532,7 @@ export async function createPosSale(
         [
           newId("ctxn"),
           organizationId,
-          open.id,
+          openSessionId,
           total,
           paymentId,
           actor.id,
@@ -604,14 +657,14 @@ export async function createPosSale(
 
   // Fidélité si cliente
   try {
-    if (input.customerId) {
+    if (resolvedCustomerId) {
       const { earnPointsFromPayment } = await import("@/lib/db/loyalty");
       const detail = await loadSaleDetail(organizationId, saleId);
       if (detail?.paymentId) {
         await earnPointsFromPayment({
           organizationId,
           paymentId: detail.paymentId,
-          customerId: input.customerId,
+          customerId: resolvedCustomerId,
           amountMad: detail.total,
           userId: actor.id,
         });
@@ -723,7 +776,7 @@ export async function listPosSales(
     clauses.push(
       `(i.number ILIKE $${i} OR COALESCE(i."customerNameSnapshot", '') ILIKE $${i})`,
     );
-    params.push(`%${opts.search.trim()}%`);
+    params.push(containsPattern(opts.search.trim()));
     i += 1;
   }
 
@@ -809,7 +862,7 @@ export async function getPosSalesKpis(
            AND (i.number ILIKE $${i} OR COALESCE(i."customerNameSnapshot", '') ILIKE $${i})
        ))`,
     );
-    params.push(`%${opts.search.trim()}%`);
+    params.push(containsPattern(opts.search.trim()));
     i += 1;
   }
 
@@ -859,7 +912,7 @@ export async function getPosSaleById(
 export async function refundPosSale(
   organizationId: string,
   saleId: string,
-  actor: { id: string; name?: string | null },
+  actor: { id: string; name?: string | null; role?: AppRole },
 ): Promise<PosSaleDetail> {
   const sale = await loadSaleDetail(organizationId, saleId);
   if (!sale) throw new Error("SALE_NOT_FOUND");
@@ -878,6 +931,7 @@ export async function refundPosSale(
       idempotencyKey: `posrefund:${saleId}`,
     },
     actor.id,
+    { actorRole: actor.role, actorName: actor.name },
   );
 
   for (const line of sale.lines) {

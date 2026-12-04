@@ -138,8 +138,8 @@ export const POST = publicRoute(async function POST(request: NextRequest) {
     return sessionResponse(session);
   } catch (error) {
     if (error instanceof PublicSignupError) {
-      if (error.code === "PHONE_TAKEN") return jsonNoStore({ error: error.message, code: "PHONE_TAKEN" }, 409);
-      if (error.code === "EMAIL_TAKEN") {
+      // Téléphone ou e-mail déjà utilisé : même réponse (aucun oracle de numéro pour un compte tiers).
+      if (error.code === "PHONE_TAKEN" || error.code === "EMAIL_TAKEN") {
         return jsonNoStore(
           { error: "Impossible de créer ce compte. Connectez-vous avec votre e-mail puis liez Google.", code: "NOT_AVAILABLE" },
           409,

@@ -30,6 +30,8 @@ import { tenantRoute } from "@/lib/http/route-scope";
 
 const PIN_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_PIN_IDS = 20;
+/** Taille maximale de la liste de cartes pour les rôles limités (STAFF/CASHIER). */
+const LIMITED_VISIT_CARDS_MAX = 100;
 
 /** Valide `limit` et `pin` (liste séparée par virgules) ; valeurs invalides ignorées, jamais concaténées en SQL. */
 function parseVisitCardsQuery(url: URL): { limit?: number; pinIds: string[] } {
@@ -72,9 +74,17 @@ export const GET = tenantRoute(async function GET(request: NextRequest) {
     await syncLoyaltyPromoCodes(auth.session.organizationId);
     const data = await listLoyaltyLeaderboard(auth.session.organizationId);
     const { limit, pinIds } = parseVisitCardsQuery(url);
+    // Le jeton public ouvre la carte de la cliente : réservé aux rôles qui gèrent la fidélité.
+    // Les rôles limités (STAFF/CASHIER) ont une page plus petite et gardent cardCode / promoCode.
+    const canSeeTokens = canWriteLoyalty(auth.session.role);
     const { cards: visitCards, total: visitCardsTotal } = await listVisitCards(
       auth.session.organizationId,
-      { limit, pinIds },
+      {
+        limit,
+        pinIds,
+        includePublicToken: canSeeTokens,
+        maxLimit: canSeeTokens ? undefined : LIMITED_VISIT_CARDS_MAX,
+      },
     );
     return NextResponse.json({ ...data, visitCards, visitCardsTotal });
   } catch (error) {
@@ -201,6 +211,8 @@ export const POST = tenantRoute(async function POST(request: NextRequest) {
         REWARD_NOT_FOUND: ["Récompense introuvable.", 404],
         REWARD_INACTIVE: ["Récompense inactive.", 400],
         REWARD_EXHAUSTED: ["Récompense épuisée.", 400],
+        // Cliente, rendez-vous ou service absent ou d'un autre institut : même réponse, aucune écriture.
+        REFERENCE_NOT_FOUND: ["Référence introuvable.", 404],
       };
       const hit = map[error.message];
       if (hit) return NextResponse.json({ error: hit[0] }, { status: hit[1] });

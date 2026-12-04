@@ -8,22 +8,244 @@
  *
  * RAPPEL_APP_PASSWORD (facultatif, 24 caractères minimum) autorise la connexion du rôle.
  * Sans lui, un rôle existant garde son état et un nouveau rôle reste sans connexion possible.
+ *
+ * Le GRANT large (SELECT/INSERT/UPDATE/DELETE sur toutes les tables) est suivi du rejeu des REVOKE de
+ * tables et de colonnes des migrations 20261114201000, 20261115101000, 20261117183000, 20261118100000
+ * et 20261120100000, plus 20261115120000 (CustomerMerge), 20261114160000 / 20261114190000 (fonctions)
+ * et 20261126090000 (Prospect) (tables ci-dessous, une seule description sert à rétablir ET à vérifier).
+ * verify() échoue sur tout privilège excédentaire par rapport à cette description.
  */
 import { Client } from "pg";
 
 const ROLE = "rappel_app";
 const TRANSVERSAL = ["rappel_platform", "rappel_public", "rappel_job"] as const;
+const ALL_ROLES = [ROLE, ...TRANSVERSAL] as const;
+type RoleName = (typeof ALL_ROLES)[number];
+
 const CHILD_TABLES = [
   "ServiceStaff", "ServiceResource", "ServiceProduct", "ServiceCommission", "StaffSchedule", "StaffBreak",
   "StaffLeave", "ResourceMaintenance", "ProductLot", "ProductPriceHistory", "ProductSupplier", "PurchaseItem",
   "PurchaseReceiptLine", "InvoiceItem", "PackageItem", "CampaignRecipient", "ActivationToken", "SupportMessage",
   "AIMessage", "PublicWidgetOrigin", "AssistantMessage", "AppleWalletRegistration", "ReviewStaffRating",
 ];
-const EXCLUDED = new Set(["PlatformAuditLog"]);
-const TUTORIAL_TABLE = '"UserTutorialState"';
+// PlatformAuditLog : droits stricts ci-dessous. AuthPendingSignup : politique auth_scope (plateforme/public), pas tenant_isolation.
+const EXCLUDED = new Set(["PlatformAuditLog", "AuthPendingSignup"]);
+
+const ALL_TABLE_PRIVILEGES = "SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER";
+
 const TUTORIAL_UPDATE_COLUMNS = ["status", "lastStep", "version", "startedAt", "completedAt", "skippedAt", "updatedAt"];
 const TUTORIAL_INSERT_COLUMNS = ["userId", "organizationId", ...TUTORIAL_UPDATE_COLUMNS, "createdAt"];
-const quotedColumns = (columns: string[]) => columns.map((column) => `"${column}"`).join(", ");
+
+/** Colonnes autorisées en écriture : une liste, ou "all" (privilège de table entière). */
+type Columns = string[] | "all";
+type Grant = { select?: boolean; delete?: boolean; insert?: Columns; update?: Columns };
+
+/**
+ * Tables à droits stricts : REVOKE ALL pour PUBLIC et les quatre rôles, puis uniquement les GRANT ci-dessous
+ * (colonnes comprises). Tout autre privilège, sur une table ou une colonne, est excédentaire.
+ */
+const STRICT_TABLES: Array<{ table: string; grants: Partial<Record<RoleName, Grant>> }> = [
+  {
+    table: "PlatformAuditLog",
+    grants: { rappel_platform: { select: true, insert: "all" }, rappel_public: { insert: "all" } },
+  },
+  {
+    table: "Prospect", // 20261126090000 : table plateforme, aucun droit pour l'institut
+    grants: { rappel_platform: { select: true, delete: true, insert: "all", update: "all" } },
+  },
+  {
+    table: "UserTutorialState",
+    grants: {
+      rappel_app: { select: true, insert: TUTORIAL_INSERT_COLUMNS, update: TUTORIAL_UPDATE_COLUMNS },
+      rappel_platform: { select: true },
+    },
+  },
+  {
+    table: "UserIdentity", // 20261118100000
+    grants: {
+      rappel_app: {
+        select: true,
+        delete: true,
+        insert: ["id", "userId", "provider", "providerSubject", "email", "emailVerified", "lastLoginAt"],
+        update: ["email", "emailVerified", "lastLoginAt"],
+      },
+      rappel_platform: { select: true, delete: true },
+    },
+  },
+  {
+    table: "AuthOAuthState", // 20261118100000
+    grants: {
+      rappel_public: {
+        select: true,
+        insert: ["id", "stateHash", "nonceHash", "intent", "userId", "codeVerifierEnc", "redirectAfter", "expiresAt"],
+        update: ["consumedAt"],
+      },
+      rappel_platform: { select: true },
+    },
+  },
+  {
+    table: "AuthPendingSignup", // 20261118100000
+    grants: {
+      rappel_public: {
+        select: true,
+        insert: ["id", "tokenHash", "provider", "providerSubject", "email", "emailVerified", "name", "passwordHash", "expiresAt"],
+        update: ["tokenHash", "emailVerified", "name", "expiresAt", "consumedAt", "organizationId"],
+      },
+      rappel_platform: { select: true },
+    },
+  },
+  {
+    table: "EmailVerificationToken", // 20261118100000
+    grants: {
+      rappel_app: {
+        select: true,
+        insert: ["id", "userId", "pendingSignupId", "newEmail", "tokenHash", "expiresAt"],
+        update: ["usedAt"],
+      },
+      rappel_public: {
+        select: true,
+        insert: ["id", "userId", "pendingSignupId", "newEmail", "tokenHash", "expiresAt"],
+        update: ["usedAt"],
+      },
+      rappel_platform: { select: true },
+    },
+  },
+  {
+    table: "SessionRevocation", // 20261120100000
+    grants: {
+      rappel_app: { select: true, insert: ["jti", "kind", "scope", "userId", "organizationId", "expiresAt"] },
+      rappel_public: { select: true, insert: ["jti", "kind", "scope", "userId", "organizationId", "expiresAt"] },
+      rappel_platform: { select: true, insert: ["jti", "kind", "scope", "userId", "organizationId", "expiresAt"] },
+      rappel_job: { select: true },
+    },
+  },
+  {
+    table: "LoyaltyVerificationRequest", // 20261117183000
+    grants: {
+      rappel_app: { select: true, update: ["customerId", "approvedBy", "approvedAt", "consumedAt"] },
+      rappel_public: {
+        select: true,
+        insert: ["id", "organizationId", "code", "tokenHash", "mode", "firstName", "lastName", "phone", "marketingWhatsappConsent", "expiresAt"],
+        update: ["consumedAt"],
+      },
+    },
+  },
+  {
+    table: "LoyaltyCustomerSession", // 20261117183000
+    grants: {
+      rappel_app: { select: true, update: ["revokedAt"] },
+      rappel_public: {
+        select: true,
+        insert: ["id", "organizationId", "customerId", "tokenHash", "phoneSnapshot", "expiresAt", "absoluteExpiresAt"],
+        update: ["expiresAt", "revokedAt"],
+      },
+    },
+  },
+];
+
+/** REVOKE de tables (20261114201000 et 20261115101000) : ces privilèges ne doivent pas exister après le rétablissement. */
+const REVOKE_RULES: Array<{ tables: string[]; revoke: string; from: RoleName[] }> = [
+  {
+    tables: [
+      "Payment", "PaymentTicketSequence", "CashRegisterSession", "CashRegisterTransaction", "PosSale", "Expense",
+      "CommissionSettings", "CommissionRecord", "CommissionAdjustment", "CommissionPeriod", "Invoice",
+      "InvoiceSequence", "CustomerNote", "Purchase", "PurchaseReceipt", "InvoiceItem", "PurchaseItem",
+      "PurchaseReceiptLine", "CustomerMerge",
+    ],
+    revoke: ALL_TABLE_PRIVILEGES,
+    from: ["rappel_public", "rappel_job"],
+  },
+  { tables: ["Organization"], revoke: "INSERT, DELETE", from: ["rappel_app", "rappel_job"] },
+  { tables: ["Organization"], revoke: "UPDATE, DELETE", from: ["rappel_public"] },
+  { tables: ["Organization"], revoke: "UPDATE", from: ["rappel_app"] },
+  {
+    tables: ["Plan", "ServiceCatalogDefault", "ResourceCatalogDefault"],
+    revoke: "INSERT, UPDATE, DELETE",
+    from: ["rappel_app", "rappel_public", "rappel_job"],
+  },
+  {
+    tables: ["AdsAgentConfig", "AdsAgentDecision", "AdsCampaignSnapshot", "BlogQuestion"],
+    revoke: ALL_TABLE_PRIVILEGES,
+    from: ["rappel_app", "rappel_public", "rappel_job"],
+  },
+  { tables: ["AppleWalletDevice"], revoke: ALL_TABLE_PRIVILEGES, from: ["rappel_app"] },
+];
+
+/** UPDATE par colonnes sur "Organization" pour rappel_app (20261115101000) : seuls ses réglages sont modifiables. */
+const ORGANIZATION_APP_UPDATE_COLUMNS = ["logoUrl", "website", "address", "whatsappFrom", "updatedAt"];
+
+/** Fonctions SECURITY DEFINER : EXECUTE retiré de PUBLIC et accordé aux seuls rôles listés. */
+const FUNCTION_RULES: Array<{ signature: string; execute: RoleName[] }> = [
+  { signature: "app_public_customer_by_phone(text[])", execute: ["rappel_public"] },
+  { signature: "app_public_card_by_token(text)", execute: ["rappel_public"] },
+  { signature: "app_public_identity_login(text, text)", execute: ["rappel_public"] },
+  { signature: "app_public_identity_touch(text, text)", execute: ["rappel_public"] },
+  { signature: "app_public_identity_create_for_signup(text, text, text, text)", execute: ["rappel_public"] },
+  { signature: "app_purge_expired_auth_state(interval)", execute: ["rappel_job", "rappel_platform"] },
+  { signature: "app_purge_expired_auth_data(interval)", execute: ["rappel_job", "rappel_platform"] },
+  { signature: "app_public_loyalty_join_institute(text)", execute: ["rappel_public"] },
+  { signature: "app_scope_granted(text)", execute: ["rappel_app"] },
+  { signature: "app_public_price()", execute: ["rappel_app", "rappel_public", "rappel_platform"] },
+];
+
+const quote = (identifier: string) => `"${identifier}"`;
+const quotedColumns = (columns: string[]) => columns.map(quote).join(", ");
+
+async function tableExists(db: Client, table: string): Promise<boolean> {
+  return Boolean((await db.query(`SELECT to_regclass($1) AS table`, [`public.${quote(table)}`])).rows[0].table);
+}
+
+async function functionOid(db: Client, signature: string): Promise<string | null> {
+  const { rows } = await db.query<{ oid: string | null }>(`SELECT to_regprocedure($1)::oid::text AS oid`, [signature]);
+  return rows[0].oid;
+}
+
+function grantStatements(table: string, role: RoleName, grant: Grant): string[] {
+  const statements: string[] = [];
+  const target = quote(table);
+  const tablePrivileges = [
+    grant.select ? "SELECT" : "",
+    grant.delete ? "DELETE" : "",
+    grant.insert === "all" ? "INSERT" : "",
+    grant.update === "all" ? "UPDATE" : "",
+  ].filter(Boolean);
+  if (tablePrivileges.length) statements.push(`GRANT ${tablePrivileges.join(", ")} ON TABLE ${target} TO ${role}`);
+  if (Array.isArray(grant.insert) && grant.insert.length) {
+    statements.push(`GRANT INSERT (${quotedColumns(grant.insert)}) ON TABLE ${target} TO ${role}`);
+  }
+  if (Array.isArray(grant.update) && grant.update.length) {
+    statements.push(`GRANT UPDATE (${quotedColumns(grant.update)}) ON TABLE ${target} TO ${role}`);
+  }
+  return statements;
+}
+
+/** Rejoue les REVOKE / GRANT par table, par colonne et par fonction des migrations. */
+async function replayMigrationPrivileges(db: Client): Promise<void> {
+  for (const rule of REVOKE_RULES) {
+    for (const table of rule.tables) {
+      if (!(await tableExists(db, table))) continue;
+      await db.query(`REVOKE ${rule.revoke} ON TABLE ${quote(table)} FROM ${rule.from.join(", ")}`);
+    }
+  }
+  if (await tableExists(db, "Organization")) {
+    await db.query(`GRANT UPDATE (${quotedColumns(ORGANIZATION_APP_UPDATE_COLUMNS)}) ON TABLE "Organization" TO ${ROLE}`);
+  }
+
+  for (const { table, grants } of STRICT_TABLES) {
+    if (!(await tableExists(db, table))) continue;
+    await db.query(`REVOKE ALL ON TABLE ${quote(table)} FROM PUBLIC, ${ALL_ROLES.join(", ")}`);
+    for (const role of ALL_ROLES) {
+      const grant = grants[role];
+      if (grant) for (const statement of grantStatements(table, role, grant)) await db.query(statement);
+    }
+  }
+
+  for (const { signature, execute } of FUNCTION_RULES) {
+    if (!(await functionOid(db, signature))) continue;
+    await db.query(`REVOKE ALL ON FUNCTION ${signature} FROM PUBLIC, ${ALL_ROLES.join(", ")}`);
+    await db.query(`GRANT EXECUTE ON FUNCTION ${signature} TO ${execute.join(", ")}`);
+  }
+}
 
 async function restore(db: Client): Promise<void> {
   await db.query(`DO $$
@@ -65,15 +287,6 @@ async function restore(db: Client): Promise<void> {
   await db.query(`REVOKE CREATE ON SCHEMA public FROM ${ROLE}`);
   await db.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO ${ROLE}`);
   await db.query(`GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${ROLE}`);
-  await db.query(`REVOKE ALL ON TABLE "PlatformAuditLog" FROM ${ROLE}, rappel_public, rappel_job, rappel_platform`);
-  await db.query(`GRANT SELECT, INSERT ON TABLE "PlatformAuditLog" TO rappel_platform`);
-  await db.query(`GRANT INSERT ON TABLE "PlatformAuditLog" TO rappel_public`);
-  if ((await db.query(`SELECT to_regclass($1) AS table`, [TUTORIAL_TABLE])).rows[0].table) {
-    await db.query(`REVOKE ALL ON TABLE ${TUTORIAL_TABLE} FROM PUBLIC, ${ROLE}, ${TRANSVERSAL.join(", ")}`);
-    await db.query(`GRANT SELECT, INSERT (${quotedColumns(TUTORIAL_INSERT_COLUMNS)}),
-      UPDATE (${quotedColumns(TUTORIAL_UPDATE_COLUMNS)}) ON TABLE ${TUTORIAL_TABLE} TO ${ROLE}`);
-    await db.query(`GRANT SELECT ON TABLE ${TUTORIAL_TABLE} TO rappel_platform`);
-  }
   await db.query(`DO $$
     BEGIN
       IF to_regprocedure('app_private.org_proof_ok()') IS NOT NULL THEN
@@ -92,6 +305,92 @@ async function restore(db: Client): Promise<void> {
         REVOKE ALL ON "_prisma_migrations" FROM ${ROLE};
       END IF;
     END $$`);
+
+  // Après le GRANT large : rejeu des REVOKE de tables et de colonnes des migrations.
+  await replayMigrationPrivileges(db);
+}
+
+/** Privilèges excédentaires ou manquants d'une table à droits stricts, pour un rôle. */
+async function strictTableProblems(
+  db: Client,
+  table: string,
+  role: RoleName,
+  grant: Grant | undefined,
+): Promise<string[]> {
+  const problems: string[] = [];
+  const target = quote(table);
+  const has = async (privilege: string) =>
+    Boolean((await db.query(`SELECT has_table_privilege($1, $2, $3) AS ok`, [role, target, privilege])).rows[0].ok);
+
+  if ((await has("SELECT")) !== Boolean(grant?.select)) {
+    problems.push(`table ${table} : SELECT ${grant?.select ? "manquant" : "excédentaire"} pour ${role}`);
+  }
+  if ((await has("DELETE")) !== Boolean(grant?.delete)) {
+    problems.push(`table ${table} : DELETE ${grant?.delete ? "manquant" : "excédentaire"} pour ${role}`);
+  }
+  if (await has("TRUNCATE")) problems.push(`table ${table} : TRUNCATE excédentaire pour ${role}`);
+  if (await has("REFERENCES")) problems.push(`table ${table} : REFERENCES excédentaire pour ${role}`);
+  if (await has("TRIGGER")) problems.push(`table ${table} : TRIGGER excédentaire pour ${role}`);
+
+  for (const privilege of ["INSERT", "UPDATE"] as const) {
+    const allowed = privilege === "INSERT" ? grant?.insert : grant?.update;
+    const { rows } = await db.query<{ column: string; ok: boolean }>(
+      `SELECT column_name AS "column", has_column_privilege($1, $2, column_name, $3) AS ok
+       FROM information_schema.columns WHERE table_schema = 'public' AND table_name = $4`,
+      [role, target, privilege, table],
+    );
+    for (const { column, ok } of rows) {
+      const expected = allowed === "all" || (Array.isArray(allowed) && allowed.includes(column));
+      if (ok && !expected) problems.push(`table ${table} : ${privilege} excédentaire sur ${column} pour ${role}`);
+      if (!ok && expected) problems.push(`table ${table} : ${privilege} manquant sur ${column} pour ${role}`);
+    }
+  }
+  return problems;
+}
+
+/** Contrôle de toutes les règles de privilèges : le moindre excédent est un échec. */
+async function verifyPrivileges(db: Client): Promise<string[]> {
+  const problems: string[] = [];
+
+  for (const { table, grants } of STRICT_TABLES) {
+    if (!(await tableExists(db, table))) continue;
+    for (const role of ALL_ROLES) problems.push(...(await strictTableProblems(db, table, role, grants[role])));
+    const { rows } = await db.query<{ ok: boolean }>(`SELECT has_table_privilege('public', $1, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE') AS ok`, [quote(table)]);
+    if (rows[0].ok) problems.push(`table ${table} : privilège accordé à PUBLIC`);
+  }
+
+  for (const rule of REVOKE_RULES) {
+    for (const table of rule.tables) {
+      if (!(await tableExists(db, table))) continue;
+      for (const role of rule.from) {
+        const { rows } = await db.query<{ ok: boolean }>(`SELECT has_table_privilege($1, $2, $3) AS ok`, [role, quote(table), rule.revoke]);
+        if (rows[0].ok) problems.push(`table ${table} : privilège excédentaire (${rule.revoke}) pour ${role}`);
+      }
+    }
+  }
+  if (await tableExists(db, "Organization")) {
+    const { rows } = await db.query<{ column: string; ok: boolean }>(
+      `SELECT column_name AS "column", has_column_privilege($1, '"Organization"', column_name, 'UPDATE') AS ok
+       FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'Organization'`,
+      [ROLE],
+    );
+    for (const { column, ok } of rows) {
+      const expected = ORGANIZATION_APP_UPDATE_COLUMNS.includes(column);
+      if (ok !== expected) problems.push(`table Organization : UPDATE ${ok ? "excédentaire" : "manquant"} sur ${column} pour ${ROLE}`);
+    }
+  }
+
+  for (const { signature, execute } of FUNCTION_RULES) {
+    const oid = await functionOid(db, signature);
+    if (!oid) continue;
+    for (const role of ["public", ...ALL_ROLES]) {
+      const { rows } = await db.query<{ ok: boolean }>(`SELECT has_function_privilege($1, $2::oid, 'EXECUTE') AS ok`, [role, oid]);
+      const expected = execute.includes(role as RoleName);
+      if (rows[0].ok && !expected) problems.push(`fonction ${signature} : EXECUTE excédentaire pour ${role}`);
+      if (!rows[0].ok && expected) problems.push(`fonction ${signature} : EXECUTE manquant pour ${role}`);
+    }
+  }
+  return problems;
 }
 
 async function verify(db: Client): Promise<string[]> {
@@ -128,22 +427,11 @@ async function verify(db: Client): Promise<string[]> {
   }
   if (rows.some((r) => r.owner === ROLE)) problems.push(`${ROLE} possède des tables`);
 
+  // Tables dont les droits sont décrits plus haut (strictes ou à REVOKE ciblé) : contrôlées par verifyPrivileges.
+  const described = new Set<string>(STRICT_TABLES.map((entry) => entry.table));
+  for (const rule of REVOKE_RULES) if (rule.from.includes(ROLE)) for (const table of rule.tables) described.add(table);
   for (const { t } of rows) {
-    if (t === "PlatformAuditLog") continue;
-    if (t === "UserTutorialState") {
-      const { rows: grants } = await db.query<{ role: string; valid: boolean }>(
-        `SELECT role, has_table_privilege(role, $1, 'SELECT') = (role IN ('rappel_app', 'rappel_platform'))
-          AND NOT has_table_privilege(role, $1, 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
-          AND (SELECT bool_and(
-            has_column_privilege(role, $1, column_name, 'INSERT') = (role = 'rappel_app' AND column_name = ANY($2::text[]))
-            AND has_column_privilege(role, $1, column_name, 'UPDATE') = (role = 'rappel_app' AND column_name = ANY($3::text[]))
-          ) FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'UserTutorialState') AS valid
-         FROM unnest($4::text[]) AS roles(role)`,
-        [TUTORIAL_TABLE, TUTORIAL_INSERT_COLUMNS, TUTORIAL_UPDATE_COLUMNS, [ROLE, ...TRANSVERSAL]],
-      );
-      for (const grant of grants) if (!grant.valid) problems.push(`table ${t} : droits incorrects pour ${grant.role}`);
-      continue;
-    }
+    if (described.has(t)) continue;
     if (t === "_prisma_migrations") {
       const { rows: p } = await db.query(`SELECT has_table_privilege($1, '"_prisma_migrations"', 'SELECT') ok`, [ROLE]);
       if (p[0].ok) problems.push(`${ROLE} peut lire _prisma_migrations`);
@@ -157,6 +445,8 @@ async function verify(db: Client): Promise<string[]> {
     if (p[0].tr) problems.push(`table ${t} : TRUNCATE accordé`);
   }
   if ((await db.query(`SELECT has_schema_privilege($1, 'public', 'CREATE') ok`, [ROLE])).rows[0].ok) problems.push(`${ROLE} peut créer dans le schéma public`);
+
+  problems.push(...(await verifyPrivileges(db)));
 
   // Essai réel avec le rôle, annulé à la fin : aucune donnée n'est modifiée.
   const total = Number((await db.query(`SELECT count(*) n FROM "Customer"`)).rows[0].n);

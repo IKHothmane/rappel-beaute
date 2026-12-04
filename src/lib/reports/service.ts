@@ -20,12 +20,24 @@ import type {
   StockLedgerReportRow,
 } from "@/types/reports";
 import type { AnalyticsFilters } from "@/types/analytics";
+import { redactOverview } from "@/lib/reports/redaction";
 import { getAnalyticsOverview, getAppointmentAnalytics, getCustomerAnalytics, getCustomerReportRows, getInventoryAnalytics, getLoyaltyAnalytics, getMarketingAnalytics, getRefundStats, getRevenueAnalytics, getReviewAnalytics, getServiceAnalytics, getStaffAnalytics, getStockLedgerReport } from "@/lib/db/analytics";
 
+/**
+ * Options d'accès d'un rapport : `showExpenses` = false remplace dépenses et marge par null (voir
+ * `canViewExpenseFigures`). Sans valeur explicite, seul le scope "full" voit ces chiffres.
+ */
+export type ReportAccessOptions = { showExpenses?: boolean };
+
+/**
+ * `showExpenses` vaut true par défaut ici : ce constructeur bas niveau est appelé par les routes et exports,
+ * qui passent la valeur calculée avec `canViewExpenseFigures`.
+ */
 export async function buildFinanceReport(
   orgId: string,
   filters: AnalyticsFilters,
   orgName: string,
+  showExpenses = true,
 ): Promise<FinanceReport> {
   const [overview, revenue, refunds] = await Promise.all([
     getAnalyticsOverview(orgId, filters),
@@ -35,7 +47,7 @@ export async function buildFinanceReport(
 
   return {
     meta: reportMeta(orgName, filters, "finance"),
-    overview,
+    overview: redactOverview(overview, showExpenses),
     revenue,
     refunds,
   };
@@ -46,8 +58,9 @@ async function buildGlobalReport(
   filters: AnalyticsFilters,
   orgName: string,
   scope: AnalyticsScope,
+  showExpenses: boolean,
 ): Promise<GlobalReport> {
-  const overview = await getAnalyticsOverview(orgId, filters);
+  const overview = redactOverview(await getAnalyticsOverview(orgId, filters), showExpenses);
   const partial: GlobalReport = {
     meta: reportMeta(orgName, filters, "global"),
     overview,
@@ -77,12 +90,14 @@ export async function buildReportByType(
   orgName: string,
   type: ReportType,
   scope: AnalyticsScope,
+  access: ReportAccessOptions = {},
 ): Promise<unknown> {
+  const showExpenses = access.showExpenses ?? scope === "full";
   switch (type) {
     case "global":
-      return buildGlobalReport(orgId, filters, orgName, scope);
+      return buildGlobalReport(orgId, filters, orgName, scope, showExpenses);
     case "finance":
-      return buildFinanceReport(orgId, filters, orgName);
+      return buildFinanceReport(orgId, filters, orgName, showExpenses);
     case "agenda":
       return {
         meta: reportMeta(orgName, filters, type),
@@ -126,7 +141,7 @@ export async function buildReportByType(
         data: await getLoyaltyAnalytics(orgId, filters),
       };
     default:
-      return buildGlobalReport(orgId, filters, orgName, scope);
+      return buildGlobalReport(orgId, filters, orgName, scope, showExpenses);
   }
 }
 

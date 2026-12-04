@@ -713,13 +713,13 @@ describe("liaison et déliaison (session institut)", () => {
     expect(m.unlinkGoogleIdentity).toHaveBeenCalledTimes(1);
   });
 
-  it("déliaison : surcharge de la file scrypt (AUTH_BUSY) => 503 sans écriture", async () => {
+  it("déliaison : surcharge de la file scrypt (AUTH_BUSY) => 429 + Retry-After sans écriture", async () => {
     const crypto = await import("@/lib/auth/crypto");
     m.getLinkContext.mockResolvedValue({ passwordHash: hashPassword("bon-mot-de-passe"), linked: true });
     const spy = vi.spyOn(crypto, "verifyPasswordAsync").mockRejectedValue(Object.assign(new Error("busy"), { code: "AUTH_BUSY" }));
     try {
-      expect((await doUnlink({ password: "bon-mot-de-passe" })).status).toBe(503);
-      expect((await link("bon-mot-de-passe")).status).toBe(503);
+      expect((await doUnlink({ password: "bon-mot-de-passe" })).status).toBe(429);
+      expect((await link("bon-mot-de-passe")).status).toBe(429);
     } finally {
       spy.mockRestore();
     }

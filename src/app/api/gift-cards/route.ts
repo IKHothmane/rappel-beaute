@@ -13,16 +13,18 @@ import {
   listGiftCardJournal,
   listGiftCards,
 } from "@/lib/db/gift-cards";
-import { canWritePromotions } from "@/lib/rbac";
+import { canViewGiftCardCodes, canWritePromotions } from "@/lib/rbac";
 import {
   parseGiftCardListQuery,
   validateCreateGiftCard,
 } from "@/lib/validation/promo";
+import { maskGiftCard } from "@/lib/validation/gift-card-code";
 import { tenantRoute } from "@/lib/http/route-scope";
 
 export const GET = tenantRoute(async function GET(request: NextRequest) {
   const auth = await requireFeatureRead(request, "promotions");
   if (!auth.ok) return auth.response;
+  const reveal = canViewGiftCardCodes(auth.session.role);
 
   try {
     const url = new URL(request.url);
@@ -34,14 +36,14 @@ export const GET = tenantRoute(async function GET(request: NextRequest) {
       if (!card) {
         return NextResponse.json({ error: "Carte introuvable." }, { status: 404 });
       }
-      return NextResponse.json(card);
+      return NextResponse.json(maskGiftCard(card, reveal));
     }
     if (id) {
       const card = await getGiftCardById(auth.session.organizationId, id);
       if (!card) {
         return NextResponse.json({ error: "Carte introuvable." }, { status: 404 });
       }
-      return NextResponse.json(card);
+      return NextResponse.json(maskGiftCard(card, reveal));
     }
 
     const q = parseGiftCardListQuery(url.searchParams);
@@ -49,11 +51,12 @@ export const GET = tenantRoute(async function GET(request: NextRequest) {
       listGiftCards(auth.session.organizationId, {
         ...q,
         search: q.search || undefined,
+        searchByCode: reveal,
       }),
       listGiftCardJournal(auth.session.organizationId, 24),
     ]);
     return NextResponse.json({
-      data: listed.items,
+      data: listed.items.map((card) => maskGiftCard(card, reveal)),
       pagination: {
         page: q.page,
         limit: q.limit,
@@ -61,7 +64,7 @@ export const GET = tenantRoute(async function GET(request: NextRequest) {
         totalPages: Math.max(1, Math.ceil(listed.total / q.limit)),
       },
       kpis: listed.kpis,
-      journal,
+      journal: journal.map((entry) => maskGiftCard(entry, reveal)),
     });
   } catch (error) {
     console.error("[GET /api/gift-cards]", error);

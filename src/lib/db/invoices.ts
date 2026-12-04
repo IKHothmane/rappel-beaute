@@ -9,7 +9,9 @@ import type {
   InvoiceStatus,
   VoidInvoiceInput,
 } from "@/types/invoice";
+import { writeAuditLog } from "@/lib/db/audit";
 import { pool } from "@/lib/db/pool";
+import { containsPattern } from "@/lib/validation/like-escape";
 import { shopInvoiceSql, shopPaymentSql } from "@/lib/db/appointments";
 
 function newId(prefix: string) {
@@ -274,7 +276,7 @@ export async function listInvoices(
     conditions.push(
       `(i.number ILIKE $${pi} OR i."customerNameSnapshot" ILIKE $${pi} OR COALESCE(i."customerPhoneSnapshot", '') ILIKE $${pi})`,
     );
-    params.push(`%${opts.search}%`);
+    params.push(containsPattern(opts.search));
     pi++;
   }
   if (opts.from) {
@@ -483,39 +485,44 @@ export async function issueInvoiceFromAppointment(
 
   const promoId = input.promotionId || apt.rows[0].promotionId;
   const promoCode = input.promotionCode;
-  if (promoId || promoCode) {
-    const { computePromotionDiscount } = await import("@/lib/db/promotions");
-    const computed = await computePromotionDiscount({
-      organizationId,
-      promotionId: promoId,
-      promotionCode: promoCode,
-      serviceId: apt.rows[0].serviceId,
-      serviceCategory: apt.rows[0].serviceCategory,
-      customerId: apt.rows[0].customerId,
-      amount: oneService,
-    });
-    if (computed) {
-      discount = computed.discountAmount;
-      promoSnap = {
-        promotionId: computed.promotionId,
-        name: computed.name,
-        code: computed.code,
-        type: computed.type,
-      };
-    }
-  } else if (input.discountTotal != null && input.discountTotal > 0) {
-    // Pas de promo : remise manuelle plafonnée (OWNER) — V1 autorisée sans code
-    discount = Math.min(unitPrice, Math.max(0, input.discountTotal));
-  }
-
-  const lineTotal = Math.max(0, Math.round((unitPrice - discount) * 100) / 100);
   const subtotal = unitPrice;
-  const total = lineTotal;
+  let lineTotal = 0;
+  let total = 0;
 
   const client = await pool.connect();
   let invoiceId = "";
   try {
     await client.query("BEGIN");
+    // Remise résolue DANS la transaction : la promotion est verrouillée FOR UPDATE jusqu'à l'enregistrement
+    // de son usage, donc maxUses et maxUsesPerCustomer ne peuvent pas être dépassés par des factures simultanées.
+    if (promoId || promoCode) {
+      const { computePromotionDiscount } = await import("@/lib/db/promotions");
+      const computed = await computePromotionDiscount({
+        organizationId,
+        promotionId: promoId,
+        promotionCode: promoCode,
+        serviceId: apt.rows[0].serviceId,
+        serviceCategory: apt.rows[0].serviceCategory,
+        customerId: apt.rows[0].customerId,
+        amount: oneService,
+        client,
+      });
+      if (computed) {
+        discount = computed.discountAmount;
+        promoSnap = {
+          promotionId: computed.promotionId,
+          name: computed.name,
+          code: computed.code,
+          type: computed.type,
+        };
+      }
+    } else if (input.discountTotal != null && input.discountTotal > 0) {
+      // Pas de promo : remise manuelle plafonnée (OWNER) — V1 autorisée sans code
+      discount = Math.min(unitPrice, Math.max(0, input.discountTotal));
+    }
+
+    lineTotal = Math.max(0, Math.round((unitPrice - discount) * 100) / 100);
+    total = lineTotal;
     const number = await nextInvoiceNumber(organizationId, client);
     invoiceId = newId("inv");
     const customerName =
@@ -576,6 +583,25 @@ export async function issueInvoiceFromAppointment(
         total,
       ],
     );
+
+    if (discount > 0) {
+      await writeAuditLog({
+        organizationId,
+        actorId: userId ?? null,
+        entityType: "Invoice",
+        entityId: invoiceId,
+        action: "INVOICE_DISCOUNT_APPLIED",
+        after: {
+          appointmentId: input.appointmentId,
+          subtotal,
+          discountTotal: discount,
+          total,
+          promotionId: promoSnap?.promotionId ?? null,
+          manual: !promoSnap,
+        },
+        client,
+      });
+    }
 
     if (promoSnap && discount > 0) {
       const { recordPromotionUsage } = await import("@/lib/db/promotions");
@@ -670,20 +696,48 @@ export async function voidInvoice(
   organizationId: string,
   invoiceId: string,
   input: VoidInvoiceInput,
+  actor?: { id: string; name?: string | null },
 ): Promise<InvoiceDetail> {
-  const existing = await getInvoiceById(organizationId, invoiceId);
-  if (!existing) throw new Error("NOT_FOUND");
-  if (existing.status === "VOID") return existing;
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const current = await client.query<{ status: string; total: string }>(
+      `SELECT status::text, total::text FROM "Invoice"
+       WHERE id = $1 AND "organizationId" = $2
+       FOR UPDATE`,
+      [invoiceId, organizationId],
+    );
+    if (!current.rows[0]) throw new Error("NOT_FOUND");
 
-  await pool.query(
-    `UPDATE "Invoice"
-     SET status = 'VOID'::"InvoiceStatus",
-         "voidedAt" = NOW(),
-         "voidReason" = $1,
-         "updatedAt" = NOW()
-     WHERE id = $2 AND "organizationId" = $3`,
-    [input.reason, invoiceId, organizationId],
-  );
+    if (current.rows[0].status !== "VOID") {
+      await client.query(
+        `UPDATE "Invoice"
+         SET status = 'VOID'::"InvoiceStatus",
+             "voidedAt" = NOW(),
+             "voidReason" = $1,
+             "updatedAt" = NOW()
+         WHERE id = $2 AND "organizationId" = $3 AND status <> 'VOID'::"InvoiceStatus"`,
+        [input.reason, invoiceId, organizationId],
+      );
+      await writeAuditLog({
+        organizationId,
+        actorId: actor?.id ?? null,
+        actorName: actor?.name,
+        entityType: "Invoice",
+        entityId: invoiceId,
+        action: "INVOICE_VOIDED",
+        before: { status: current.rows[0].status },
+        after: { status: "VOID", total: parseFloat(current.rows[0].total) || 0 },
+        client,
+      });
+    }
+    await client.query("COMMIT");
+  } catch (e) {
+    await client.query("ROLLBACK");
+    throw e;
+  } finally {
+    client.release();
+  }
 
   const invoice = await getInvoiceById(organizationId, invoiceId);
   if (!invoice) throw new Error("NOT_FOUND");

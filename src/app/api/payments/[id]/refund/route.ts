@@ -41,6 +41,10 @@ export const POST = tenantRoute(async function POST(request: NextRequest, contex
       id,
       validated.data,
       auth.session.id,
+      {
+        actorRole: auth.session.role,
+        actorName: `${auth.session.firstName} ${auth.session.lastName}`.trim(),
+      },
     );
     return NextResponse.json(payment, { status: 201 });
   } catch (error) {
@@ -51,6 +55,10 @@ export const POST = tenantRoute(async function POST(request: NextRequest, contex
         NOT_REFUNDABLE: ["Paiement non remboursable.", 400],
         OVER_REFUND: ["Montant supérieur au remboursable.", 400],
         NO_OPEN_SESSION: ["Ouvrez la caisse pour un remboursement espèces.", 400],
+        REFUND_THRESHOLD_EXCEEDED: [
+          "Remboursements cumulés au-dessus du seuil autorisé — validation OWNER/MANAGER requise.",
+          403,
+        ],
       };
       const hit = map[error.message];
       if (hit) return NextResponse.json({ error: hit[0] }, { status: hit[1] });

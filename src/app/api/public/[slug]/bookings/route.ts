@@ -10,6 +10,7 @@ import {
   releaseIdempotency,
 } from "@/lib/rate-limit";
 import { logger } from "@/lib/logger";
+import { readPublicJson } from "@/lib/public-booking/body";
 import { clientIp, parsePublicBookingBody } from "@/lib/public-booking/validation";
 import { publicRoute } from "@/lib/http/route-scope";
 
@@ -65,8 +66,9 @@ export const POST = publicRoute(async function POST(request: NextRequest, contex
   }
 
   try {
-    const body = await request.json();
-    const parsed = parsePublicBookingBody(body);
+    const read = await readPublicJson(request);
+    if (!read.ok) return read.response;
+    const parsed = parsePublicBookingBody(read.body);
     if (!parsed.ok) {
       return NextResponse.json({ error: parsed.error }, { status: 400 });
     }

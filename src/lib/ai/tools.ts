@@ -12,7 +12,10 @@ import {
   getServiceAnalytics,
   getStaffAnalytics,
 } from "@/lib/db/analytics";
+import { resolveStaffIdForUser } from "@/lib/db/commissions";
 import { listCustomers } from "@/lib/db/customers";
+import { pool } from "@/lib/db/pool";
+import { getAnalyticsScope } from "@/lib/rbac";
 import { listServices } from "@/lib/db/services";
 import { canUseAITool } from "@/lib/ai/permissions";
 import { resolvePreset, type AnalyticsPeriodPreset } from "@/lib/analytics/period";
@@ -31,6 +34,67 @@ function defaultFilters(preset: AnalyticsPeriodPreset = "month"): AnalyticsFilte
 
 function deny(tool: AIToolName, message: string): AIToolResult {
   return { ok: false, tool, error: message };
+}
+
+/** Outils d'analytique réservés à la portée complète (comme /api/analytics/inventory|marketing|reviews). */
+const FULL_SCOPE_ONLY_TOOLS: ReadonlySet<AIToolName> = new Set([
+  "getInventory",
+  "getMarketingStats",
+  "getReviewStats",
+]);
+
+/** Outils d'analytique refusés à la caisse (comme /api/analytics/customers|appointments|staff|loyalty|services). */
+const NO_CASH_ONLY_TOOLS: ReadonlySet<AIToolName> = new Set([
+  "getCustomers",
+  "getCustomerStats",
+  "getAppointments",
+  "getStaffPerformance",
+  "getLoyaltyStats",
+]);
+
+/**
+ * Applique la même portée que l'API /api/analytics/* (getAnalyticsScope) :
+ * - staff_self : filtre staffId forcé sur la fiche de l'utilisatrice (aucune donnée de collègue) ;
+ * - cash_only : outils hors encaissements refusés, filtres de détail neutralisés ;
+ * - full : filtres inchangés.
+ * Renvoie un refus si l'outil n'est pas permis pour cette portée.
+ */
+async function applyAnalyticsScope(
+  ctx: AIRequestContext,
+  tool: AIToolName,
+  filters: AnalyticsFilters,
+): Promise<{ ok: true; filters: AnalyticsFilters } | { ok: false; result: AIToolResult }> {
+  const scope = getAnalyticsScope(ctx.role);
+  if (!scope) return { ok: false, result: deny(tool, "Outil non autorisé pour votre rôle.") };
+
+  if (scope === "full") return { ok: true, filters };
+
+  if (FULL_SCOPE_ONLY_TOOLS.has(tool)) {
+    return { ok: false, result: deny(tool, "Outil non autorisé pour votre rôle.") };
+  }
+
+  if (scope === "cash_only") {
+    if (NO_CASH_ONLY_TOOLS.has(tool)) {
+      return { ok: false, result: deny(tool, "Outil non autorisé pour votre rôle.") };
+    }
+    return { ok: true, filters: { ...filters, staffId: null, serviceId: null, resourceId: null } };
+  }
+
+  // staff_self : rattachement User -> Staff, jamais de repli sur une collègue.
+  const { rows } = await pool.query<{ email: string | null; firstName: string; lastName: string }>(
+    `SELECT email, "firstName", "lastName" FROM "User" WHERE id = $1 AND "organizationId" = $2`,
+    [ctx.userId, ctx.organizationId],
+  );
+  const user = rows[0];
+  const staffId = user
+    ? await resolveStaffIdForUser(ctx.organizationId, {
+        email: user.email,
+        firstName: user.firstName,
+        lastName: user.lastName,
+      })
+    : null;
+  if (!staffId) return { ok: false, result: deny(tool, "Profil employée introuvable.") };
+  return { ok: true, filters: { ...filters, staffId } };
 }
 
 /**
@@ -57,10 +121,18 @@ export async function executeAITool(
       ? periodRaw
       : "month"
   ) as AnalyticsPeriodPreset;
-  const filters = defaultFilters(period);
   const orgId = ctx.organizationId;
 
   try {
+    // Outils d'analytique : portée identique à l'API /api/analytics/* ; les recherches (clientes, services)
+    // restent gouvernées par canUseAITool.
+    let filters = defaultFilters(period);
+    if (tool !== "searchCustomers" && tool !== "searchServices") {
+      const scoped = await applyAnalyticsScope(ctx, tool, filters);
+      if (!scoped.ok) return scoped.result;
+      filters = scoped.filters;
+    }
+
     switch (tool) {
       case "getRevenue": {
         const data = await getRevenueAnalytics(orgId, filters);

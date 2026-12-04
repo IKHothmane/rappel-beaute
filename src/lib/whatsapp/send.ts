@@ -431,7 +431,29 @@ export async function sendDirectWhatsAppTask(
 }
 
 /**
- * Diagnostic complet de la connexion WhatsApp Meta Cloud API.
+ * Statut minimal pour les rôles institut : deux booléens, sans identifiant de numéro, sans jeton (même masqué),
+ * sans détail d'erreur Meta. Le diagnostic complet est réservé au back-office plateforme.
+ */
+export async function getMetaWhatsAppHealth(): Promise<{ configured: boolean; operational: boolean }> {
+  const config = getMetaWhatsAppConfig();
+  if (!config.isConfigured || !config.phoneNumberId || !config.accessToken) {
+    return { configured: false, operational: false };
+  }
+  try {
+    const res = await fetch(
+      `https://graph.facebook.com/${config.apiVersion}/${config.phoneNumberId}?fields=id`,
+      { method: "GET", headers: { Authorization: `Bearer ${config.accessToken}` } },
+    );
+    const data = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+    return { configured: true, operational: Boolean(res.ok && data && !data.error) };
+  } catch {
+    return { configured: true, operational: false };
+  }
+}
+
+/**
+ * Diagnostic complet de la connexion WhatsApp Meta Cloud API (back-office plateforme uniquement :
+ * il expose l'identifiant du numéro et des métadonnées du jeton de la plateforme).
  * Interroge en temps réel les endpoints Meta pour vérifier la validité du token et l'accès au numéro.
  */
 export async function diagnoseMetaWhatsAppConnection(): Promise<{
@@ -504,12 +526,12 @@ export async function diagnoseMetaWhatsAppConnection(): Promise<{
     };
   }
 
-  // 2. Tenter de lire l'identité du token via /me
+  // 2. Tenter de lire l'identité du token via /me (jeton en en-tête, jamais dans l'URL)
   let tokenOwner: Record<string, unknown> | undefined;
   try {
-    const meRes = await fetch(
-      `https://graph.facebook.com/${config.apiVersion}/me?access_token=${config.accessToken}`,
-    );
+    const meRes = await fetch(`https://graph.facebook.com/${config.apiVersion}/me`, {
+      headers: { Authorization: `Bearer ${config.accessToken}` },
+    });
     const meData = (await meRes.json().catch(() => null)) as Record<string, unknown> | null;
     if (meRes.ok && meData && !meData.error) {
       tokenOwner = meData;
@@ -521,9 +543,16 @@ export async function diagnoseMetaWhatsAppConnection(): Promise<{
   // 3. Tenter debug_token
   let tokenDebug: Record<string, unknown> | undefined;
   try {
-    const debugRes = await fetch(
-      `https://graph.facebook.com/${config.apiVersion}/debug_token?input_token=${config.accessToken}&access_token=${config.accessToken}`,
-    );
+    // Le jeton ne figure ni dans l'URL ni dans les journaux : en-tête Authorization pour l'appelant,
+    // corps de requête pour le jeton inspecté.
+    const debugRes = await fetch(`https://graph.facebook.com/${config.apiVersion}/debug_token`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${config.accessToken}`,
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: new URLSearchParams({ input_token: config.accessToken }).toString(),
+    });
     const debugData = (await debugRes.json().catch(() => null)) as Record<string, unknown> | null;
     if (debugRes.ok && debugData && !debugData.error) {
       tokenDebug = (debugData.data as Record<string, unknown>) || debugData;

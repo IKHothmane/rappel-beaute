@@ -7,16 +7,8 @@ import {
   openWidgetSession,
   readWidgetSession,
 } from "@/lib/db/assistant-session";
+import { isRegisteredWidgetOrigin, withAssistantCors } from "@/lib/http/assistant-cors";
 import { publicRoute } from "@/lib/http/route-scope";
-
-function cors(response: NextResponse, origin: string | null) {
-  if (!origin) return response;
-  response.headers.set("Access-Control-Allow-Origin", origin);
-  response.headers.set("Vary", "Origin");
-  response.headers.set("Access-Control-Allow-Methods", "POST, GET, OPTIONS");
-  response.headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization");
-  return response;
-}
 
 function statusFor(code: AssistantSessionError["code"]) {
   if (code === "ORIGIN_DENIED" || code === "CLIENT_AUTHORITY") return 403;
@@ -27,14 +19,25 @@ function statusFor(code: AssistantSessionError["code"]) {
 
 export const OPTIONS = publicRoute(async function OPTIONS(request: NextRequest) {
   const origin = normalizeWidgetOrigin(request.headers.get("origin") ?? "");
-  return cors(new NextResponse(null, { status: 204 }), origin);
+  // Préalable CORS : l'origine n'est autorisée que si elle est enregistrée pour un widget actif.
+  let verified: string | null = null;
+  if (origin) {
+    try {
+      verified = (await isRegisteredWidgetOrigin(origin)) ? origin : null;
+    } catch {
+      verified = null;
+    }
+  }
+  return withAssistantCors(new NextResponse(null, { status: 204 }), verified, true);
 });
 
 export const POST = publicRoute(async function POST(request: NextRequest) {
   const originHeader = request.headers.get("origin");
   const origin = normalizeWidgetOrigin(originHeader ?? "");
-  const reply = (body: Record<string, unknown>, status: number) =>
-    cors(NextResponse.json(body, { status }), origin);
+  // En-tête CORS seulement pour une réponse dont l'origine a été confrontée aux domaines enregistrés du widget
+  // (ouverture réussie). Les refus restent illisibles par un site non autorisé.
+  const reply = (body: Record<string, unknown>, status: number, allowedOrigin: string | null = null) =>
+    withAssistantCors(NextResponse.json(body, { status }), allowedOrigin);
 
   if (!origin) return reply({ error: "Domaine refusé." }, 403);
 
@@ -55,7 +58,7 @@ export const POST = publicRoute(async function POST(request: NextRequest) {
       ip: clientIp(request),
       organizationId: typeof body.organizationId === "string" ? body.organizationId : undefined,
     });
-    return reply({ token: opened.token, expiresAt: opened.expiresAt.toISOString() }, 200);
+    return reply({ token: opened.token, expiresAt: opened.expiresAt.toISOString() }, 200, origin);
   } catch (error) {
     if (error instanceof AssistantSessionError) {
       return reply({ error: error.message }, statusFor(error.code));

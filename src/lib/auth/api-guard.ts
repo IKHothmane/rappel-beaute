@@ -184,6 +184,7 @@ export async function requirePlatformSession(
       ...current,
       ...(auth.session.jti ? { jti: auth.session.jti } : {}),
       ...(auth.session.authAt ? { authAt: auth.session.authAt } : {}),
+      ...(auth.session.remember === false ? { remember: false as const } : {}),
     },
   };
 }

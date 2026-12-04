@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "crypto";
 import type { NextRequest } from "next/server";
 import { logger } from "@/lib/logger";
+import { isPublicProduction } from "@/lib/auth/session";
 
 /**
  * IP client derrière Cloudflare → Railway → Next.js.
@@ -10,10 +11,12 @@ import { logger } from "@/lib/logger";
  *  - ORIGIN_SECRET défini : ces en-têtes ne sont crus que si la requête porte l'en-tête `x-rappel-origin` valide
  *    (preuve qu'elle vient de Cloudflare). Sinon repli sûr : dernier saut de X-Forwarded-For (ajouté par le proxy
  *    le plus proche, non forgeable par le client), à défaut "unknown".
- *  - ORIGIN_SECRET absent : l'origine n'est pas protégée et rien ne prouve la provenance ; comportement historique
- *    conservé (en-têtes crus, premier saut) pour ne pas regrouper tous les clients sous une même IP, avec un
- *    avertissement unique en production. Les limiteurs de connexion ne reposent plus sur l'IP seule (plafonds
+ *  - ORIGIN_SECRET absent en PRODUCTION PUBLIQUE (isPublicProduction) : rien ne prouve la provenance, ces en-têtes
+ *    sont forgeables et ne sont PAS crus ; repli sur le dernier saut de X-Forwarded-For, sans erreur, avec un
+ *    avertissement journalisé une seule fois. Les limiteurs de connexion ne reposent pas sur l'IP seule (plafonds
  *    par compte et par couple IP+compte).
+ *  - ORIGIN_SECRET absent hors production publique (`next start` local en NODE_ENV=production) : comportement
+ *    historique (en-têtes crus), avertissement unique.
  *  - Développement local et tests (NODE_ENV development / test) : en-têtes crus, rien n'est exposé à Internet.
  *  - TRUST_PROXY_IP_HEADERS=false force le repli sûr ; =true force la confiance.
  */
@@ -50,13 +53,22 @@ export function proxyIpHeadersTrusted(headers: Headers): boolean {
   if (process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test") return true;
   const secret = process.env.ORIGIN_SECRET?.trim();
   if (secret) return originProofValid(headers, secret);
+  const publicProduction = isPublicProduction();
   if (process.env.NODE_ENV === "production" && !warnedUnprotected) {
     warnedUnprotected = true;
-    logger.warn("ORIGIN_SECRET absent : les en-têtes d'IP client (CF-Connecting-IP…) ne sont pas authentifiés", {
-      route: "http/client-ip",
-    });
+    logger.warn(
+      publicProduction
+        ? "ORIGIN_SECRET absent : les en-têtes d'IP client (CF-Connecting-IP…) sont ignorés, dernier saut de X-Forwarded-For utilisé"
+        : "ORIGIN_SECRET absent : les en-têtes d'IP client (CF-Connecting-IP…) ne sont pas authentifiés",
+      { route: "http/client-ip" },
+    );
   }
-  return true;
+  return !publicProduction;
+}
+
+/** Test uniquement : rejoue l'avertissement « ORIGIN_SECRET absent ». */
+export function resetClientIpWarningForTests(): void {
+  warnedUnprotected = false;
 }
 
 export function getClientIp(request: NextRequest | Request): string {

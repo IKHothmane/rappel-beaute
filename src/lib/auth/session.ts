@@ -32,9 +32,17 @@ export async function getSession(): Promise<SessionUser | null> {
   return parseSessionToken(token);
 }
 
+/** Production publique : serveur en production derrière Railway ou servi par une URL https déclarée. */
+export function isPublicProduction(env: NodeJS.ProcessEnv = process.env): boolean {
+  if (env.NODE_ENV !== "production") return false;
+  if (env.RAILWAY_ENVIRONMENT_NAME || env.RAILWAY_ENVIRONMENT) return true;
+  return [env.APP_URL, env.APP_BASE_URL, env.NEXT_PUBLIC_APP_URL].some((url) => /^https:\/\//i.test(url?.trim() ?? ""));
+}
+
 export function cookieSecure(): boolean {
-  // E2E / next start en HTTP : Secure empêcherait le navigateur d'envoyer le cookie.
-  if (process.env.COOKIE_SECURE === "false") return false;
+  // COOKIE_SECURE=false : seulement pour un serveur local ou de test en HTTP (E2E, `next start`), où Secure
+  // empêcherait le navigateur d'envoyer le cookie. Ignoré en production publique.
+  if (process.env.COOKIE_SECURE === "false") return isPublicProduction();
   if (process.env.COOKIE_SECURE === "true") return true;
   return process.env.NODE_ENV === "production";
 }
@@ -52,7 +60,9 @@ function sessionCookieOptions(token: string, maxAgeSec: number | null = SESSION_
 }
 
 /**
- * maxAgeSec null = cookie de session navigateur (perdu à la fermeture).
+ * maxAgeSec null = cookie de session navigateur (perdu à la fermeture). Le choix voyage dans le jeton (claim
+ * `remember: false`) : un renouvellement (`createSessionCookie(user)` sans durée) reste un cookie de session
+ * navigateur au lieu de devenir un cookie de 30 jours. Un jeton sans cette claim reste persistant.
  * Une session plateforme ne dépasse jamais PLATFORM_SESSION_MAX_AGE_SEC, quel que soit l'appelant.
  */
 export function createSessionCookie(user: SessionUser, maxAgeSec: number | null = SESSION_MAX_AGE_SEC) {
@@ -62,9 +72,23 @@ export function createSessionCookie(user: SessionUser, maxAgeSec: number | null 
   const authAt = user.authAt ?? now;
   const jti = user.jti ?? randomBytes(16).toString("hex");
   const remaining = Math.max(60, authAt + ceiling - now);
-  const effective = maxAgeSec == null ? null : Math.min(maxAgeSec, ceiling, remaining);
-  const token = buildToken({ ...user, jti, authAt }, Math.min(effective ?? ceiling, remaining));
+  const browserSession = maxAgeSec == null || user.remember === false;
+  const effective = browserSession ? null : Math.min(maxAgeSec, ceiling, remaining);
+  const { remember: _remember, ...claims } = user;
+  const token = buildToken(
+    { ...claims, jti, authAt, ...(browserSession ? { remember: false as const } : {}) },
+    Math.min(effective ?? ceiling, remaining),
+  );
   return sessionCookieOptions(token, effective);
+}
+
+/** Métadonnées qui doivent traverser un renouvellement de cookie (identifiant, échéance absolue, mode navigateur). */
+export function carriedSessionMeta(previous: Pick<SessionUser, "jti" | "authAt" | "remember">) {
+  return {
+    ...(previous.jti ? { jti: previous.jti } : {}),
+    ...(previous.authAt ? { authAt: previous.authAt } : {}),
+    ...(previous.remember === false ? { remember: false as const } : {}),
+  };
 }
 
 /** Échéance absolue (au plus tard) d'une session : sert d'expiration à son enregistrement de révocation. */

@@ -73,8 +73,36 @@ const SVG_FORBIDDEN: { re: RegExp; label: string }[] = [
   { re: /<\s*(iframe|embed|object|audio|video)\b/i, label: "élément embarqué" },
   { re: /(java|vb)script\s*:/i, label: "URL script" },
   { re: /data\s*:\s*text\/html/i, label: "data:text/html" },
-  { re: /<!\s*entity/i, label: "entité XML" },
+  { re: /<!\s*(entity|doctype)/i, label: "DOCTYPE ou entité XML" },
+  { re: /<\?\s*xml-stylesheet/i, label: "feuille de style externe" },
+  { re: /@\s*import/i, label: "@import" },
+  { re: /(?:-webkit-)?image-set\s*\(/i, label: "image-set()" },
+  { re: /attributeName\s*=\s*["']?\s*(?:[\w-]+\s*:\s*)?href\b/i, label: "animation d'un lien" },
 ];
+
+/** Image raster incorporée : seule référence non locale tolérée (elle ne déclenche aucune requête). */
+const INLINE_RASTER_DATA_URI = /^data:image\/(?:png|jpe?g|gif|webp);base64,[a-z0-9+/=\s]*$/i;
+
+/**
+ * Références externes : tout `href` / `xlink:href` (image, use, a, feImage, mpath…) doit viser un fragment local
+ * (« #id ») ou une image raster incorporée ; tout `url(…)` CSS doit viser un fragment local. Les échappements CSS
+ * (antislash) dans une feuille ou un attribut style sont refusés car ils masquent `url(` et `@import`.
+ */
+function hasExternalReference(text: string): boolean {
+  for (const m of text.matchAll(/(?<![\w-])href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>"']+))/gi)) {
+    const value = (m[1] ?? m[2] ?? m[3] ?? "").trim();
+    if (!value.startsWith("#") && !INLINE_RASTER_DATA_URI.test(value)) return true;
+  }
+  for (const m of text.matchAll(/url\s*\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s"']*))/gi)) {
+    const value = (m[1] ?? m[2] ?? m[3] ?? "").trim();
+    if (!value.startsWith("#")) return true;
+  }
+  const styles = [
+    ...Array.from(text.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi), (m) => m[1] ?? ""),
+    ...Array.from(text.matchAll(/(?<![\w-])style\s*=\s*(?:"([^"]*)"|'([^']*)')/gi), (m) => m[1] ?? m[2] ?? ""),
+  ];
+  return styles.some((css) => css.includes("\\"));
+}
 
 function isSpace(ch: string | undefined): boolean {
   return ch === " " || ch === "\t" || ch === "\n" || ch === "\r" || ch === "\f";
@@ -183,6 +211,7 @@ export function svgRejectionReason(buf: Uint8Array): string | null {
       if (re.test(candidate)) return "Ce SVG contient du contenu actif non autorisé.";
     }
     if (hasEventHandlerAttribute(candidate)) return "Ce SVG contient du contenu actif non autorisé.";
+    if (hasExternalReference(candidate)) return "Ce SVG contient une référence externe non autorisée.";
   }
   return null;
 }

@@ -11,15 +11,25 @@ import type {
   GiftCardTxnType,
 } from "@/types/promo";
 import { pool } from "@/lib/db/pool";
+import { containsPattern } from "@/lib/validation/like-escape";
 import { assertTenantReference } from "@/lib/db/tenant-reference";
 
 function newId(prefix: string) {
   return `${prefix}_${randomBytes(8).toString("hex")}`;
 }
 
-function generateCode(): string {
-  const part = () => randomBytes(2).toString("hex").toUpperCase();
-  return `BEAUTY-${part()}-${part()}`;
+/** 32 symboles sans ambiguïté (ni I, O, 0, 1) : chaque symbole porte exactement 5 bits. */
+const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+/**
+ * Code de carte cadeau de 16 symboles = 80 bits d'entropie (CSPRNG), en 4 groupes de 4.
+ * Les anciens codes (BEAUTY-XXXX-XXXX) restent valables : la recherche est par code exact.
+ */
+export function generateCode(): string {
+  const bytes = randomBytes(16);
+  let symbols = "";
+  for (const byte of bytes) symbols += CODE_ALPHABET[byte & 31];
+  return `BEAUTY-${symbols.slice(0, 4)}-${symbols.slice(4, 8)}-${symbols.slice(8, 12)}-${symbols.slice(12, 16)}`;
 }
 
 export function isUniqueViolation(error: unknown): boolean {
@@ -153,7 +163,14 @@ async function getGiftCardKpis(organizationId: string): Promise<GiftCardKpis> {
 
 export async function listGiftCards(
   organizationId: string,
-  opts: { page: number; limit: number; status?: string | null; search?: string },
+  opts: {
+    page: number;
+    limit: number;
+    status?: string | null;
+    search?: string;
+    /** false : la recherche ignore le code (rôles qui ne voient pas les codes complets). */
+    searchByCode?: boolean;
+  },
 ): Promise<{ items: GiftCardListItem[]; total: number; kpis: GiftCardKpis }> {
   const conditions = [`g."organizationId" = $1`];
   const params: unknown[] = [organizationId];
@@ -165,7 +182,7 @@ export async function listGiftCards(
   }
   if (opts.search) {
     conditions.push(`(
-      g.code ILIKE $${pi}
+      ${opts.searchByCode === false ? "FALSE" : `g.code ILIKE $${pi}`}
       OR COALESCE(g.notes, '') ILIKE $${pi}
       OR COALESCE(b."firstName", '') ILIKE $${pi}
       OR COALESCE(b."lastName", '') ILIKE $${pi}
@@ -174,7 +191,7 @@ export async function listGiftCards(
       OR COALESCE(n."lastName", '') ILIKE $${pi}
       OR COALESCE(n.phone, '') ILIKE $${pi}
     )`);
-    params.push(`%${opts.search}%`);
+    params.push(containsPattern(opts.search));
     pi++;
   }
   const where = conditions.join(" AND ");
@@ -429,7 +446,7 @@ export async function cancelGiftCard(
         id,
         parseFloat(rows[0].balance) || 0,
         actor.id,
-        `cancel:${id}:${Date.now()}`,
+        `cancel:${id}`,
       ],
     );
     await writeAuditLog({

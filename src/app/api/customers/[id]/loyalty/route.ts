@@ -24,6 +24,9 @@ export const GET = tenantRoute(async function GET(request: NextRequest, context:
     }
 
     if (section === "payments") {
+      // L'historique de paiements d'une cliente relève de la caisse : la lecture « clientes » ne suffit pas.
+      const cash = await requireFeatureRead(request, "cash-register");
+      if (!cash.ok) return cash.response;
       const payments = await listPayments(auth.session.organizationId, {
         customerId: id,
         limit: 50,

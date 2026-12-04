@@ -15,6 +15,7 @@ import { clientIp } from "@/lib/http/client-ip";
 import { logger } from "@/lib/logger";
 import { consumeDimensions, emailKey, RATE_POLICIES } from "@/lib/rate-limit";
 import { publicRoute } from "@/lib/http/route-scope";
+import { authBusy, isAuthBusy } from "@/lib/auth/auth-route-utils";
 import { checkAuthPostOrigin } from "@/lib/http/json-same-origin";
 
 function errorDetails(error: unknown) {
@@ -54,14 +55,15 @@ export const POST = publicRoute(async function POST(request: NextRequest) {
 
     const account = emailKey(email);
     // IP puis couple IP+compte d'abord ; le compteur du compte n'est alimenté que si ceux-ci laissent passer
-    // (une seule IP ne peut pas épuiser le plafond du compte).
+    // (une seule IP ne peut pas épuiser le plafond du compte). Mêmes clés que /api/auth/login : un compte ne
+    // dispose pas d'un second budget de tentatives en passant par l'autre route.
     let rl = await consumeDimensions([
-      { key: `auth:platform-login:ip:${ip}`, ...RATE_POLICIES.login.ip, sensitivity: "sensitive" },
-      { key: `auth:platform-login:ip-account:${ip}:${account}`, ...RATE_POLICIES.login.pair, sensitivity: "sensitive" },
+      { key: `auth:login:ip:${ip}`, ...RATE_POLICIES.login.ip, sensitivity: "sensitive" },
+      { key: `auth:login:ip-account:${ip}:${account}`, ...RATE_POLICIES.login.pair, sensitivity: "sensitive" },
     ]);
     if (rl.allowed) {
       rl = await consumeDimensions([
-        { key: `auth:platform-login:account:${account}`, ...RATE_POLICIES.login.account, sensitivity: "sensitive" },
+        { key: `auth:login:account:${account}`, ...RATE_POLICIES.login.account, sensitivity: "sensitive" },
       ]);
     }
     if (!rl.allowed) {
@@ -107,11 +109,9 @@ export const POST = publicRoute(async function POST(request: NextRequest) {
       route: "/api/auth/platform/login",
       ...errorDetails(error),
     });
-    if ((error as { code?: unknown } | null)?.code === "AUTH_BUSY") {
-      return NextResponse.json(
-        { error: "Service momentanément indisponible. Réessayez." },
-        { status: 503, headers: { "Retry-After": "5" } },
-      );
+    if (isAuthBusy(error)) {
+      // File de vérification des mots de passe pleine (la limite par IP est déjà passée) : 429 + Retry-After.
+      return authBusy();
     }
     const msg = error instanceof Error ? `${error.name} ${error.message}` : String(error);
     if (/(AggregateError|ECONNREFUSED|ETIMEDOUT|P1001|SESSION_SECRET)/.test(msg)) {
@@ -147,7 +147,12 @@ export const DELETE = publicRoute(async function DELETE(request: NextRequest) {
           expiresAt: sessionAbsoluteExpiry(session),
         });
       } catch (error) {
-        logger.warn("platform session revocation failed", { error: error instanceof Error ? error.name : "unknown" });
+        logger.error("session revocation failed on logout", {
+          route: "/api/auth/platform/login",
+          scope: "platform",
+          error: error instanceof Error ? error.name : "unknown",
+          code: (error as { code?: unknown } | null)?.code === undefined ? undefined : String((error as { code?: unknown }).code),
+        });
       }
     }
     await writePlatformAuditLog({

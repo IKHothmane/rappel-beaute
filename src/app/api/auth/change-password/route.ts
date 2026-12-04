@@ -2,10 +2,12 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { isSessionTokenRevoked, requireSession } from "@/lib/auth/api-guard";
 import { isAppSession } from "@/lib/auth/types";
-import { createSessionCookie } from "@/lib/auth/session";
+import { carriedSessionMeta, createSessionCookie } from "@/lib/auth/session";
 import { checkAuthPostOrigin } from "@/lib/http/json-same-origin";
 import { changeOwnPassword, getUserSessionState, MAX_PASSWORD_LENGTH } from "@/lib/db/users";
 import { clientIp } from "@/lib/http/client-ip";
+import { checkPasswordPolicy, PASSWORD_POLICY_MESSAGES } from "@/lib/auth/password-policy";
+import { authBusy, isAuthBusy } from "@/lib/auth/auth-route-utils";
 import { consumeDimensions, identityHash, RATE_POLICIES } from "@/lib/rate-limit";
 import { logger } from "@/lib/logger";
 import { publicRoute } from "@/lib/http/route-scope";
@@ -65,14 +67,13 @@ export const POST = publicRoute(async function POST(request: NextRequest) {
     const confirmPassword = asString(body.confirmPassword);
     const currentPassword = asString(body.currentPassword);
 
-    if (newPassword.length < 8) {
-      return NextResponse.json(
-        { error: "Le mot de passe doit contenir au moins 8 caractères." },
-        { status: 400 },
-      );
-    }
     if (newPassword.length > MAX_PASSWORD_LENGTH || currentPassword.length > MAX_PASSWORD_LENGTH) {
       return NextResponse.json({ error: "Mot de passe trop long." }, { status: 400 });
+    }
+    // 10 caractères minimum, hors mots de passe courants et hors adresse e-mail (comme les parcours récents).
+    const policy = checkPasswordPolicy(newPassword, { email: auth.session.email });
+    if (policy) {
+      return NextResponse.json({ error: PASSWORD_POLICY_MESSAGES[policy], code: policy }, { status: 400 });
     }
     if (newPassword !== confirmPassword) {
       return NextResponse.json(
@@ -109,8 +110,7 @@ export const POST = publicRoute(async function POST(request: NextRequest) {
     res.cookies.set(
       createSessionCookie({
         ...session,
-        ...(auth.session.jti ? { jti: auth.session.jti } : {}),
-        ...(auth.session.authAt ? { authAt: auth.session.authAt } : {}),
+        ...carriedSessionMeta(auth.session),
       }),
     );
     return res;
@@ -137,12 +137,13 @@ export const POST = publicRoute(async function POST(request: NextRequest) {
         { status: 400 },
       );
     }
-    if (code === "PASSWORD_TOO_SHORT") {
+    if (code === "PASSWORD_TOO_SHORT" || code === "PASSWORD_TOO_COMMON" || code === "PASSWORD_SAME_AS_EMAIL") {
       return NextResponse.json(
-        { error: "Le mot de passe doit contenir au moins 8 caractères." },
+        { error: PASSWORD_POLICY_MESSAGES[code], code },
         { status: 400 },
       );
     }
+    if (isAuthBusy(error)) return authBusy();
     logger.error("change-password error", { error: String(error) });
     return NextResponse.json({ error: "Impossible de changer le mot de passe." }, { status: 500 });
   }

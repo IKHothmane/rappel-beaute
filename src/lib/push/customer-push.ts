@@ -3,6 +3,8 @@ import { pool } from "@/lib/db/pool";
 import { logger } from "@/lib/logger";
 import { aliasJoin } from "@/lib/loyalty/card-alias";
 import {
+  MAX_PUSH_SUBSCRIPTIONS_PER_CUSTOMER,
+  PUSH_SEND_TIMEOUT_MS,
   decideDelivery,
   grantAllowsCard,
   nextDeliveryState,
@@ -29,6 +31,7 @@ type PushClient = {
   sendNotification(
     subscription: { endpoint: string; keys: { p256dh: string; auth: string } },
     payload: string,
+    options?: { timeout?: number },
   ): Promise<unknown>;
 };
 
@@ -168,6 +171,18 @@ export async function subscribeCustomerPush(input: {
        "failureCount" = 0,
        "updatedAt" = NOW()`,
     [randomUUID(), card.organizationId, card.customerId, input.endpoint, input.p256dh, input.auth, expiration],
+  );
+  // Plafond par cliente : on garde les abonnements actifs les plus récents (l'appareil qui vient de s'abonner
+  // en fait partie) et on supprime les plus anciens, y compris les révoqués, pour borner les lignes et les envois.
+  await pool.query(
+    `DELETE FROM "WebPushSubscription"
+     WHERE id IN (
+       SELECT id FROM "WebPushSubscription"
+       WHERE "organizationId" = $1 AND "customerId" = $2
+       ORDER BY ("revokedAt" IS NULL) DESC, "updatedAt" DESC, id DESC
+       OFFSET $3
+     )`,
+    [card.organizationId, card.customerId, MAX_PUSH_SUBSCRIPTIONS_PER_CUSTOMER],
   );
   await dispatchDueCustomerPushes(card.organizationId, card.customerId);
   return "ok";
@@ -376,10 +391,19 @@ async function sendToSubscription(
   sub: { id: string; endpoint: string; p256dh: string; auth: string },
   payload: string,
 ): Promise<"sent" | "gone" | "retry"> {
+  // Un endpoint hors des services push connus (abonnement antérieur au durcissement) n'est jamais appelé.
+  if (!validPushEndpoint(sub.endpoint)) {
+    await pool.query(
+      `UPDATE "WebPushSubscription" SET "revokedAt" = NOW(), "updatedAt" = NOW() WHERE id = $1`,
+      [sub.id],
+    );
+    return "gone";
+  }
   try {
     await client.sendNotification(
       { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
       payload,
+      { timeout: PUSH_SEND_TIMEOUT_MS },
     );
     return "sent";
   } catch (error) {

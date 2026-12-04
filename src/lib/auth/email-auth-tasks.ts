@@ -1,10 +1,11 @@
 import { runInScope } from "@/lib/db/tenant-context";
 import { resendEmailSignup, startEmailSignup } from "@/lib/db/email-signup";
 import { requestEmailChange } from "@/lib/db/account-security";
-import { sendTransactionalEmail } from "@/lib/email/send";
+import { maskEmail, sendTransactionalEmail } from "@/lib/email/send";
 import { alreadyHaveAccountEmail, emailChangeVerificationEmail, signupVerificationEmail } from "@/lib/email/auth-emails";
 import { appLinkOrigin, canonicalAuthOrigin } from "@/lib/auth/auth-hosts";
 import { logger } from "@/lib/logger";
+import { SITE } from "@/lib/site";
 
 /**
  * Traitements d'e-mails d'authentification exécutés APRÈS la réponse (même principe que password-reset-task) : la
@@ -75,6 +76,29 @@ export function scheduleEmailChange(input: { userId: string; organizationId: str
       sameAddress: result.sameAddress,
     });
     await sendTransactionalEmail({ to: input.email, ...mail });
+  });
+}
+
+/**
+ * Alerte envoyée à l'ANCIENNE adresse quand l'adresse du compte vient d'être changée (les sessions ouvertes ont été
+ * révoquées). Aucun lien : la nouvelle adresse n'est reprise que masquée.
+ */
+export function scheduleEmailChangedAlert(input: { previousEmail: string; newEmail: string }): void {
+  schedule("alerte changement d'e-mail", "/api/auth/email/verify-change", async () => {
+    const masked = maskEmail(input.newEmail);
+    const text = [
+      "Bonjour,",
+      "",
+      `L'adresse e-mail de votre compte ${SITE.name} vient d'être remplacée par ${masked}. Les sessions ouvertes ont été fermées.`,
+      "",
+      "Si vous êtes à l'origine de ce changement, vous n'avez rien à faire. Sinon, contactez-nous immédiatement et réinitialisez votre mot de passe.",
+      "",
+      `L'équipe ${SITE.name}`,
+      "",
+    ].join("\n");
+    const escaped = masked.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
+    const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#1f2937;max-width:520px"><p>Bonjour,</p><p>L'adresse e-mail de votre compte ${SITE.name} vient d'être remplacée par <strong>${escaped}</strong>. Les sessions ouvertes ont été fermées.</p><p>Si vous êtes à l'origine de ce changement, vous n'avez rien à faire. Sinon, contactez-nous immédiatement et réinitialisez votre mot de passe.</p><p style="color:#6b7280">L'équipe ${SITE.name}</p></div>`;
+    await sendTransactionalEmail({ to: input.previousEmail, subject: `Votre adresse e-mail a été modifiée - ${SITE.name}`, text, html });
   });
 }
 

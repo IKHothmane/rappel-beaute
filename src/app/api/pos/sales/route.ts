@@ -8,7 +8,11 @@ import {
 import { createPosSale, getPosSalesKpis, listPosSales } from "@/lib/db/pos";
 import type { PaymentMethod } from "@/types/finance";
 import { isSelectablePaymentMethod } from "@/types/finance";
+import { ID_MAX_LENGTH, KEY_MAX_LENGTH, isAbsent, readMoney, readText } from "@/lib/validation/money";
 import { tenantRoute } from "@/lib/http/route-scope";
+
+const MAX_POS_LINES = 100;
+const MAX_POS_QUANTITY = 100_000;
 
 const ERROR_MAP: Record<string, { status: number; message: string }> = {
   EMPTY_CART: { status: 400, message: "Panier vide." },
@@ -22,6 +26,10 @@ const ERROR_MAP: Record<string, { status: number; message: string }> = {
   PRODUCT_NO_PRICE: { status: 400, message: "Produit sans prix de vente." },
   INSUFFICIENT_STOCK: { status: 409, message: "Stock insuffisant." },
   INVALID_TOTAL: { status: 400, message: "Total invalide." },
+  DISCOUNT_NOT_ALLOWED: {
+    status: 403,
+    message: "Remise non autorisée pour votre rôle — validation OWNER/MANAGER requise.",
+  },
 };
 
 export const GET = tenantRoute(async function GET(request: NextRequest) {
@@ -65,28 +73,52 @@ export const POST = tenantRoute(async function POST(request: NextRequest) {
     const method: PaymentMethod = methodRaw;
 
     const linesRaw = Array.isArray(raw.lines) ? raw.lines : [];
+    if (linesRaw.length > MAX_POS_LINES) {
+      return NextResponse.json({ error: "Panier trop volumineux." }, { status: 400 });
+    }
     const lines = linesRaw.map((l) => {
-      const item = l as Record<string, unknown>;
+      const item = (l && typeof l === "object" ? l : {}) as Record<string, unknown>;
       return {
         productId: String(item.productId ?? ""),
         quantity: Number(item.quantity),
       };
     });
+    if (lines.some((l) => l.productId.length > ID_MAX_LENGTH || l.quantity > MAX_POS_QUANTITY)) {
+      return NextResponse.json({ error: "Ligne panier invalide." }, { status: 400 });
+    }
+
+    // Remise : montant fini, positif ou nul, arrondi à 2 décimales et plafonné (le serveur la limite
+    // en plus au sous-total).
+    const discountTotal = isAbsent(raw.discountTotal) ? 0 : readMoney(raw.discountTotal);
+    if (discountTotal === undefined) {
+      return NextResponse.json({ error: "Remise invalide." }, { status: 400 });
+    }
+    const idempotencyKey = String(raw.idempotencyKey ?? "");
+    const customerIdRaw = raw.customerId ? String(raw.customerId) : null;
+    const appointmentIdRaw = raw.appointmentId ? String(raw.appointmentId) : null;
+    if (
+      idempotencyKey.length > KEY_MAX_LENGTH ||
+      (customerIdRaw?.length ?? 0) > ID_MAX_LENGTH ||
+      (appointmentIdRaw?.length ?? 0) > ID_MAX_LENGTH
+    ) {
+      return NextResponse.json({ error: "Données invalides." }, { status: 400 });
+    }
 
     const sale = await createPosSale(
       auth.session.organizationId,
       {
         lines,
         paymentMethod: method,
-        customerId: raw.customerId ? String(raw.customerId) : null,
-        appointmentId: raw.appointmentId ? String(raw.appointmentId) : null,
-        discountTotal: raw.discountTotal != null ? Number(raw.discountTotal) : 0,
-        notes: raw.notes != null ? String(raw.notes) : null,
-        idempotencyKey: String(raw.idempotencyKey ?? ""),
+        customerId: customerIdRaw,
+        appointmentId: appointmentIdRaw,
+        discountTotal,
+        notes: readText(raw.notes) ?? null,
+        idempotencyKey,
       },
       {
         id: auth.session.id,
         name: `${auth.session.firstName} ${auth.session.lastName}`.trim(),
+        role: auth.session.role,
       },
     );
     return NextResponse.json(sale, { status: 201 });

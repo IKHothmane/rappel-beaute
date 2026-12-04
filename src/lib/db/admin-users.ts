@@ -1,6 +1,6 @@
 import { randomBytes } from "crypto";
 import type { PoolClient } from "pg";
-import { generateTemporaryPassword, hashPassword } from "@/lib/auth/crypto";
+import { generateTemporaryPassword, hashPasswordAsync } from "@/lib/auth/crypto";
 import type { PlatformSessionUser } from "@/lib/auth/types";
 import { writeAuditLog } from "@/lib/db/audit";
 import { writePlatformAuditLog } from "@/lib/db/platform-audit";
@@ -534,7 +534,7 @@ export async function createPlatformAdmin(
   if (firstName.length < 1 || lastName.length < 1) throw new Error("NAME_REQUIRED");
 
   const id = `pu_${randomBytes(8).toString("hex")}`;
-  const passwordHash = hashPassword(password);
+  const passwordHash = await hashPasswordAsync(password);
   // Adresse réservée sous verrou (même clé que les parcours d'inscription et de changement d'adresse), contrôle
   // « instituts + plateforme », insertion et audit dans UNE transaction : pas de doublon avec un e-mail d'institut.
   await inTransaction(async (client) => {
@@ -572,7 +572,7 @@ export async function platformResetUserPassword(
 
   // Mot de passe temporaire aléatoire, affiché une seule fois (jamais une valeur fixe présente dans le code).
   const temporaryPassword = generateTemporaryPassword();
-  const passwordHash = hashPassword(temporaryPassword);
+  const passwordHash = await hashPasswordAsync(temporaryPassword);
   const organizationId = user.organizationId;
 
   await inTransaction(async (client) => {

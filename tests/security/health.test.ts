@@ -60,7 +60,7 @@ run("Health checks", () => {
   });
 
   it("GET /api/health/redis → skipped ou ok", async () => {
-    const res = await redisGet();
+    const res = await redisGet(new NextRequest("http://localhost/api/health/redis"));
     const body = await res.json();
     if (process.env.REDIS_URL) {
       expect(body.status).toBe("ok");

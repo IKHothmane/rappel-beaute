@@ -278,7 +278,7 @@ export function directEnrollPage({ token, organizationName }: { token: string; o
   <button class="btn" type="submit">Créer ma carte</button>
 </form>
 <p id="notice" role="status" aria-live="polite"></p>
-<p class="hint">Déjà cliente ? Saisissez le même numéro de téléphone : votre carte s’ouvre.</p>
+<p class="hint">Déjà cliente ? Utilisez « Retrouver ma carte » sur la page de votre carte, ou demandez-la à l’équipe du salon.</p>
 <script>
 (function () {
   var form = document.getElementById("request");

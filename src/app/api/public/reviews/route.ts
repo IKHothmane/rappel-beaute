@@ -10,6 +10,7 @@ import {
   type ReviewGateCode,
 } from "@/lib/reviews/public-review";
 import { publicRoute } from "@/lib/http/route-scope";
+import { readPublicJson } from "@/lib/public-booking/body";
 
 function gateResponse(code: ReviewGateCode) {
   if (code === "TOKEN_EXPIRED") {
@@ -46,21 +47,32 @@ export const GET = publicRoute(async function GET(request: NextRequest) {
 
 export const POST = publicRoute(async function POST(request: NextRequest) {
   const ip = clientIp(request);
-  const body = (await request.json().catch(() => null)) as {
-    slug?: string;
-    token?: string;
-    rating?: number;
-    comment?: string;
-    action?: string;
-    reviewId?: string;
-    reason?: string;
-  } | null;
-  if (!body?.slug) return NextResponse.json({ error: "Institut introuvable." }, { status: 404 });
+  const read = await readPublicJson(request, 16 * 1024);
+  if (!read.ok) return read.response;
+  const body = read.body as {
+    slug?: unknown;
+    token?: unknown;
+    rating?: unknown;
+    comment?: unknown;
+    action?: unknown;
+    reviewId?: unknown;
+    reason?: unknown;
+  };
+  // Champs texte uniquement : un objet ou un tableau serait converti en « [object Object] » par String().
+  for (const value of [body.slug, body.token, body.comment, body.reviewId, body.reason, body.action]) {
+    if (value != null && typeof value !== "string") {
+      return NextResponse.json({ error: "Requête invalide." }, { status: 400 });
+    }
+  }
+  if (typeof body.slug !== "string" || !body.slug) {
+    return NextResponse.json({ error: "Institut introuvable." }, { status: 404 });
+  }
+  const slug = body.slug;
 
   const limited = await consumeDimensions([
     { key: `review:public:ip:${ip}`, limit: 8, windowMs: 60 * 60 * 1000, sensitivity: "sensitive" },
     {
-      key: `review:public:token:${String(body.token ?? body.reviewId ?? "none")}`,
+      key: `review:public:token:${String(body.token ?? body.reviewId ?? "none").slice(0, 64)}`,
       limit: 5,
       windowMs: 60 * 60 * 1000,
       sensitivity: "sensitive",
@@ -74,14 +86,14 @@ export const POST = publicRoute(async function POST(request: NextRequest) {
   }
 
   if (body.action === "report") {
-    const ok = await reportPublishedReview(body.slug, String(body.reviewId ?? ""), String(body.reason ?? ""));
+    const ok = await reportPublishedReview(slug, String(body.reviewId ?? ""), String(body.reason ?? ""));
     if (!ok) return NextResponse.json({ error: "Signalement impossible." }, { status: 404 });
     return NextResponse.json({ ok: true });
   }
 
   const rating = Number(body.rating);
   const result = await submitPublicReview({
-    slug: body.slug,
+    slug,
     token: String(body.token ?? ""),
     rating,
     comment: String(body.comment ?? ""),

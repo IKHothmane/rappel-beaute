@@ -202,9 +202,11 @@ export async function getOrgSupportTicket(
 
 export async function listTicketMessages(
   ticketId: string,
-  opts?: { includeInternal?: boolean },
+  opts?: { includeInternal?: boolean; organizationId?: string },
 ): Promise<SupportMessageRow[]> {
   const includeInternal = opts?.includeInternal ?? false;
+  // Avec organizationId, le fil n'est lu que si le ticket appartient à l'institut (défense en profondeur).
+  const organizationId = opts?.organizationId ?? null;
   const { rows } = await pool.query<SupportMessageRow>(
     `SELECT m.*,
        COALESCE(m."isInternal", false) AS "isInternal",
@@ -217,8 +219,11 @@ export async function listTicketMessages(
      LEFT JOIN "PlatformUser" p ON p.id = m."senderPlatformUserId"
      WHERE m."ticketId" = $1
        AND ($2::boolean OR COALESCE(m."isInternal", false) = false)
+       AND ($3::text IS NULL OR EXISTS (
+         SELECT 1 FROM "SupportTicket" tk WHERE tk.id = m."ticketId" AND tk."organizationId" = $3
+       ))
      ORDER BY m."createdAt" ASC`,
-    [ticketId, includeInternal],
+    [ticketId, includeInternal, organizationId],
   );
   return rows;
 }
@@ -279,7 +284,7 @@ export async function createSupportTicket(input: {
   }).catch(() => undefined);
 
   const ticket = await getOrgSupportTicket(input.organizationId, ticketId);
-  const messages = await listTicketMessages(ticketId);
+  const messages = await listTicketMessages(ticketId, { organizationId: input.organizationId });
   return { ticket: ticket!, message: messages[0]! };
 }
 
@@ -329,7 +334,7 @@ export async function addOrgSupportMessage(input: {
     after: { ticketId: input.ticketId },
   }).catch(() => undefined);
 
-  const messages = await listTicketMessages(input.ticketId);
+  const messages = await listTicketMessages(input.ticketId, { organizationId: input.organizationId });
   return messages.find((m) => m.id === id)!;
 }
 
@@ -591,8 +596,8 @@ export async function adminUpdateSupportTicket(input: {
            ELSE NULL
          END,
          "updatedAt" = NOW()
-     WHERE id = $5`,
-    [status, priority, category, assignee, input.ticketId],
+     WHERE id = $5 AND "organizationId" = $6`,
+    [status, priority, category, assignee, input.ticketId, existing.organizationId],
   );
 
   await writePlatformAuditLog({
@@ -650,8 +655,8 @@ export async function addPlatformSupportMessage(input: {
              WHEN $1 IN ('RESOLVED','CLOSED') THEN COALESCE("resolvedAt", NOW())
              ELSE "resolvedAt"
            END
-       WHERE id = $3`,
-      [nextStatus, input.platformUserId, input.ticketId],
+       WHERE id = $3 AND "organizationId" = $4`,
+      [nextStatus, input.platformUserId, input.ticketId, ticket.organizationId],
     );
 
     await emitNotification({
@@ -667,8 +672,8 @@ export async function addPlatformSupportMessage(input: {
     }).catch(() => undefined);
   } else {
     await pool.query(
-      `UPDATE "SupportTicket" SET "updatedAt" = NOW() WHERE id = $1`,
-      [input.ticketId],
+      `UPDATE "SupportTicket" SET "updatedAt" = NOW() WHERE id = $1 AND "organizationId" = $2`,
+      [input.ticketId, ticket.organizationId],
     );
   }
 
@@ -682,7 +687,10 @@ export async function addPlatformSupportMessage(input: {
     after: { ticketId: input.ticketId, isInternal },
   }).catch(() => undefined);
 
-  const messages = await listTicketMessages(input.ticketId, { includeInternal: true });
+  const messages = await listTicketMessages(input.ticketId, {
+    includeInternal: true,
+    organizationId: ticket.organizationId,
+  });
   return messages.find((m) => m.id === id)!;
 }
 
@@ -739,8 +747,8 @@ export async function adminCreateSupportTicket(input: {
     await client.query(
       `UPDATE "SupportTicket"
        SET "firstResponseAt" = NOW(), status = 'IN_PROGRESS'::"SupportTicketStatus"
-       WHERE id = $1`,
-      [ticketId],
+       WHERE id = $1 AND "organizationId" = $2`,
+      [ticketId, input.organizationId],
     );
     await client.query("COMMIT");
   } catch (e) {

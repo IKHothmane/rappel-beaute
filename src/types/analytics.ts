@@ -20,8 +20,10 @@ export type AnalyticsOverview = {
   period: AnalyticsPeriod;
   comparePeriod: AnalyticsPeriod | null;
   revenue: KpiWithCompare;
-  expenses: KpiWithCompare;
-  margin: KpiWithCompare;
+  /** null quand le lecteur n'a pas accès aux dépenses (voir `redactOverview`). */
+  expenses: KpiWithCompare | null;
+  /** null avec les dépenses : la marge est CA - dépenses. */
+  margin: KpiWithCompare | null;
   averageTicket: KpiWithCompare;
   appointments: KpiWithCompare;
   customers: KpiWithCompare;

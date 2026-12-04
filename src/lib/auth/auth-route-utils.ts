@@ -79,8 +79,15 @@ export const tooManyRequests = (retryAfterSec?: number) =>
 
 export const badRequest = (error = "Requête invalide.", code?: string) => jsonNoStore({ error, ...(code ? { code } : {}) }, 400);
 
-/** Surcharge de la file scrypt : 503 indépendant du compte visé. */
+/**
+ * File scrypt pleine : 429 + Retry-After (et non 503), indépendant du compte visé. Les routes appliquent déjà leur
+ * limite par IP AVANT d'entrer dans la file ; cette réponse invite seulement à réessayer plus tard.
+ */
 export function isAuthBusy(error: unknown): boolean {
   return (error as { code?: unknown } | null)?.code === "AUTH_BUSY";
 }
-export const authBusy = () => jsonNoStore({ error: "Service momentanément indisponible. Réessayez." }, 503, { "Retry-After": "5" });
+export const AUTH_BUSY_RETRY_AFTER_SEC = 5;
+export const authBusy = () =>
+  jsonNoStore({ error: "Service très sollicité. Réessayez dans quelques secondes.", code: "AUTH_BUSY" }, 429, {
+    "Retry-After": String(AUTH_BUSY_RETRY_AFTER_SEC),
+  });

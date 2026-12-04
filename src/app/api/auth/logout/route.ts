@@ -39,7 +39,14 @@ export const POST = publicRoute(async function POST(request: NextRequest) {
         expiresAt: sessionAbsoluteExpiry(session),
       });
     } catch (error) {
-      logger.warn("session revocation failed", { error: error instanceof Error ? error.name : "unknown" });
+      // Le cookie est effacé quoi qu'il arrive, mais un jeton copié ailleurs reste utilisable tant que la révocation
+      // n'est pas écrite : l'échec est une erreur (sans jeton, ni identifiant de session, ni secret).
+      logger.error("session revocation failed on logout", {
+        route: "/api/auth/logout",
+        scope: session.scope,
+        error: error instanceof Error ? error.name : "unknown",
+        code: (error as { code?: unknown } | null)?.code === undefined ? undefined : String((error as { code?: unknown }).code),
+      });
     }
   }
 

@@ -9,8 +9,26 @@ import {
   JWT_KID_PREFIX,
   jwtKidFor,
 } from "./env";
+import { logger } from "@/lib/logger";
 
 export { getSessionSecret } from "./env";
+
+let keySeparationNoticeLogged = false;
+
+/**
+ * Journal (une fois par processus, sans aucune valeur) quand AUTH_KEY_SEPARATION est inactive en production : les
+ * sessions sont alors signées avec le secret racine brut (voir docs/security-migrations/auth-key-separation.md).
+ * Appelée à la première émission de jeton ; instrumentation.ts peut aussi l'appeler au démarrage.
+ */
+export function logAuthKeySeparationStatus(): void {
+  if (keySeparationNoticeLogged) return;
+  keySeparationNoticeLogged = true;
+  if (process.env.NODE_ENV !== "production" || authKeySeparationEnabled()) return;
+  logger.warn(
+    "AUTH_KEY_SEPARATION inactive : jetons de session signés avec le secret racine (clé historique). Activer après vérification, voir docs/security-migrations/auth-key-separation.md",
+    { route: "auth/crypto" },
+  );
+}
 
 /**
  * Mots de passe : scrypt. Deux formats lus :
@@ -311,6 +329,7 @@ export function signJwtDerived(
  */
 export function signSessionJwt(payload: Record<string, unknown>, expiresInSec: number): string {
   const secret = getSessionSecret();
+  logAuthKeySeparationStatus();
   if (authKeySeparationEnabled()) return signJwtDerived(payload, secret, "session", expiresInSec);
   return signJwt({ ...payload, iss: JWT_ISSUER, aud: jwtAudienceFor("session"), typ: "session" }, secret, expiresInSec);
 }

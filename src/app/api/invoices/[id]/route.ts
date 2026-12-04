@@ -7,6 +7,7 @@ import {
 } from "@/lib/auth/api-guard";
 import { getInvoiceById, voidInvoice } from "@/lib/db/invoices";
 import { validateVoidInvoice } from "@/lib/validation/invoice";
+import { canManageInvoiceAdjustments } from "@/lib/rbac";
 import { tenantRoute } from "@/lib/http/route-scope";
 
 type RouteContext = { params: Promise<{ id: string }> };
@@ -37,6 +38,13 @@ export const PATCH = tenantRoute(async function PATCH(request: NextRequest, cont
     const raw = stripOrganizationId((await request.json()) as Record<string, unknown>);
 
     if (raw.action === "void") {
+      // Annuler une facture est une opération comptable : OWNER/MANAGER, avec acteur et audit.
+      if (!canManageInvoiceAdjustments(auth.session.role)) {
+        return NextResponse.json(
+          { error: "Annulation de facture réservée aux responsables." },
+          { status: 403 },
+        );
+      }
       const validated = validateVoidInvoice(raw);
       if (!validated.ok) {
         return NextResponse.json(
@@ -48,6 +56,10 @@ export const PATCH = tenantRoute(async function PATCH(request: NextRequest, cont
         auth.session.organizationId,
         id,
         validated.data,
+        {
+          id: auth.session.id,
+          name: `${auth.session.firstName} ${auth.session.lastName}`.trim(),
+        },
       );
       return NextResponse.json(invoice);
     }

@@ -12,10 +12,10 @@ import {
 } from "@/lib/db/promotions";
 import { canWritePromotions } from "@/lib/rbac";
 import {
+  isPromotionStatus,
   parsePromotionListQuery,
   validateCreatePromotion,
 } from "@/lib/validation/promo";
-import type { PromotionStatus } from "@/types/promo";
 import { tenantRoute } from "@/lib/http/route-scope";
 
 export const GET = tenantRoute(async function GET(request: NextRequest) {
@@ -58,9 +58,9 @@ export const POST = tenantRoute(async function POST(request: NextRequest) {
     };
 
     if (raw.action === "setStatus") {
-      const id = typeof raw.id === "string" ? raw.id : "";
-      const status = typeof raw.status === "string" ? (raw.status as PromotionStatus) : null;
-      if (!id || !status) {
+      const id = typeof raw.id === "string" ? raw.id.trim() : "";
+      const status = isPromotionStatus(raw.status) ? raw.status : null;
+      if (!id || id.length > 100 || !status) {
         return NextResponse.json({ error: "Données invalides." }, { status: 400 });
       }
       const promo = await setPromotionStatus(auth.session.organizationId, id, status, actor);
@@ -77,6 +77,12 @@ export const POST = tenantRoute(async function POST(request: NextRequest) {
     const promo = await createPromotion(auth.session.organizationId, validated.data, actor);
     return NextResponse.json(promo, { status: 201 });
   } catch (error) {
+    if (error instanceof Error && error.message === "REFERENCE_NOT_FOUND") {
+      return NextResponse.json({ error: "Service ou cliente introuvable." }, { status: 400 });
+    }
+    if (error instanceof Error && error.message === "NOT_FOUND") {
+      return NextResponse.json({ error: "Promotion introuvable." }, { status: 404 });
+    }
     console.error("[POST /api/promotions]", error);
     return NextResponse.json({ error: "Impossible de créer la promotion." }, { status: 500 });
   }

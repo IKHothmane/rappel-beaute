@@ -12,6 +12,7 @@ import {
   buildFinanceReport,
   buildReportByType,
   type FinanceReport,
+  type ReportAccessOptions,
 } from "@/lib/reports/service";
 import type { AnalyticsFilters } from "@/types/analytics";
 import type { AnalyticsScope } from "@/lib/rbac";
@@ -34,11 +35,13 @@ export async function buildReportExport(
   type: ReportType,
   format: ExportFormat,
   scope: AnalyticsScope,
+  access: ReportAccessOptions = {},
 ): Promise<ExportResult> {
   const meta = { organizationName: orgName, periodFrom: filters.period.from, periodTo: filters.period.to };
+  const showExpenses = access.showExpenses ?? scope === "full";
 
   if (type === "finance") {
-    const data = await buildFinanceReport(orgId, filters, orgName);
+    const data = await buildFinanceReport(orgId, filters, orgName, showExpenses);
     if (format === "csv") {
       return {
         buffer: Buffer.from(financeToCsv(data), "utf-8"),
@@ -60,7 +63,7 @@ export async function buildReportExport(
     };
   }
 
-  const report = (await buildReportByType(orgId, filters, orgName, type, scope)) as Record<
+  const report = (await buildReportByType(orgId, filters, orgName, type, scope, { showExpenses })) as Record<
     string,
     unknown
   >;
@@ -204,8 +207,8 @@ async function pdfForType(
         heading: "Résumé",
         lines: [
           `CA net ${ov.revenue.value} MAD`,
-          `Dépenses ${ov.expenses.value} MAD`,
-          `Marge ${ov.margin.value} MAD`,
+          ...(ov.expenses ? [`Dépenses ${ov.expenses.value} MAD`] : []),
+          ...(ov.margin ? [`Marge ${ov.margin.value} MAD`] : []),
           `Panier moyen ${ov.averageTicket.value} MAD`,
         ],
       },

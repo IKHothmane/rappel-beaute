@@ -1,3 +1,4 @@
+import { writeAuditLog } from "@/lib/db/audit";
 import { pool } from "@/lib/db/pool";
 import { newId } from "@/lib/db/ids";
 import type { Appointment, AppointmentPaymentState, CreateAppointmentInput } from "@/types/appointment";
@@ -272,13 +273,17 @@ export async function assertAppointmentReferences(
     serviceId?: string | null;
     staffId?: string | null;
     resourceId?: string | null;
+    promotionId?: string | null;
   },
 ): Promise<void> {
-  const checks: Array<["Customer" | "Service" | "Staff" | "Resource", string | null | undefined]> = [
+  const checks: Array<
+    ["Customer" | "Service" | "Staff" | "Resource" | "Promotion", string | null | undefined]
+  > = [
     ["Customer", refs.customerId],
     ["Service", refs.serviceId],
     ["Staff", refs.staffId],
     ["Resource", refs.resourceId],
+    ["Promotion", refs.promotionId],
   ];
   for (const [table, id] of checks) {
     if (!id) continue;
@@ -290,12 +295,63 @@ export async function assertAppointmentReferences(
   }
 }
 
+/**
+ * Prix catalogue d'un rendez-vous : prestation principale + prestations additionnelles listées dans la
+ * ligne `extras:` des notes (format écrit par l'agenda). Seuls les services de l'institut comptent.
+ */
+export async function resolveCatalogPrice(
+  organizationId: string,
+  serviceId: string,
+  notes?: string | null,
+): Promise<number> {
+  const extraIds: string[] = [];
+  for (const line of (notes ?? "").split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("extras:")) continue;
+    for (const part of trimmed.slice("extras:".length).split(",")) {
+      const id = part.trim();
+      if (id && id !== serviceId && id.length <= 100 && !extraIds.includes(id)) extraIds.push(id);
+    }
+  }
+  const ids = [serviceId, ...extraIds.slice(0, 20)];
+  const { rows } = await pool.query<{ id: string; price: string }>(
+    `SELECT id, price::text FROM "Service" WHERE "organizationId" = $1 AND id = ANY($2::text[])`,
+    [organizationId, ids],
+  );
+  const total = rows.reduce((sum, r) => sum + (parseFloat(r.price) || 0), 0);
+  return Math.round(total * 100) / 100;
+}
+
+export type CreateAppointmentRowInput = Omit<CreateAppointmentInput, "price" | "resourceId"> & {
+  price?: number;
+  /** null : sans ressource. */
+  resourceId?: string | null;
+};
+
+export type AppointmentPatch = Partial<
+  Omit<CreateAppointmentInput, "resourceId"> & {
+    resourceId: string | null;
+    status: Appointment["status"];
+    promotionId: string | null;
+  }
+>;
+
+/**
+ * Création. `allowCustomPricing` (OWNER/MANAGER) honore le prix et l'acompte reçus ; sinon le prix est
+ * recalculé depuis le catalogue et l'acompte vient du service et de la politique de réservation.
+ */
 export async function createAppointmentRow(
   organizationId: string,
-  input: CreateAppointmentInput,
+  rawInput: CreateAppointmentRowInput,
+  opts: { actor?: { id: string; name?: string | null }; allowCustomPricing?: boolean } = {},
 ): Promise<Appointment> {
-  await assertAppointmentReferences(organizationId, input);
+  await assertAppointmentReferences(organizationId, rawInput);
   const id = newId("apt", "-");
+
+  const catalogPrice = await resolveCatalogPrice(organizationId, rawInput.serviceId, rawInput.notes);
+  const customPricing = Boolean(opts.allowCustomPricing);
+  const price = customPricing && rawInput.price !== undefined ? rawInput.price : catalogPrice;
+  const input = { ...rawInput, price, deposit: customPricing ? rawInput.deposit : undefined };
 
   let depositAmount = input.deposit ?? null;
   let depositState = "NOT_REQUIRED";
@@ -354,6 +410,24 @@ export async function createAppointmentRow(
     ],
   );
 
+  if (Math.abs(price - catalogPrice) > 0.004 || input.deposit !== undefined) {
+    // Prix ou acompte fixé hors catalogue : tracé (le rendez-vous est déjà enregistré, l'échec est journalisé).
+    try {
+      await writeAuditLog({
+        organizationId,
+        actorId: opts.actor?.id ?? null,
+        actorName: opts.actor?.name,
+        entityType: "Appointment",
+        entityId: id,
+        action: "APPOINTMENT_PRICE_OVERRIDE",
+        before: { catalogPrice },
+        after: { price, deposit: input.deposit ?? null },
+      });
+    } catch (e) {
+      console.error("[createAppointmentRow] audit price", e);
+    }
+  }
+
   const { rows } = await pool.query<AppointmentRow>(`${SELECT} WHERE a.id = $1`, [id]);
   const appointment = rowToDto(rows[0]);
 
@@ -377,11 +451,15 @@ export async function createAppointmentRow(
 export async function getAppointmentById(
   id: string,
   organizationId: string,
+  options: { readOnly?: boolean } = {},
 ): Promise<Appointment | null> {
-  try {
-    await completeElapsedAppointments(organizationId);
-  } catch {
-    /* ignore */
+  // Lecture publique (page de confirmation) : aucune écriture (statuts, factures, commissions) déclenchée par un GET.
+  if (!options.readOnly) {
+    try {
+      await completeElapsedAppointments(organizationId);
+    } catch {
+      /* ignore */
+    }
   }
   const { rows } = await pool.query<AppointmentRow>(
     `${SELECT} WHERE a.id = $1 AND a."organizationId" = $2`,
@@ -393,7 +471,7 @@ export async function getAppointmentById(
 export async function updateAppointmentRow(
   id: string,
   organizationId: string,
-  patch: Partial<CreateAppointmentInput & { status: Appointment["status"]; promotionId: string | null }>,
+  patch: AppointmentPatch,
   opts?: {
     actor?: { id: string; name?: string | null };
     cancelledByInstitute?: boolean;
@@ -404,6 +482,7 @@ export async function updateAppointmentRow(
     serviceId: patch.serviceId,
     staffId: patch.staffId,
     resourceId: patch.resourceId,
+    promotionId: patch.promotionId,
   });
   const previous = await getAppointmentById(id, organizationId);
 
@@ -436,12 +515,51 @@ export async function updateAppointmentRow(
   fields.push(`"updatedAt" = NOW()`);
   values.push(id, organizationId);
 
-  const updated = await pool.query(
-    `UPDATE "Appointment" SET ${fields.join(", ")} WHERE id = $${i} AND "organizationId" = $${i + 1}`,
-    values,
-  );
+  // Prix, acompte ou promotion modifiés : le journal d'audit est écrit dans la même transaction.
+  const pricingBefore = previous
+    ? { price: previous.price, deposit: previous.deposit ?? null, promotionId: previous.promotionId ?? null }
+    : null;
+  const pricingChanged =
+    pricingBefore !== null &&
+    ((patch.price !== undefined && Math.abs(patch.price - pricingBefore.price) > 0.004) ||
+      (patch.deposit !== undefined && (patch.deposit ?? null) !== pricingBefore.deposit) ||
+      ("promotionId" in patch && (patch.promotionId ?? null) !== pricingBefore.promotionId));
 
-  if (updated.rowCount === 0) return null;
+  const client = await pool.connect();
+  let updatedCount = 0;
+  try {
+    await client.query("BEGIN");
+    const updated = await client.query(
+      `UPDATE "Appointment" SET ${fields.join(", ")} WHERE id = $${i} AND "organizationId" = $${i + 1}`,
+      values,
+    );
+    updatedCount = updated.rowCount ?? 0;
+    if (updatedCount > 0 && pricingChanged && pricingBefore) {
+      await writeAuditLog({
+        organizationId,
+        actorId: opts?.actor?.id ?? "system",
+        actorName: opts?.actor?.name,
+        entityType: "Appointment",
+        entityId: id,
+        action: "APPOINTMENT_PRICE_CHANGED",
+        before: pricingBefore,
+        after: {
+          price: patch.price !== undefined ? patch.price : pricingBefore.price,
+          deposit: patch.deposit !== undefined ? (patch.deposit ?? null) : pricingBefore.deposit,
+          promotionId: "promotionId" in patch ? (patch.promotionId ?? null) : pricingBefore.promotionId,
+        },
+        client,
+      });
+    }
+    await client.query("COMMIT");
+  } catch (e) {
+    await client.query("ROLLBACK");
+    throw e;
+  } finally {
+    client.release();
+  }
+
+  if (updatedCount === 0) return null;
 
   const { rows } = await pool.query<AppointmentRow>(
     `${SELECT} WHERE a.id = $1 AND a."organizationId" = $2`,

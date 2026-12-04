@@ -2,11 +2,11 @@ import type { NextRequest } from "next/server";
 import { tenantRoute } from "@/lib/http/route-scope";
 import { clientIp } from "@/lib/http/client-ip";
 import { requireAppSession } from "@/lib/auth/api-guard";
-import { createSessionCookie } from "@/lib/auth/session";
+import { carriedSessionMeta, createSessionCookie } from "@/lib/auth/session";
 import { checkJsonSameOrigin, jsonNoStore, publicSessionUser } from "@/lib/auth/google-http";
 import { checkPasswordPolicy, PASSWORD_POLICY_MESSAGES } from "@/lib/auth/password-policy";
 import { REAUTH_MAX_AGE_SEC, isRecentlyAuthenticated } from "@/lib/auth/reauth";
-import { badRequest, readJsonObject, stringField, tooManyRequests } from "@/lib/auth/auth-route-utils";
+import { authBusy, badRequest, isAuthBusy, readJsonObject, stringField, tooManyRequests } from "@/lib/auth/auth-route-utils";
 import { getLinkContext } from "@/lib/db/auth-identities";
 import { setInitialPassword } from "@/lib/db/account-security";
 import { changeOwnPassword } from "@/lib/db/users";
@@ -14,11 +14,11 @@ import { consumeDimensions, identityHash, RATE_POLICIES } from "@/lib/rate-limit
 import { logger } from "@/lib/logger";
 import type { AppSessionUser } from "@/lib/auth/types";
 
-function sessionReply(session: AppSessionUser, previous: { jti?: string; authAt?: number }) {
+function sessionReply(session: AppSessionUser, previous: Pick<AppSessionUser, "jti" | "authAt" | "remember">) {
   const res = jsonNoStore({ ok: true, user: publicSessionUser(session) });
   // La session garde son identifiant et son échéance absolue ; seule sessionVersion change : les AUTRES sessions
   // (sessionVersion + 1) sont révoquées, celle-ci est ré-émise (comme change-password).
-  res.cookies.set(createSessionCookie({ ...session, ...(previous.jti ? { jti: previous.jti } : {}), ...(previous.authAt ? { authAt: previous.authAt } : {}) }));
+  res.cookies.set(createSessionCookie({ ...session, ...carriedSessionMeta(previous) }));
   return res;
 }
 
@@ -86,9 +86,7 @@ export const POST = tenantRoute(async function POST(request: NextRequest) {
     if (code === "CURRENT_PASSWORD_INVALID") return jsonNoStore({ error: "Le mot de passe actuel est incorrect.", code }, 400);
     if (code === "PASSWORD_REUSE") return jsonNoStore({ error: "Choisissez un mot de passe différent de l'actuel.", code }, 400);
     if (code === "USER_NOT_FOUND") return jsonNoStore({ error: "Session expirée." }, 401);
-    if ((error as { code?: unknown } | null)?.code === "AUTH_BUSY") {
-      return jsonNoStore({ error: "Service momentanément indisponible. Réessayez." }, 503, { "Retry-After": "5" });
-    }
+    if (isAuthBusy(error)) return authBusy();
     logger.error("account password failed", { route: "/api/auth/account-security/password", error: error instanceof Error ? error.name : "unknown" });
     return jsonNoStore({ error: "Impossible de définir le mot de passe." }, 500);
   }

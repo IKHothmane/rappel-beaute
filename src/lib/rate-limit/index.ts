@@ -6,6 +6,31 @@ type MemoryBucket = { count: number; resetAt: number };
 
 const memoryBuckets = new Map<string, MemoryBucket>();
 const memoryIdempotency = new Map<string, number>();
+
+/**
+ * Plafond de clés du repli mémoire (par instance). Au-delà, les entrées expirées sont purgées puis les plus
+ * anciennes évincées : une rafale de clés distinctes (IP usurpées, identifiants aléatoires) ne fait pas croître
+ * la mémoire sans limite. Éviction = au pire un compteur remis à zéro, jamais un refus global.
+ */
+export const MEMORY_MAX_KEYS = 20_000;
+let lastEvictionWarnAt = 0;
+let lastFallbackWarnAt = 0;
+
+function makeRoom(map: Map<string, unknown>, now: number): void {
+  if (map.size < MEMORY_MAX_KEYS) return;
+  pruneExpiredRateLimits(now);
+  if (map.size < MEMORY_MAX_KEYS) return;
+  // Les Map gardent l'ordre d'insertion : les premières clés sont les plus anciennes. On libère 10 %.
+  let toDrop = Math.ceil(MEMORY_MAX_KEYS / 10);
+  for (const key of map.keys()) {
+    if (toDrop-- <= 0) break;
+    map.delete(key);
+  }
+  if (now - lastEvictionWarnAt > 60_000) {
+    lastEvictionWarnAt = now;
+    logger.warn("rate limit repli mémoire plein : éviction des plus anciennes clés", { route: "rate-limit" });
+  }
+}
 let cleanupTimer: ReturnType<typeof setInterval> | undefined;
 
 /** Remove expired fallback entries, including keys that are never requested again. */
@@ -56,6 +81,7 @@ function checkMemory(config: RateLimitConfig, limit: number): RateLimitResult {
   const existing = memoryBuckets.get(config.key);
 
   if (!existing || now >= existing.resetAt) {
+    if (!existing) makeRoom(memoryBuckets, now);
     memoryBuckets.set(config.key, { count: 1, resetAt: now + config.windowMs });
     return { allowed: true };
   }
@@ -110,8 +136,14 @@ export async function checkRateLimit(config: RateLimitConfig): Promise<RateLimit
     });
   }
 
+  // Redis indisponible (ou non configuré) : repli mémoire PAR INSTANCE, un tiers de la limite pour les routes
+  // sensibles (login, inscription, réinitialisation). Journal limité à une ligne par minute (pas de flot de logs).
   if (config.sensitivity === "sensitive") {
-    logger.warn("rate limit redis down — fallback sensible", { keyPrefix: config.key.split(":")[0] });
+    const now = Date.now();
+    if (now - lastFallbackWarnAt > 60_000) {
+      lastFallbackWarnAt = now;
+      logger.warn("rate limit redis down — fallback sensible", { keyPrefix: config.key.split(":")[0] });
+    }
   }
   return checkMemory(config, effectiveLimit(config));
 }
@@ -131,7 +163,14 @@ export async function consumeDimensions(
   return denied ?? { allowed: true };
 }
 
+/** Nombre de clés du repli mémoire (tests). */
+export function memoryRateLimitSize(): { buckets: number; idempotency: number } {
+  return { buckets: memoryBuckets.size, idempotency: memoryIdempotency.size };
+}
+
 export function resetRateLimitsForTests(): void {
+  lastEvictionWarnAt = 0;
+  lastFallbackWarnAt = 0;
   if (cleanupTimer) clearInterval(cleanupTimer);
   cleanupTimer = undefined;
   memoryBuckets.clear();
@@ -157,6 +196,7 @@ export async function claimIdempotency(key: string, ttlSec: number): Promise<boo
   const until = memoryIdempotency.get(key);
   startFallbackCleanup();
   if (until && until > now) return false;
+  if (until === undefined) makeRoom(memoryIdempotency, now);
   memoryIdempotency.set(key, now + ttlSec * 1000);
   return true;
 }

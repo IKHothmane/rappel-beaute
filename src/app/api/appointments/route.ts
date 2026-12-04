@@ -13,7 +13,8 @@ import {
 } from "@/lib/db/appointments";
 import { assertAppointmentBookable } from "@/lib/db/planning";
 import { assertResourceBookable } from "@/lib/db/resources";
-import type { CreateAppointmentInput } from "@/types/appointment";
+import { canSetAppointmentPricing } from "@/lib/rbac";
+import { validateCreateAppointmentBody } from "@/lib/validation/appointment";
 import { tenantRoute } from "@/lib/http/route-scope";
 
 function resourceBookingError(error: unknown) {
@@ -68,9 +69,26 @@ export const POST = tenantRoute(async function POST(request: NextRequest) {
   if (!limitAuth.ok) return limitAuth.response;
 
   try {
-    const body = stripOrganizationId(
-      (await request.json()) as CreateAppointmentInput & Record<string, unknown>,
-    ) as unknown as CreateAppointmentInput;
+    const rawBody: unknown = await request.json().catch(() => null);
+    if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
+      return NextResponse.json({ error: "Données invalides." }, { status: 400 });
+    }
+    // Champs inattendus ignorés ; types et bornes vérifiés avant toute lecture en base.
+    const validated = validateCreateAppointmentBody(
+      stripOrganizationId(rawBody as Record<string, unknown>),
+    );
+    if (!validated.ok) {
+      return NextResponse.json(
+        { error: "Données invalides.", details: validated.errors },
+        { status: 400 },
+      );
+    }
+    const body = validated.data as typeof validated.data & {
+      customerId: string;
+      serviceId: string;
+      startAt: string;
+      endAt: string;
+    };
 
     await assertAppointmentBookable({
       organizationId: auth.session.organizationId,
@@ -90,7 +108,14 @@ export const POST = tenantRoute(async function POST(request: NextRequest) {
       });
     }
 
-    const appointment = await createAppointmentRow(auth.session.organizationId, body);
+    // Prix et acompte libres : OWNER/MANAGER seulement ; sinon le prix vient du catalogue.
+    const appointment = await createAppointmentRow(auth.session.organizationId, body, {
+      allowCustomPricing: canSetAppointmentPricing(auth.session.role),
+      actor: {
+        id: auth.session.id,
+        name: `${auth.session.firstName} ${auth.session.lastName}`.trim(),
+      },
+    });
     return NextResponse.json(appointment, { status: 201 });
   } catch (error) {
     if (isExclusionViolation(error)) {

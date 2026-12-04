@@ -16,6 +16,10 @@ import { localPhoneDigits, PHONE_MAX_DIGITS } from "@/lib/validation/customer";
 import { PROFESSIONAL_SIGNUP_LIMITS as L } from "@/lib/validation/professional-signup";
 import { publicRoute } from "@/lib/http/route-scope";
 import { phoneLoginEnabled } from "@/lib/auth/env";
+import { readCappedFormData } from "@/lib/public-booking/body";
+import { checkAuthPostOrigin } from "@/lib/http/json-same-origin";
+import { generateSignupPin } from "@/lib/auth/crypto";
+import { authBusy, isAuthBusy } from "@/lib/auth/auth-route-utils";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const LOGO_MAX_BYTES = 2 * 1024 * 1024;
@@ -63,8 +67,19 @@ function validationError(message: string) {
  * provisoire (`credentials`) : sans adresse e-mail vérifiée, c'est le seul moyen de remettre l'accès à la
  * personne qui s'inscrit. Cette exception disparaît avec le drapeau ; aucune route d'inscription par e-mail ou
  * Google ne renvoie jamais de mot de passe.
+ *
+ * Aucun oracle de comptes : un numéro ou une adresse déjà enregistrés (y compris un administrateur plateforme)
+ * reçoivent exactement la même réponse 200 qu'une inscription réussie (même forme, même cache, même hachage de
+ * mot de passe en amont), avec un mot de passe provisoire factice qui ne correspond à aucun compte. Rien n'est créé,
+ * aucun e-mail n'est envoyé (ni à l'équipe ni à un tiers) et aucun mot de passe réel n'est renvoyé.
  */
+const NO_STORE = { "Cache-Control": "no-store", Pragma: "no-cache" } as const;
+
 export const POST = publicRoute(async function POST(request: NextRequest) {
+  // Formulaire multipart : pas d'exigence JSON, mais même garde d'origine que les autres routes d'authentification.
+  const csrf = checkAuthPostOrigin(request, { requireJson: false });
+  if (csrf) return csrf;
+
   if (!phoneLoginEnabled()) {
     return NextResponse.json(
       { error: "Inscription par téléphone désactivée, utilisez e-mail ou Google", code: "PHONE_SIGNUP_DISABLED" },
@@ -74,12 +89,10 @@ export const POST = publicRoute(async function POST(request: NextRequest) {
   const ip = clientIp(request);
 
 
-  let form: FormData;
-  try {
-    form = await request.formData();
-  } catch {
-    return validationError("Formulaire invalide.");
-  }
+  // Lecture plafonnée (logo 2 Mo + champs) pendant le flux, avant tout traitement.
+  const read = await readCappedFormData(request, LOGO_MAX_BYTES + 64 * 1024);
+  if (!read.ok) return read.response;
+  const form = read.form;
 
   const email = str(form, "email").toLowerCase();
   const signupPhone = localPhoneDigits(str(form, "phone"));
@@ -201,12 +214,19 @@ export const POST = publicRoute(async function POST(request: NextRequest) {
       await storeSignupLogo(created.organizationId, { data: logoData, checked: logoChecked, name: logoFile.name }, "/api/public/signup");
     }
 
-    return NextResponse.json({ ok: true, credentials: { identifier: created.phone, temporaryPassword: created.temporaryPassword } }, { headers: { "Cache-Control": "no-store", Pragma: "no-cache" } });
+    return NextResponse.json({ ok: true, credentials: { identifier: created.phone, temporaryPassword: created.temporaryPassword } }, { headers: NO_STORE });
   } catch (error) {
     if (error instanceof PublicSignupError) {
-      const status = (error.code === "EMAIL_TAKEN" || error.code === "PHONE_TAKEN") ? 409 : 400;
-      return NextResponse.json({ error: error.message }, { status });
+      if (error.code === "EMAIL_TAKEN" || error.code === "PHONE_TAKEN") {
+        // Réponse indiscernable d'une inscription réussie : ni 409, ni message, ni mot de passe réel.
+        return NextResponse.json(
+          { ok: true, credentials: { identifier: phoneDigits, temporaryPassword: generateSignupPin() } },
+          { headers: NO_STORE },
+        );
+      }
+      return NextResponse.json({ error: error.message }, { status: 400 });
     }
+    if (isAuthBusy(error)) return authBusy();
     logger.error("public signup failed", {
       route: "/api/public/signup",
       error: error instanceof Error ? error.message : "unknown",

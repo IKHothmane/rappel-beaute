@@ -4,6 +4,13 @@ export async function register() {
     await import("../sentry.edge.config");
   }
   if (process.env.NEXT_RUNTIME === "nodejs") {
+    // Démarrage du serveur seulement (pas pendant `next build`) : secrets absents, faibles ou de démonstration refusés.
+    if (process.env.NEXT_PHASE !== "phase-production-build") {
+      const { assertProductionEnv } = await import("@/lib/auth/env-validation");
+      assertProductionEnv((message) => console.warn(message));
+      const { logAuthKeySeparationStatus } = await import("@/lib/auth/crypto");
+      logAuthKeySeparationStatus();
+    }
     await import("../sentry.server.config");
 
     // Sharp/libvips : cache interne inutile sur un serveur (variantes uniques)

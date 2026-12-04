@@ -120,8 +120,8 @@ export default function ChangePasswordPage() {
             </h1>
             <p className="mx-auto mt-3 max-w-sm text-sm font-normal leading-relaxed text-ink/55">
               {mustChange
-                ? "Choisissez un mot de passe personnel avant de continuer. 8 caractères minimum."
-                : "Choisissez un nouveau mot de passe. 8 caractères minimum."}
+                ? "Choisissez un mot de passe personnel avant de continuer. 10 caractères minimum."
+                : "Choisissez un nouveau mot de passe. 10 caractères minimum."}
             </p>
           </div>
 

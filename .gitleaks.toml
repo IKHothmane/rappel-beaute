@@ -1,0 +1,11 @@
+# Configuration Gitleaks : règles par défaut + une exception ciblée.
+# Les 7 résultats « generic-api-key » dans tests/ sont des constantes fictives de tests (vérifié : aucune valeur réelle).
+title = "rappel-beauty"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Constantes fictives des tests (règle generic-api-key seulement)"
+targetRules = ["generic-api-key"]
+paths = ['''(^|[\\/])tests[\\/].*\.test\.ts$''']

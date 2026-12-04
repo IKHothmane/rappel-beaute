@@ -3,8 +3,20 @@ import type { NextRequest } from "next/server";
 import { listWidgetFrameAncestors, normalizeWidgetOrigin } from "@/lib/db/assistant-session";
 import { publicRoute } from "@/lib/http/route-scope";
 
+/** JSON sûr dans un <script> inline : `</script>`, `<!--` et les séparateurs de ligne Unicode ne peuvent pas sortir de la chaîne. */
+function scriptSafeJson(value: unknown): string {
+  return JSON.stringify(value)
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e")
+    .replace(/&/g, "\\u0026")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+}
+
 export const GET = publicRoute(async function GET(request: NextRequest) {
-  const publicId = request.nextUrl.searchParams.get("publicId")?.trim() ?? "";
+  // L'identifiant est repris dans un <script> inline : seuls les caractères d'un identifiant de widget sont admis.
+  const requestedPublicId = request.nextUrl.searchParams.get("publicId")?.trim() ?? "";
+  const publicId = /^[A-Za-z0-9_-]{1,80}$/.test(requestedPublicId) ? requestedPublicId : "";
   const ancestors = publicId ? await listWidgetFrameAncestors(publicId) : [];
   const frameAncestors = ancestors
     .map((origin) => normalizeWidgetOrigin(origin))
@@ -94,7 +106,7 @@ export const GET = publicRoute(async function GET(request: NextRequest) {
     <footer>Le rendez-vous n'est enregistré qu'après confirmation.</footer>
   </main>
   <script>
-    const publicId = ${JSON.stringify(publicId)};
+    const publicId = ${scriptSafeJson(publicId)};
     const message = document.getElementById("message");
     const org = document.getElementById("org");
     function show(text, name) {

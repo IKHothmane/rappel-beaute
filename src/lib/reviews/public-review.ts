@@ -214,12 +214,20 @@ export async function listPublishedReviews(slug: string) {
   };
 }
 
+/**
+ * Signalement public (anonyme) d'un avis publié : il est enregistré pour modération (motif et date, visibles de
+ * l'institut) mais ne MASQUE PAS l'avis : le statut reste PUBLISHED. Sinon n'importe quel visiteur pourrait faire
+ * disparaître un avis légitime. Seul l'institut change le statut (moderateInstituteReview). Le premier signalement
+ * est conservé ; les suivants ne l'écrasent pas.
+ */
 export async function reportPublishedReview(slug: string, reviewId: string, reason: string) {
   const text = normalizeReviewComment(reason);
   if (text.length < 3 || text.length > 300) return false;
   const { rowCount } = await pool.query(
     `UPDATE "Review" r
-     SET status = 'REPORTED', "reportReason" = $3, "reportedAt" = NOW(), "updatedAt" = NOW()
+     SET "reportReason" = COALESCE(r."reportReason", $3),
+         "reportedAt" = COALESCE(r."reportedAt", NOW()),
+         "updatedAt" = NOW()
      FROM "Organization" o
      WHERE r.id = $2 AND r."organizationId" = o.id AND o.slug = $1 AND o.status = 'ACTIVE'
        AND r.status = 'PUBLISHED'`,

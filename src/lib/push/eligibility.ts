@@ -66,11 +66,33 @@ export function preferencesOnEnable(input: unknown): PushPreferences {
   };
 }
 
+/** Hôtes exacts des services push des navigateurs. */
+const PUSH_HOSTS = new Set(["fcm.googleapis.com", "updates.push.services.mozilla.com", "web.push.apple.com"]);
+/** Sous-domaines autorisés (le domaine nu n'est pas un service push). */
+const PUSH_HOST_SUFFIXES = [".push.services.mozilla.com", ".push.apple.com", ".notify.windows.com"];
+
+/** Plafond d'abonnements push actifs par cliente (appareils/navigateurs). */
+export const MAX_PUSH_SUBSCRIPTIONS_PER_CUSTOMER = 5;
+/** Durée maximale d'un envoi vers un service push. */
+export const PUSH_SEND_TIMEOUT_MS = 10_000;
+
+/**
+ * L'endpoint est une URL choisie par le navigateur de la cliente et appelée ensuite par le serveur : seules les
+ * URL https:// des services push connus sont acceptées (anti-SSRF). Pas d'adresse IP littérale, de port autre que
+ * 443 ni d'identifiants dans l'URL.
+ */
 export function validPushEndpoint(endpoint: unknown): endpoint is string {
   if (typeof endpoint !== "string" || endpoint.length < 20 || endpoint.length > 2000) return false;
+  // Antislash, espaces et caractères de contrôle : analysés différemment selon l'analyseur d'URL (WHATWG ou url.parse).
+  if (/[\\\s\u0000-\u001f\u007f]/.test(endpoint)) return false;
   try {
     const url = new URL(endpoint);
-    return url.protocol === "https:";
+    if (url.protocol !== "https:") return false;
+    if (url.username || url.password) return false;
+    if (url.port !== "" && url.port !== "443") return false;
+    const host = url.hostname.toLowerCase().replace(/\.$/, "");
+    if (!host || host.startsWith("[") || /^[\d.]+$/.test(host)) return false;
+    return PUSH_HOSTS.has(host) || PUSH_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix));
   } catch {
     return false;
   }

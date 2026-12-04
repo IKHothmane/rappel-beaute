@@ -270,20 +270,16 @@ describe.skipIf(!adminUrl)("Vérification en institut, session et carte permanen
     const customer = await testPool.query<{ phone: string; firstName: string; lastName: string }>(
       `SELECT c.phone, c."firstName", c."lastName" FROM "Customer" c JOIN "LoyaltyCard" lc ON lc."customerId" = c.id WHERE lc."publicToken" = $1`, [token]);
     expect(customer.rows[0]).toMatchObject({ phone, firstName: "Sara", lastName: "Alami" });
-    // Numéro déjà connu : la carte existante est retrouvée directement (autre appareil), sans modifier la fiche ni en créer une.
+    // Numéro déjà connu (Z-1) : aucune fiche récupérée, renommée ni rattachée, aucune session carte, aucun cookie.
     const known = await publicJoin(post(publicPath, { action: "enroll", token: joins[0], firstName: "Autre", lastName: "Personne", phone }));
-    expect(known.status).toBe(200);
-    expect(await known.json()).toMatchObject({ cardPath, recovered: true });
-    const otherDevice = cookieFrom(known, "session");
-    expect(redirectedTo(await scan(0, otherDevice))).toBe(`${SITE}${cardPath}`);
+    expect(known.status).toBe(409);
+    expect(await known.json()).toMatchObject({ code: "PHONE_ALREADY_KNOWN" });
+    expect(known.headers.get("set-cookie")).toBeNull();
     expect(Number((await testPool.query(`SELECT COUNT(*)::int AS n FROM "Customer" WHERE "organizationId" = $1`, [tenants[0]])).rows[0].n)).toBe(before + 1);
-    // Le nom saisi remplace celui de la fiche ; le numéro reste inchangé ; l'ancien nom est conservé dans l'audit.
     expect((await testPool.query(
       `SELECT c."firstName", c."lastName", c.phone FROM "Customer" c JOIN "LoyaltyCard" lc ON lc."customerId" = c.id WHERE lc."publicToken" = $1`, [token])).rows[0])
-      .toEqual({ firstName: "Autre", lastName: "Personne", phone });
-    const audit = await testPool.query<{ after: { renamedFrom?: { firstName: string; lastName: string } } }>(
-      `SELECT after FROM "AuditLog" WHERE "organizationId" = $1 AND action = 'LOYALTY_CARD_RECOVERED_BY_PHONE' ORDER BY "createdAt" DESC LIMIT 1`, [tenants[0]]);
-    expect(audit.rows[0].after.renamedFrom).toEqual({ firstName: "Sara", lastName: "Alami" });
+      .toEqual({ firstName: "Sara", lastName: "Alami", phone });
+    expect((await testPool.query(`SELECT 1 FROM "AuditLog" WHERE "organizationId" = $1 AND action = 'LOYALTY_CARD_RECOVERED_BY_PHONE'`, [tenants[0]])).rowCount).toBe(0);
     // Le même numéro dans un autre institut ne donne accès à rien : une nouvelle fiche y est créée.
     const elsewhere = await publicJoin(post(publicPath, { action: "enroll", token: joins[1], firstName: "Sara", lastName: "Alami", phone }));
     expect(elsewhere.status).toBe(201);

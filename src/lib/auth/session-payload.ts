@@ -7,8 +7,8 @@ import {
   type SessionUser,
 } from "./types";
 
-/** Métadonnées de session : `jti` (révocation) et `authAt` (durée absolue). Un ancien jeton n'a que `iat`. */
-function sessionMeta(payload: SessionPayload): { jti?: string; authAt: number } {
+/** Métadonnées de session : `jti` (révocation), `authAt` (durée absolue), `remember` (session navigateur). Un ancien jeton n'a que `iat`. */
+function sessionMeta(payload: SessionPayload): { jti?: string; authAt: number; remember?: false } {
   const authAt =
     typeof payload.authAt === "number" && Number.isFinite(payload.authAt) ? payload.authAt : payload.iat;
   return {
@@ -16,6 +16,8 @@ function sessionMeta(payload: SessionPayload): { jti?: string; authAt: number } 
       ? { jti: payload.jti }
       : {}),
     authAt: typeof authAt === "number" ? authAt : 0,
+    // Seule la valeur `false` compte : un jeton sans cette claim (tous les jetons existants) reste persistant.
+    ...(payload.remember === false ? { remember: false as const } : {}),
   };
 }
 

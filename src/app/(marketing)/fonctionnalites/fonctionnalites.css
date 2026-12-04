@@ -267,9 +267,9 @@
 }
 .fn-module {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(12, minmax(0, 1fr));
   align-items: center;
-  gap: var(--vt-space-20px);
+  gap: 0;
   min-height: 0;
   margin-top: var(--vt-space-16px);
   padding: var(--vt-space-20px) var(--vt-space-24px);
@@ -282,11 +282,28 @@
 .fn-module.is-reverse {
   background: linear-gradient(110deg, var(--vt-surface-pink), var(--vt-surface) 95%);
 }
-.fn-module.is-reverse .fn-copy {
-  order: 2;
+/* Le texte passe devant la capture : même rangée, colonnes qui se chevauchent. */
+.fn-module .fn-shot {
+  grid-column: 4 / 13;
+  grid-row: 1;
+}
+.fn-module .fn-copy {
+  grid-column: 1 / 6;
+  grid-row: 1;
+  position: relative;
+  z-index: 2;
+  padding: var(--vt-space-24px);
+  border: 1px solid #f1d7e3;
+  border-radius: var(--vt-size-22px);
+  background: #ffffffeb;
+  box-shadow: 0 18px 40px -22px #5a0f2e66;
+  backdrop-filter: blur(6px);
 }
 .fn-module.is-reverse .fn-shot {
-  order: 1;
+  grid-column: 1 / 10;
+}
+.fn-module.is-reverse .fn-copy {
+  grid-column: 8 / 13;
 }
 .fn-copy {
   display: grid;
@@ -344,7 +361,10 @@
   margin-top: var(--vt-size-3px);
 }
 .fn-module .fn-shot img {
-  max-height: var(--vt-size-300px);
+  width: 100%;
+  height: auto;
+  border-radius: var(--vt-size-14px, 14px);
+  filter: drop-shadow(0 18px 28px #5a0f2e33);
 }
 .fn-context {
   padding-block: var(--vt-space-20px);
@@ -434,6 +454,23 @@
     border-radius: 0.55rem;
   }
 }
+@media (max-width: 900px) {
+  .fn-module,
+  .fn-module.is-reverse {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fn-module .fn-shot,
+  .fn-module.is-reverse .fn-shot {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .fn-module .fn-copy,
+  .fn-module.is-reverse .fn-copy {
+    grid-column: 1;
+    grid-row: 2;
+    margin: calc(var(--vt-space-36px, 36px) * -1) var(--vt-space-12px, 12px) 0;
+  }
+}
 @media (max-width: 767px) {
   .fn-module {
     grid-template-columns: minmax(0, 1fr);
@@ -449,9 +486,6 @@
     width: 100%;
     max-width: var(--vt-size-600px);
     margin-inline: auto;
-  }
-  .fn-module .fn-shot img {
-    max-height: none;
   }
   .fn-hero-art {
     width: var(--vt-size-130px);

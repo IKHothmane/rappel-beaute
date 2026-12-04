@@ -6,8 +6,10 @@ import {
   Building2,
   CreditCard,
   Globe,
+  Headset,
   KeyRound,
   LogOut,
+  MessageCircle,
   UserRound,
   type LucideIcon,
 } from "lucide-react";
@@ -15,6 +17,7 @@ import { ROLE_LABEL, useCurrentUser, useSession } from "@/components/auth/sessio
 import { InstituteLogoField } from "@/components/settings/institute-logo-field";
 import { InstituteSettingsForm } from "@/components/settings/institute-settings-form";
 import { WebsiteOffersSection } from "@/components/settings/website-offers";
+import { SITE } from "@/lib/site";
 import { describeSubscription } from "@/lib/subscriptions/status-display";
 import type { SubscriptionDto } from "@/types/subscription";
 
@@ -54,6 +57,9 @@ export function SettingsPageView() {
   const initials = `${user.firstName[0] ?? ""}${user.lastName[0] ?? ""}`.toUpperCase() || "U";
   const canEditInstitute = user.role === "OWNER";
   const display = sub ? describeSubscription(sub) : null;
+  const supportWhatsappUrl = `https://wa.me/${SITE.phoneInternational.replace(/\D/g, "")}?text=${encodeURIComponent(
+    `Bonjour, je suis ${`${user.firstName} ${user.lastName}`.trim()}${user.orgName ? ` de l’institut ${user.orgName}` : ""}. J’ai besoin d’aide : `,
+  )}`;
 
   return (
     <div className="min-w-0 space-y-5 pb-10 text-[#261524]">
@@ -189,6 +195,35 @@ export function SettingsPageView() {
                 </p>
               </div>
             )}
+          </div>
+        </SettingsCard>
+
+        <SettingsCard
+          icon={Headset}
+          title="Support"
+          subtitle="Une question ? Écrivez-nous sur WhatsApp"
+        >
+          <div className="grid gap-4 sm:grid-cols-2 sm:items-end">
+            <div>
+              <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-[#887787]">
+                Numéro du support
+              </p>
+              <a
+                href={`tel:${SITE.phoneInternational}`}
+                className="block rounded-xl bg-[#FFF5F9] px-4 py-3 text-[15px] font-semibold text-[#261524] transition hover:bg-[#FCE7F1]"
+              >
+                {SITE.phone}
+              </a>
+            </div>
+            <a
+              href={supportWhatsappUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex h-12 items-center justify-center gap-2 rounded-xl bg-[#1FA855] text-[14px] font-semibold text-white transition hover:bg-[#188c46]"
+            >
+              <MessageCircle size={18} aria-hidden />
+              Envoyer un message WhatsApp
+            </a>
           </div>
         </SettingsCard>
       </div>

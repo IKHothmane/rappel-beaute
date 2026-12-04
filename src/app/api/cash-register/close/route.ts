@@ -32,6 +32,12 @@ export const POST = tenantRoute(async function POST(request: NextRequest) {
       if (error.message === "NO_OPEN_SESSION") {
         return NextResponse.json({ error: "Aucune caisse ouverte." }, { status: 400 });
       }
+      if (error.message === "REASON_REQUIRED") {
+        return NextResponse.json(
+          { error: "Un motif est obligatoire quand le comptage diffère du solde attendu." },
+          { status: 400 },
+        );
+      }
       if (error.message === "ALREADY_CLOSED") {
         return NextResponse.json({ error: "Caisse déjà fermée." }, { status: 409 });
       }

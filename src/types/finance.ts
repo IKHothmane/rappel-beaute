@@ -191,7 +191,8 @@ export type OpenCashInput = {
 
 export type CloseCashInput = {
   countedAmount: number;
-  reason: string;
+  /** Obligatoire seulement s'il y a un écart avec le solde attendu. */
+  reason?: string;
 };
 
 export type ManualCashTxnInput = {

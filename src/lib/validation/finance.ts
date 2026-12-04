@@ -43,12 +43,11 @@ export function validateCloseCash(
   raw: Record<string, unknown>,
 ): { ok: true; data: CloseCashInput } | { ok: false; errors: string[] } {
   const countedAmount = readMoney(raw.countedAmount);
+  // Le motif est facultatif quand le comptage correspond au solde attendu ; il reste obligatoire en cas
+  // d'écart, ce que seule la base peut trancher (solde calculé sous verrou) : voir closeCashRegister.
   const reason = readText(raw.reason);
-  const errors: string[] = [];
-  if (countedAmount === undefined) errors.push("countedAmount");
-  if (!reason) errors.push("reason");
-  if (errors.length) return { ok: false, errors };
-  return { ok: true, data: { countedAmount: countedAmount!, reason: reason! } };
+  if (countedAmount === undefined) return { ok: false, errors: ["countedAmount"] };
+  return { ok: true, data: { countedAmount, reason } };
 }
 
 export function validateManualCashTxn(

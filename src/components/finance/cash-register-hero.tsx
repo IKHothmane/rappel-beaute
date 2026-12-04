@@ -58,6 +58,7 @@ export function CashRegisterHero({
   canWrite,
   onClose,
   onOpen,
+  onWithdrawal,
   onSelectKpi,
   float = "",
   onFloatChange,
@@ -148,6 +149,20 @@ export function CashRegisterHero({
                 Gérez les encaissements, sorties et clôtures. Le rapprochement permet de vérifier le solde
                 réel et de clôturer la session.
               </p>
+
+              {isOpen && canWrite ? (
+                <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={onWithdrawal}
+                    className="inline-flex h-10 items-center gap-2 rounded-xl bg-white px-4 text-[13px] font-bold text-[#6B1438] shadow-sm transition hover:bg-pink-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <ArrowUpRight size={15} />
+                    Sortie de caisse
+                  </button>
+                </div>
+              ) : null}
             </div>
           </div>
 

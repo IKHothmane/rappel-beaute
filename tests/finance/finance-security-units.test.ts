@@ -125,6 +125,9 @@ describe("D-17 : bornes, arrondi et 400 explicite", () => {
     expect(validateRefund({ amount: 5, method: "CASH", idempotencyKey: "k".repeat(129) }).ok).toBe(false);
     expect(validateOpenCash({ openingFloat: -5 }).ok).toBe(false);
     expect(validateCloseCash({ countedAmount: 1e12, reason: "x" }).ok).toBe(false);
+    // Comptage aligné : le motif est facultatif (le serveur ne l'exige qu'en cas d'écart).
+    expect(validateCloseCash({ countedAmount: 120 })).toMatchObject({ ok: true, data: { countedAmount: 120 } });
+    expect(validateCloseCash({ reason: "x" }).ok).toBe(false);
     expect(validateManualCashTxn({ type: "CASH_OUT", amount: 0, reason: "x" }).ok).toBe(false);
     expect(validateCreatePayments({ appointmentId: "a", items: [{ amount: 1e9, method: "CASH" }] }).ok).toBe(false);
     expect(

@@ -151,7 +151,7 @@ export function AdminResourceCatalogView() {
                       imageUrl={item.imageUrl}
                       alt={RESOURCE_TYPE_LABEL[item.type]}
                       variant="thumb"
-                      className="h-full w-full object-cover"
+                      className="h-full w-full object-contain object-center"
                     />
                   ) : (
                     <div className="flex flex-col items-center gap-2 text-[#A55477]">

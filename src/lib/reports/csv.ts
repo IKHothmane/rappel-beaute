@@ -20,7 +20,12 @@ function row(values: unknown[]): string {
 
 export function financeToCsv(data: {
   meta: { organizationName: string; periodFrom: string; periodTo: string };
-  overview: { revenue: { value: number }; expenses: { value: number }; margin: { value: number }; averageTicket: { value: number } };
+  overview: {
+    revenue: { value: number };
+    expenses: { value: number } | null;
+    margin: { value: number } | null;
+    averageTicket: { value: number };
+  };
   revenue: { byPaymentMethod: { label: string; amount: number; count: number }[] };
   refunds: { count: number; amount: number };
 }): string {
@@ -30,8 +35,8 @@ export function financeToCsv(data: {
     "",
     row(["Indicateur", "Valeur (MAD)"]),
     row(["CA net", data.overview.revenue.value]),
-    row(["Dépenses", data.overview.expenses.value]),
-    row(["Marge", data.overview.margin.value]),
+    ...(data.overview.expenses ? [row(["Dépenses", data.overview.expenses.value])] : []),
+    ...(data.overview.margin ? [row(["Marge", data.overview.margin.value])] : []),
     row(["Panier moyen", data.overview.averageTicket.value]),
     "",
     row(["PAIEMENTS"]),

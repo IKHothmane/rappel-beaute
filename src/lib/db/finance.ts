@@ -412,6 +412,7 @@ export async function closeCashRegister(
     const expected = sums.balance;
     const difference =
       Math.round((input.countedAmount - expected) * 100) / 100;
+    if (difference !== 0 && !input.reason) throw new Error("REASON_REQUIRED");
 
     await client.query(
       `INSERT INTO "CashRegisterTransaction" (
@@ -422,7 +423,7 @@ export async function closeCashRegister(
         organizationId,
         open.id,
         0,
-        input.reason,
+        input.reason ?? null,
         userId,
         `close:${open.id}`,
       ],
@@ -439,7 +440,7 @@ export async function closeCashRegister(
            "closeReason" = $5,
            "updatedAt" = NOW()
        WHERE id = $6 AND "organizationId" = $7 AND status = 'OPEN'::"CashRegisterStatus"`,
-      [userId, input.countedAmount, expected, difference, input.reason, open.id, organizationId],
+      [userId, input.countedAmount, expected, difference, input.reason ?? null, open.id, organizationId],
     );
     if (closed.rowCount !== 1) throw new Error("ALREADY_CLOSED");
 

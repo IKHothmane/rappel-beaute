@@ -102,3 +102,6 @@ firebase-debug.log
 id_rsa*
 *service-account*.json
 /backups/
+
+# graphify (graphe généré localement)
+graphify-out/

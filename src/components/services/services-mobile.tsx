@@ -391,7 +391,7 @@ function MobileServiceCard({
             imageUrl={s.imageUrl}
             alt={s.name}
             variant="thumb"
-            className="h-16 w-16 shrink-0 rounded-xl object-cover"
+            className="h-16 w-16 shrink-0 rounded-xl bg-[#FFF5F9] object-contain"
           />
         ) : (
           <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-[#F6E3EF] text-primary">

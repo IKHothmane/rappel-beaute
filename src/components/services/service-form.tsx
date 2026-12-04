@@ -173,7 +173,7 @@ export function ServiceForm({
                     >
                       {thumb ? (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={thumb} alt="" className="h-8 w-8 rounded-lg object-cover" />
+                        <img src={thumb} alt="" className="h-8 w-8 rounded-lg bg-[#FFF5F9] object-contain" />
                       ) : (
                         <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#FCE9F4] text-[10px] font-bold text-primary">
                           {item.slice(0, 2).toUpperCase()}

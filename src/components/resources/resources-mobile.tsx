@@ -351,7 +351,7 @@ function ResourceCard({
           <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#FFD9DE] text-primary">
             {r.imageUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={r.imageUrl} alt="" className="h-full w-full object-cover" />
+              <img src={r.imageUrl} alt="" className="h-full w-full object-contain" />
             ) : (
               <Icon size={18} />
             )}

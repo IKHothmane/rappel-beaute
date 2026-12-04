@@ -157,7 +157,7 @@ export function AdminServiceCatalogView() {
                       imageUrl={item.imageUrl}
                       alt={item.name}
                       variant="thumb"
-                      className="h-full w-full object-cover"
+                      className="h-full w-full object-contain object-center"
                     />
                   ) : (
                     <div className="flex flex-col items-center gap-2 text-[#A55477]">

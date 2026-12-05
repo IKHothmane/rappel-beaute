@@ -137,7 +137,7 @@ export function AdminPlatformSettingsView() {
   const [legalAddress, setLegalAddress] = useState(
     "Boulevard d'Anfa, 20050 Casablanca, Maroc",
   );
-  const [replyTo, setReplyTo] = useState("conciergerie@rappelbeaute.ma");
+  const [replyTo, setReplyTo] = useState("rappelbeauty@gmail.com");
   const [footerLegal, setFooterLegal] = useState(
     "Rappel Beauté Prestige Maroc — Solution SaaS certifiée CNDP",
   );

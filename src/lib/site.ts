@@ -4,7 +4,7 @@ export const SITE = {
   url: "https://rappelbeauty.com",
   appUrl: "https://app.rappelbeauty.com",
   tagline: "Le logiciel de gestion pensé pour les instituts de beauté.",
-  email: "contact@rappelbeauty.com",
+  email: "rappelbeauty@gmail.com",
   phone: "06 91 56 72 46",
   phoneInternational: "+212691567246",
 } as const;

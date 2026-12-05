@@ -80,11 +80,11 @@ describe("notifyPeriodChange", () => {
   });
   const base = { subscriptionId: "sub1", action: "Période offerte de 30 jours", actorName: "Othmane" };
 
-  it("écrit au propriétaire puis envoie la copie à ikhlef.othmane@gmail.com", async () => {
+  it("écrit au propriétaire puis envoie la copie à rappelbeauty@gmail.com", async () => {
     fetchSub.mockResolvedValue(item("ACTIVE", "2026-12-30T00:00:00Z"));
     const out = await notifyPeriodChange({ ...base, before: snap("TRIAL", "2026-11-20T00:00:00Z") });
     expect(out).toMatchObject({ sentToOwner: true, sentToAdmin: true });
-    expect(send.mock.calls.map(([mail]) => mail.to)).toEqual(["sara@exemple.ma", "ikhlef.othmane@gmail.com"]);
+    expect(send.mock.calls.map(([mail]) => mail.to)).toEqual(["sara@exemple.ma", "rappelbeauty@gmail.com"]);
   });
 
   it("n'envoie rien si ni la date ni le statut n'ont changé (prix ou paiement)", async () => {

@@ -23,15 +23,15 @@ describe("e-mail à l'équipe à chaque fin d'essai", () => {
     query.mockImplementation(async (sql: string) => (/FROM "Subscription"/.test(sql) ? { rows } : { rows: [], rowCount: inserted }));
   }
 
-  it("écrit à ikhlef.othmane@gmail.com en plus du propriétaire", async () => {
+  it("écrit à rappelbeauty@gmail.com en plus du propriétaire", async () => {
     mockDb([row("2026-11-21T09:00:00Z")]);
     const result = await sendTrialReminders({ now });
     expect(result).toMatchObject({ emailed: 1, adminNotified: 1 });
-    expect(TRIAL_END_NOTIFY_EMAIL).toBe("ikhlef.othmane@gmail.com");
+    expect(TRIAL_END_NOTIFY_EMAIL).toBe("rappelbeauty@gmail.com");
     const [client, admin] = send.mock.calls.map(([mail]) => mail);
     expect(client.to).toBe("sara@exemple.ma");
     expect(client.text).toContain("Donner mon avis");
-    expect(admin.to).toBe("ikhlef.othmane@gmail.com");
+    expect(admin.to).toBe("rappelbeauty@gmail.com");
     expect(admin.subject).toBe("Fin d'essai — Institut Royal");
     expect(admin.text).toContain("sara@exemple.ma");
     expect(admin.text).toContain("0612345678");

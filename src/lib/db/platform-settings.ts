@@ -93,7 +93,7 @@ const DEFAULT_PLATFORM_SETTINGS: PlatformSettingsData = {
   },
   email: {
     provider: "resend",
-    fromEmail: "support@rappelbeauty.com",
+    fromEmail: "rappelbeauty@gmail.com",
     fromName: "Rappel Beauty",
     transactional: true,
     support: true,

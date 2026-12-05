@@ -148,7 +148,7 @@ describe("notifications Web Push clientes", () => {
     const config = vapidPublicConfig({
       VAPID_PUBLIC_KEY: "cle-publique",
       VAPID_PRIVATE_KEY: "cle-privee-secrete",
-      VAPID_SUBJECT: "mailto:contact@rappelbeauty.com",
+      VAPID_SUBJECT: "mailto:rappelbeauty@gmail.com",
     });
     expect(config).toEqual({ configured: false, publicKey: null });
     expect(JSON.stringify(config)).not.toContain("cle-privee-secrete");
@@ -167,7 +167,7 @@ describe("notifications Web Push clientes", () => {
       vapidPublicConfig({
         VAPID_PUBLIC_KEY: publicKey,
         VAPID_PRIVATE_KEY: privateKey,
-        VAPID_SUBJECT: "mailto:contact@rappelbeauty.com",
+        VAPID_SUBJECT: "mailto:rappelbeauty@gmail.com",
       }).publicKey,
     ).toBe(publicKey);
   });

@@ -17,7 +17,7 @@ describe("E-mail de notification inscription professionnelle", () => {
       logoName: "logo.png",
     });
 
-    expect(PROFESSIONAL_SIGNUP_NOTIFY_EMAIL).toBe("ikhlef.othmane@gmail.com");
+    expect(PROFESSIONAL_SIGNUP_NOTIFY_EMAIL).toBe("rappelbeauty@gmail.com");
     expect(mail.subject).toContain("Institut Lumière");
     expect(mail.text).toContain("Amina Benali");
     expect(mail.text).toContain("amina@institut.ma");

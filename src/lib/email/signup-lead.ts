@@ -1,6 +1,6 @@
 import { SITE } from "@/lib/site";
 
-export const PROFESSIONAL_SIGNUP_NOTIFY_EMAIL = "ikhlef.othmane@gmail.com";
+export const PROFESSIONAL_SIGNUP_NOTIFY_EMAIL = "rappelbeauty@gmail.com";
 
 function escapeHtml(value: string): string {
   return value

@@ -12,7 +12,7 @@
 - Données : chaque institut dispose de son propre espace, avec des accès contrôlés par rôles.
 - Rappel Beauty n'est pas une marketplace. Chaque institut publie sa propre page de réservation.
 - Pas de photos clientes dans les fiches clientes (version actuelle).
-- Contact : contact@rappelbeauty.com, +212 6 91 56 72 46.
+- Contact : rappelbeauty@gmail.com, +212 6 91 56 72 46.
 
 ## Pages principales
 

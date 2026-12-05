@@ -105,3 +105,6 @@ id_rsa*
 
 # graphify (graphe généré localement)
 graphify-out/
+
+# Vidéos/captures de la pub Instagram (générées par scripts/promo, volumineuses)
+/instagram-launch/

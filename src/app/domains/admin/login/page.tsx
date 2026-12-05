@@ -82,7 +82,7 @@ export default function AdminLoginPage() {
                     className="w-full rounded-xl border border-line bg-white/90 py-3 pl-11 pr-4 text-sm text-ink outline-none transition-all placeholder:text-ink/30 focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/20"
                     id="admin-email"
                     name="email"
-                    placeholder="admin@rappelbeauty.com"
+                    placeholder="rappelbeauty@gmail.com"
                     required
                     type="email"
                   />

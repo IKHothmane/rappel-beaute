@@ -252,17 +252,18 @@ export function AdminProspectsView({ initialData = null }: { initialData?: Prosp
   }
 
   /** Envoi direct de l'e-mail commercial aux lignes cochées : une seule confirmation, pas de fenêtre de rédaction. */
-  async function sendNow() {
+  async function sendNow(template: "commercial" | "simple") {
     if (sendingNowRef.current) return;
     const recipients = emailRecipients(selected.values());
     if (recipients.length === 0) return;
     const plural = recipients.length > 1 ? "s" : "";
-    if (!window.confirm(`Envoyer l'e-mail commercial à ${recipients.length} prospect${plural} maintenant ? L'envoi ne peut pas être annulé.`)) return;
+    const label = template === "simple" ? "le message texte simple" : "l'e-mail commercial";
+    if (!window.confirm(`Envoyer ${label} à ${recipients.length} prospect${plural} maintenant ? L'envoi ne peut pas être annulé.`)) return;
     sendingNowRef.current = true;
     setSendingNow(true);
     setNotice(null);
     try {
-      const result = await sendProspectsEmail({ ids: recipients.map((p) => p.id), template: "commercial" });
+      const result = await sendProspectsEmail({ ids: recipients.map((p) => p.id), template });
       onEmailSent(result);
       if (result.stopped) setNotice({ tone: "error", text: result.stopped });
     } catch (e) {
@@ -406,7 +407,7 @@ export function AdminProspectsView({ initialData = null }: { initialData?: Prosp
         <ProspectsSelectionBar
           selected={Array.from(selected.values())}
           sending={sendingNow}
-          onSendNow={() => void sendNow()}
+          onSendNow={(template) => void sendNow(template)}
           onCompose={(trigger) => {
             returnFocusRef.current = trigger;
             setEmailOpen(true);

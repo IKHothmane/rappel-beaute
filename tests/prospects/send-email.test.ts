@@ -132,6 +132,21 @@ describe("POST /api/admin/prospects/send-email", () => {
     expect(mail.headers["List-Unsubscribe-Post"]).toBe("List-Unsubscribe=One-Click");
   });
 
+  it("modèle « texte simple » : court, sans image ni bouton, signé e-mail et téléphone, avec désinscription", async () => {
+    expect(parseProspectEmailRequest({ ids: [A], template: "simple" })).toMatchObject({ ok: true, value: { template: "simple" } });
+    h.targets.mockResolvedValue([{ id: A, name: "Salon <A>", email: "a@exemple.ma" }]);
+    const res = await POST(post({ ids: [A], template: "simple" }));
+    expect((await res.json()).sent).toBe(1);
+    const mail = h.send.mock.calls[0][0];
+    expect(mail.subject).toBe("Rappel Beauty pour Salon <A> ?");
+    expect(mail.html).not.toContain("<img");
+    expect(mail.html).not.toContain("border-radius");
+    expect(mail.html).not.toContain("Salon <A>");
+    for (const part of ["rappelbeauty@gmail.com", "06 91 56 72 46", "15 jours", "STOP"]) expect(mail.text).toContain(part);
+    expect(mail.text).toContain("prospect-unsubscribe");
+    expect(mail.headers["List-Unsubscribe"]).toContain("prospect-unsubscribe");
+  });
+
   it("503 explicite (et aucun envoi) quand la migration des campagnes n'est pas appliquée", async () => {
     h.targets.mockResolvedValue([{ id: A, name: "Salon A", email: "a@exemple.ma" }]);
     h.suppressed.mockRejectedValue(Object.assign(new Error("relation does not exist"), { code: "42P01" }));

@@ -140,6 +140,7 @@ describe("helpers prospects", () => {
     expect(whatsappHref("0600000000")).toBe("https://wa.me/212600000000");
     expect(whatsappHref(null)).toBeNull();
     expect(whatsappHref("12")).toBeNull();
+    expect(whatsappHref("0600000000", "Salut & bienvenue")).toBe("https://wa.me/212600000000?text=Salut%20%26%20bienvenue");
     expect(telHref("+212600000000")).toBe("tel:+212600000000");
   });
 
@@ -188,14 +189,14 @@ describe("balisage de la page Prospects", () => {
     }),
   ];
 
-  it("tableau et cartes : liens tel:, WhatsApp sans texte, mailto:, site externe sûr, carte OSM", () => {
+  it("tableau et cartes : liens tel:, WhatsApp avec message de présentation, mailto:, site externe sûr, carte OSM", () => {
     for (const html of [
       renderToStaticMarkup(<ProspectsTable items={items} savingIds={new Set()} onStatusChange={noop} onOpenDetails={noop} />),
       renderToStaticMarkup(<ProspectsCards items={items} savingIds={new Set()} onStatusChange={noop} onOpenDetails={noop} />),
     ]) {
       expect(html).toContain('href="tel:+212600000000"');
-      expect(html).toContain('href="https://wa.me/212600000000"');
-      expect(html).not.toContain("text=");
+      expect(html).toContain('href="https://wa.me/212600000000?text=Bonjour%20');
+      expect(html).toContain("470%20DH%2Fmois");
       expect(html).toContain('href="mailto:contact@example.invalid"');
       expect(html).toContain('href="https://salon.example.invalid/"');
       expect(html).toContain('rel="noopener noreferrer"');

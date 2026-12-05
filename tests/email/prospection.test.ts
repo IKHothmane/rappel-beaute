@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildProspectionEmail, personalize } from "@/lib/email/prospection";
+import { buildProspectionEmail, buildSimpleProspectionEmail, personalize } from "@/lib/email/prospection";
 
 const base = { institut: "Institut Royal", unsubscribeUrl: "https://app.exemple/api/public/prospect-unsubscribe/?t=abc" };
 
@@ -38,6 +38,14 @@ describe("e-mail commercial de prospection", () => {
     expect(mail.html).toContain("&lt;img src=x onerror=1&gt;");
     expect(mail.html).toContain("<br>");
     expect(personalize("a {NOM} b { nom }", "X")).toBe("a X b X");
+  });
+
+  it("affiche l'e-mail et le téléphone de Rappel Beauty en pied de message", () => {
+    const { html, text } = buildProspectionEmail(base);
+    for (const out of [html, text]) {
+      expect(out).toContain("rappelbeauty@gmail.com");
+      expect(out).toContain("06 91 56 72 46");
+    }
   });
 
   it("échappe le contenu éditable (titre, accroche, bouton)", () => {

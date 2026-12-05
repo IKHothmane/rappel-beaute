@@ -10,7 +10,7 @@ import { unsubscribeHeaders } from "@/lib/prospects/campaigns/send";
 import { unsubscribeUrlFor } from "@/lib/prospects/campaigns/token";
 import { logger } from "@/lib/logger";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { buildProspectionEmail } from "@/lib/email/prospection";
+import { buildProspectionEmail, buildSimpleProspectionEmail } from "@/lib/email/prospection";
 import { parseProspectEmailRequest, renderProspectEmail } from "@/lib/prospects/email";
 import { MIGRATION_MISSING_MESSAGE, isMissingTableError } from "@/lib/prospects/campaigns/http";
 import { logProspectFailure, SMALL_BODY_MAX_BYTES } from "@/lib/prospects/http";
@@ -117,7 +117,9 @@ export const POST = platformRoute(async (request: NextRequest) => {
       try {
         const unsubscribeUrl = unsubscribeUrlFor(item.email);
         const mail =
-          template === "commercial"
+          template === "simple"
+            ? buildSimpleProspectionEmail({ institut: item.name, unsubscribeUrl, origin: SITE.url })
+            : template === "commercial"
             ? buildProspectionEmail({
                 institut: item.name,
                 unsubscribeUrl,

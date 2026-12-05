@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2, Mail, PenLine, X } from "lucide-react";
+import { FileText, Loader2, Mail, PenLine, X } from "lucide-react";
 import { PROSPECT_EMAIL_MAX_RECIPIENTS, isPlausibleEmail, type Prospect } from "@/lib/admin/prospects-client";
 import { cn } from "@/lib/utils";
 import { btnPrimary, btnSecondary } from "./prospect-styles";
@@ -21,8 +21,8 @@ export function ProspectsSelectionBar({
   sending = false,
 }: {
   selected: Prospect[];
-  /** Envoi direct de l'e-mail commercial standard, sans fenêtre de rédaction. */
-  onSendNow: () => void;
+  /** Envoi direct d'un modèle prêt à l'emploi, sans fenêtre de rédaction. */
+  onSendNow: (template: "commercial" | "simple") => void;
   /** Ouvre la fenêtre pour écrire un message personnalisé. */
   onCompose: (trigger: HTMLElement) => void;
   onClear: () => void;
@@ -51,10 +51,20 @@ export function ProspectsSelectionBar({
           className={cn(btnPrimary, "col-span-2 sm:col-span-1")}
           disabled={withEmail === 0 || tooMany || sending}
           aria-busy={sending || undefined}
-          onClick={onSendNow}
+          onClick={() => onSendNow("commercial")}
         >
           {sending ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden /> : <Mail className="h-4 w-4" aria-hidden />}
           {sending ? "Envoi en cours…" : "Envoyer un e-mail"}
+        </button>
+        <button
+          type="button"
+          className={btnSecondary}
+          disabled={withEmail === 0 || tooMany || sending}
+          title="Court message sans image ni bouton, signé avec l'e-mail et le téléphone de Rappel Beauty"
+          onClick={() => onSendNow("simple")}
+        >
+          <FileText className="h-4 w-4" aria-hidden />
+          Texte simple
         </button>
         <button type="button" className={btnSecondary} disabled={withEmail === 0 || tooMany || sending} onClick={(e) => onCompose(e.currentTarget)}>
           <PenLine className="h-4 w-4" aria-hidden />

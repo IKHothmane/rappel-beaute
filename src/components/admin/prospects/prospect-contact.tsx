@@ -9,6 +9,7 @@ import {
   telHref,
   websiteLabel,
   whatsappHref,
+  PROSPECT_WHATSAPP_MESSAGE,
   type Prospect,
   type ProspectCategory,
   type ProspectStatus,
@@ -92,16 +93,16 @@ export function ProspectMapLink({ prospect, className }: { prospect: Prospect; c
 const linkCls =
   "rounded-sm text-slate-800 hover:text-[#2F52B8] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3B63D6]";
 
-/** WhatsApp : ouvre seulement la conversation (aucun message prérempli). */
+/** WhatsApp : ouvre la conversation avec le message de présentation prérempli ; l'envoi reste manuel. */
 export function WhatsAppLink({ prospect, compact = false }: { prospect: Prospect; compact?: boolean }) {
-  const href = whatsappHref(prospect.phone);
+  const href = whatsappHref(prospect.phone, PROSPECT_WHATSAPP_MESSAGE);
   if (!href) return null;
   return (
     <a
       href={href}
       {...EXTERNAL}
-      aria-label={`Ouvrir la conversation WhatsApp avec ${prospect.name} (nouvel onglet)`}
-      title="Ouvre la conversation WhatsApp, sans message prérempli"
+      aria-label={`Ouvrir WhatsApp avec ${prospect.name}, message de présentation prérempli (nouvel onglet)`}
+      title="Ouvre WhatsApp avec le message de présentation prérempli ; vous appuyez sur Envoyer"
       className={cn(
         "inline-flex shrink-0 items-center justify-center gap-1 rounded-lg bg-emerald-50 font-semibold text-emerald-800 ring-1 ring-emerald-200 transition hover:bg-emerald-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600",
         compact ? "h-7 px-2 text-[11px]" : "h-11 px-3 text-sm",

@@ -47,6 +47,45 @@ export function personalize(template: string, name: string): string {
 
 const money = (amount: number) => `${formatPrice(amount)} DH`;
 
+/** Objet du modèle « texte simple » (court, sans promesse commerciale ni prix). */
+export const SIMPLE_PROSPECTION_SUBJECT = "Rappel Beauty pour {nom} ?";
+
+/**
+ * Modèle « texte simple » : un court message de présentation, sans image ni bouton, signé avec l'e-mail et le
+ * téléphone de Rappel Beauty. Il ressemble à un message écrit à la main, ce qui le fait moins souvent classer
+ * dans l'onglet « Promotions » des messageries. Le lien de désinscription reste obligatoire.
+ */
+export function buildSimpleProspectionEmail(input: { institut: string; unsubscribeUrl: string; origin?: string }): {
+  subject: string;
+  html: string;
+  text: string;
+} {
+  const origin = (input.origin ?? SITE.url).replace(/\/$/, "");
+  const name = input.institut;
+  const subject = personalize(SIMPLE_PROSPECTION_SUBJECT, name).replace(/[\r\n]+/g, " ").trim();
+  const paragraphs = [
+    "Bonjour,",
+    `Je me permets de vous écrire car ${name.replace(/[\r\n]+/g, " ").trim()} fait partie des instituts et salons de beauté que nous avons repérés au Maroc.`,
+    `Rappel Beauty est un logiciel qui aide les professionnelles de la beauté à gérer leurs rendez-vous, leur caisse, leurs clientes et leur fidélité depuis un seul endroit. Vous pouvez l'essayer ${PUBLIC_OFFER.trialDays} jours gratuitement, sans carte bancaire et sans engagement.`,
+    `Si cela vous intéresse, répondez simplement à ce message ou contactez-nous au ${SITE.phone} (appel ou WhatsApp). Nous vous présentons le logiciel en quelques minutes.`,
+    "Cordialement,",
+  ];
+  const signature = [SITE.name, SITE.email, SITE.phone, origin.replace(/^https?:\/\//, "")];
+  const optOut = "Vous recevez ce message car votre établissement figure dans notre annuaire professionnel. Pour ne plus recevoir nos messages, répondez « STOP » ou utilisez le lien de désinscription.";
+
+  const p = (value: string) => `<p style="margin:0 0 14px;">${escapeHtml(value)}</p>`;
+  const html = `<!DOCTYPE html>
+<html lang="fr">
+  <body style="margin:0;padding:16px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;color:#222;">
+    ${paragraphs.map(p).join("\n    ")}
+    <p style="margin:0 0 22px;">${signature.map((l, i) => (i === 0 ? `<strong>${escapeHtml(l)}</strong>` : escapeHtml(l))).join("<br>")}</p>
+    <p style="margin:0;font-size:12px;line-height:1.5;color:#777;">${escapeHtml(optOut)} <a href="${escapeHtml(input.unsubscribeUrl)}" style="color:#777;">Se désinscrire</a></p>
+  </body>
+</html>`;
+  const text = [...paragraphs.flatMap((l) => [l, ""]), ...signature, "", "--", optOut, `Se désinscrire : ${input.unsubscribeUrl}`].join("\n");
+  return { subject, html, text };
+}
+
 export type BuildProspectionEmailInput = {
   /** Nom du prospect : remplace `{nom}` partout. */
   institut: string;
@@ -178,7 +217,7 @@ export function buildProspectionEmail(input: BuildProspectionEmailInput): { subj
                 <p style="margin:0;border-top:1px solid ${COLORS.line};padding-top:14px;font-size:12px;line-height:1.6;color:${COLORS.muted};">
                   Vous recevez ce message car votre établissement figure dans notre annuaire professionnel des instituts et salons de beauté au Maroc.
                   Pour ne plus recevoir nos messages, <a href="${escapeHtml(input.unsubscribeUrl)}" style="color:${COLORS.muted};text-decoration:underline;">cliquez ici pour vous désinscrire</a>
-                  ou répondez « STOP ».<br>${escapeHtml(SITE.name)} · Maroc · ${escapeHtml(SITE.email)}
+                  ou répondez « STOP ».<br>${escapeHtml(SITE.name)} · Maroc · ${escapeHtml(SITE.email)} · ${escapeHtml(SITE.phone)}
                 </p>
               </td>
             </tr>
@@ -206,7 +245,7 @@ export function buildProspectionEmail(input: BuildProspectionEmailInput): { subj
     `Guide d'utilisation (26 pages illustrées) : ${guideUrl}`,
     "",
     "--",
-    `${SITE.name} · Maroc · ${SITE.email}`,
+    `${SITE.name} · Maroc · ${SITE.email} · ${SITE.phone}`,
     "Vous recevez ce message car votre établissement figure dans notre annuaire professionnel.",
     `Pour ne plus recevoir nos messages : ${input.unsubscribeUrl} (ou répondez « STOP »).`,
   ].join("\n");

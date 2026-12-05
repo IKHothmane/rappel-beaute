@@ -6,8 +6,10 @@ export const PROSPECT_EMAIL_MAX_RECIPIENTS = 100;
 export const PROSPECT_EMAIL_SUBJECT_MAX = 150;
 export const PROSPECT_EMAIL_MESSAGE_MAX = 5000;
 
-/** "commercial" : e-mail commercial standard (sans rédaction) ; sinon objet et message libres. */
-export type ProspectEmailRequest = { ids: string[]; template: "commercial" | null; subject: string; message: string };
+/** Modèles prêts à l'emploi (sans rédaction) ; sans modèle, objet et message libres. */
+export const PROSPECT_EMAIL_TEMPLATES = ["commercial", "simple"] as const;
+export type ProspectEmailTemplate = (typeof PROSPECT_EMAIL_TEMPLATES)[number];
+export type ProspectEmailRequest = { ids: string[]; template: ProspectEmailTemplate | null; subject: string; message: string };
 
 export type ProspectEmailParse = { ok: true; value: ProspectEmailRequest } | { ok: false; error: string };
 
@@ -20,8 +22,11 @@ export function parseProspectEmailRequest(body: Record<string, unknown>): Prospe
     return { ok: false, error: `Maximum ${PROSPECT_EMAIL_MAX_RECIPIENTS} destinataires par envoi.` };
   }
   if (!ids.every(isProspectId)) return { ok: false, error: "Sélection invalide." };
-  if (body.template === "commercial") return { ok: true, value: { ids: ids as string[], template: "commercial", subject: "", message: "" } };
-  if (body.template !== undefined && body.template !== null) return { ok: false, error: "Modèle inconnu." };
+  if (body.template !== undefined && body.template !== null) {
+    const template = PROSPECT_EMAIL_TEMPLATES.find((t) => t === body.template);
+    if (!template) return { ok: false, error: "Modèle inconnu." };
+    return { ok: true, value: { ids: ids as string[], template, subject: "", message: "" } };
+  }
 
   const subject = typeof body.subject === "string" ? body.subject.replace(/[\r\n]+/g, " ").trim() : "";
   if (!subject) return { ok: false, error: "L'objet est obligatoire." };
@@ -63,12 +68,13 @@ export function renderProspectEmail(opts: { subject: string; message: string; na
         <td>
           <p style="margin:0 0 16px;font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:#b0894d;">${escapeHtml(SITE.name)}</p>
           <div style="font-size:15px;line-height:1.6;">${escapeHtml(message).replace(/\n/g, "<br>")}</div>
+          <p style="margin:16px 0 0;font-size:13px;line-height:1.5;color:#1f1a17;">${escapeHtml(SITE.name)}<br>${escapeHtml(SITE.email)}<br>${escapeHtml(SITE.phone)}</p>
           <p style="margin:24px 0 0;border-top:1px solid #eee;padding-top:14px;font-size:12px;line-height:1.5;color:#6b635e;">${escapeHtml(OPT_OUT)}${opts.unsubscribeUrl ? ` <a href="${escapeHtml(opts.unsubscribeUrl)}" style="color:#6b635e;text-decoration:underline;">Se désinscrire</a>` : ""}</p>
         </td>
       </tr>
     </table>
   </body>
 </html>`;
-  const text = `${message}\n\n--\n${SITE.name}\n${OPT_OUT}${opts.unsubscribeUrl ? `\nSe désinscrire : ${opts.unsubscribeUrl}` : ""}`;
+  const text = `${message}\n\n${SITE.name}\n${SITE.email}\n${SITE.phone}\n\n--\n${OPT_OUT}${opts.unsubscribeUrl ? `\nSe désinscrire : ${opts.unsubscribeUrl}` : ""}`;
   return { subject, html, text };
 }

@@ -212,11 +212,30 @@ export function telHref(phone: string | null | undefined): string | null {
   return `tel:${trimmed.startsWith("+") ? "+" : ""}${digits}`;
 }
 
+/** Message de présentation prêt à envoyer par WhatsApp (l'équipe appuie elle-même sur « Envoyer »). */
+export const PROSPECT_WHATSAPP_MESSAGE = `Bonjour 👋
+
+Nous vous présentons *Rappel Beauty*, le logiciel de gestion dédié aux instituts de beauté et salons de coiffure au Maroc. 🇲🇦
+
+Simplifiez votre quotidien : rendez-vous, réservation en ligne, rappels WhatsApp, fidélité, clientes, personnel, caisse, stock et statistiques.
+
+✨ Gagnez du temps, fidélisez vos clientes et développez votre activité.
+
+💰 *470 DH/mois seulement.*
+🎁 *15 jours d'essai gratuit.*
+Sans engagement et sans carte bancaire.
+
+🌐 https://rappelbeauty.com/
+
+Seriez-vous intéressé par une démonstration gratuite du logiciel ?
+
+*L'équipe Rappel Beauty*`;
+
 /**
- * Conversation WhatsApp (wa.me) sans message prérempli : ouvre seulement la discussion.
+ * Conversation WhatsApp (wa.me) : ouvre la discussion, avec `message` prérempli s'il est fourni (jamais envoyé seul).
  * Le téléphone est attendu en E.164 ; un numéro national marocain (06…, 07…, 05…) est converti en 212….
  */
-export function whatsappHref(phone: string | null | undefined): string | null {
+export function whatsappHref(phone: string | null | undefined, message?: string): string | null {
   if (!phone) return null;
   let digits = phone.replace(/\D/g, "");
   if (!phone.trim().startsWith("+") && digits.startsWith("0") && digits.length === 10) {
@@ -224,7 +243,7 @@ export function whatsappHref(phone: string | null | undefined): string | null {
   }
   if (digits.startsWith("00")) digits = digits.slice(2);
   if (digits.length < 8 || digits.length > 15) return null;
-  return `https://wa.me/${digits}`;
+  return `https://wa.me/${digits}${message ? `?text=${encodeURIComponent(message)}` : ""}`;
 }
 
 const EMAIL_RE = /^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+\.[^\s@<>()[\]\\,;:"]{2,}$/;
@@ -387,7 +406,7 @@ export function updateProspect(id: string, patch: { status?: ProspectStatus; not
   });
 }
 
-export type ProspectEmailInput = { ids: string[] } & ({ template: "commercial" } | { subject: string; message: string });
+export type ProspectEmailInput = { ids: string[] } & ({ template: "commercial" | "simple" } | { subject: string; message: string });
 
 export type ProspectEmailResult = {
   requested: number;

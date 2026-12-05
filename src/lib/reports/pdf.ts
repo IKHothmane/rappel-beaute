@@ -24,8 +24,12 @@ export async function financeToPdf(data: FinanceReport): Promise<Buffer> {
   doc.fontSize(12).text("Résumé", { underline: true });
   doc.fontSize(10);
   doc.text(`CA net       ${data.overview.revenue.value.toLocaleString("fr-MA")} MAD`);
-  doc.text(`Dépenses     ${data.overview.expenses.value.toLocaleString("fr-MA")} MAD`);
-  doc.text(`Marge        ${data.overview.margin.value.toLocaleString("fr-MA")} MAD`);
+  if (data.overview.expenses) {
+    doc.text(`Dépenses     ${data.overview.expenses.value.toLocaleString("fr-MA")} MAD`);
+  }
+  if (data.overview.margin) {
+    doc.text(`Marge        ${data.overview.margin.value.toLocaleString("fr-MA")} MAD`);
+  }
   doc.text(`Panier moyen ${data.overview.averageTicket.value.toLocaleString("fr-MA")} MAD`);
   doc.moveDown();
 

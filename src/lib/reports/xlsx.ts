@@ -10,8 +10,8 @@ export async function financeToXlsx(data: FinanceReport): Promise<Buffer> {
   summary.addRow(["Période", `${data.meta.periodFrom} → ${data.meta.periodTo}`]);
   summary.addRow([]);
   summary.addRow(["CA net", data.overview.revenue.value]);
-  summary.addRow(["Dépenses", data.overview.expenses.value]);
-  summary.addRow(["Marge", data.overview.margin.value]);
+  if (data.overview.expenses) summary.addRow(["Dépenses", data.overview.expenses.value]);
+  if (data.overview.margin) summary.addRow(["Marge", data.overview.margin.value]);
   summary.addRow(["Panier moyen", data.overview.averageTicket.value]);
 
   const payments = wb.addWorksheet("Paiements");
@@ -24,10 +24,12 @@ export async function financeToXlsx(data: FinanceReport): Promise<Buffer> {
   refunds.addRow(["Nombre", data.refunds.count]);
   refunds.addRow(["Montant (MAD)", data.refunds.amount]);
 
-  const margin = wb.addWorksheet("Marge");
-  margin.addRow(["CA net", data.overview.revenue.value]);
-  margin.addRow(["Dépenses", data.overview.expenses.value]);
-  margin.addRow(["Marge", data.overview.margin.value]);
+  if (data.overview.expenses || data.overview.margin) {
+    const margin = wb.addWorksheet("Marge");
+    margin.addRow(["CA net", data.overview.revenue.value]);
+    if (data.overview.expenses) margin.addRow(["Dépenses", data.overview.expenses.value]);
+    if (data.overview.margin) margin.addRow(["Marge", data.overview.margin.value]);
+  }
 
   const buf = await wb.xlsx.writeBuffer();
   return Buffer.from(buf);

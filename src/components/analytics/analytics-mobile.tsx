@@ -31,6 +31,7 @@ import { formatMad, formatPct } from "@/modules/analytics/service";
 export function AnalyticsMobile(vm: AnalyticsViewModel) {
   const palette = useStaffPalette();
   const ov = vm.overview;
+  const margin = ov?.margin;
   const topServices = vm.services.slice(0, 4);
   const topStaff = [...vm.staff].sort((a, b) => b.revenue - a.revenue).slice(0, 4);
   const presetLabel = ANALYTICS_PRESETS.find((p) => p.value === vm.preset)?.label ?? vm.periodLabel;
@@ -192,12 +193,12 @@ export function AnalyticsMobile(vm: AnalyticsViewModel) {
           label="Marge Net"
           icon={<Landmark className="h-4 w-4" />}
           iconClass="text-primary-container"
-          value={vm.loading || !ov ? "—" : ov.margin.value.toLocaleString("fr-MA")}
+          value={vm.loading || !margin ? "—" : margin.value.toLocaleString("fr-MA")}
           unit="DH"
-          delta={!vm.loading && ov ? formatPct(ov.margin.changePercent) : null}
-          tone={ov?.margin.changePercent ?? null}
+          delta={!vm.loading && margin ? formatPct(margin.changePercent) : null}
+          tone={margin?.changePercent ?? null}
           foot={
-            vm.pnl.marginRate != null
+            vm.pnl?.marginRate != null
               ? `Taux ${vm.pnl.marginRate.toLocaleString("fr-MA")} %`
               : "Résultat"
           }
@@ -215,7 +216,7 @@ export function AnalyticsMobile(vm: AnalyticsViewModel) {
         compact
       />
 
-      <PnlCard pnl={vm.pnl} loading={vm.loading} />
+      {vm.pnl ? <PnlCard pnl={vm.pnl} loading={vm.loading} /> : null}
 
       {/* Top services */}
       <section className="rounded-xl bg-surface-container-lowest p-4 shadow-sm">

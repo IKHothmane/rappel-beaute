@@ -35,6 +35,7 @@ import { formatMad, formatPct } from "@/modules/analytics/service";
 export function AnalyticsDesktop({ vm }: { vm: AnalyticsViewModel }) {
   const palette = useStaffPalette();
   const ov = vm.overview;
+  const margin = ov?.margin;
   const topServices = vm.services.slice(0, 4);
   const topStaff = [...vm.staff].sort((a, b) => b.revenue - a.revenue).slice(0, 4);
   const presetLabel = ANALYTICS_PRESETS.find((p) => p.value === vm.preset)?.label ?? vm.periodLabel;
@@ -202,12 +203,12 @@ export function AnalyticsDesktop({ vm }: { vm: AnalyticsViewModel }) {
           label="Bénéfice net"
           icon={<Landmark className="h-5 w-5" />}
           iconClass="text-primary-container"
-          value={vm.loading || !ov ? "—" : ov.margin.value.toLocaleString("fr-MA")}
+          value={vm.loading || !margin ? "—" : margin.value.toLocaleString("fr-MA")}
           unit="MAD"
-          delta={!vm.loading && ov ? formatPct(ov.margin.changePercent) : null}
-          tone={ov?.margin.changePercent ?? null}
+          delta={!vm.loading && margin ? formatPct(margin.changePercent) : null}
+          tone={margin?.changePercent ?? null}
           spark={sparkValues}
-          valueNegative={Boolean(ov && ov.margin.value < 0)}
+          valueNegative={Boolean(margin && margin.value < 0)}
         />
       </section>
 
@@ -221,7 +222,7 @@ export function AnalyticsDesktop({ vm }: { vm: AnalyticsViewModel }) {
         staff={vm.staff}
       />
 
-      <PnlCard pnl={vm.pnl} loading={vm.loading} />
+      {vm.pnl ? <PnlCard pnl={vm.pnl} loading={vm.loading} /> : null}
 
       {/* Top services / Staff / Affluence */}
       <section className="grid grid-cols-1 gap-4 lg:grid-cols-3">

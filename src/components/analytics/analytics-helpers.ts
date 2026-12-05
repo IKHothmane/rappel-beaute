@@ -136,7 +136,7 @@ export function buildHealthScore(opts: {
   staff: StaffAnalyticsRow[];
 }): HealthScore {
   const marginRate =
-    opts.overview && opts.overview.revenue.value > 0
+    opts.overview?.margin && opts.overview.revenue.value > 0
       ? (opts.overview.margin.value / opts.overview.revenue.value) * 100
       : null;
   const finance = marginRate != null ? clampScore(marginRate) : null;
@@ -255,7 +255,7 @@ export function buildAnalyticsInsight(opts: {
   if (cancelled > 0) {
     monitors.push({ tone: "warn", text: `${cancelled} annulation${cancelled > 1 ? "s" : ""} sur la période` });
   }
-  if (opts.overview && opts.overview.revenue.value > 0) {
+  if (opts.overview?.margin && opts.overview.revenue.value > 0) {
     const m = Math.round((opts.overview.margin.value / opts.overview.revenue.value) * 1000) / 10;
     monitors.push({ tone: "ok", text: `Marge d'exploitation : ${m.toLocaleString("fr-MA")} %` });
   }
@@ -310,11 +310,13 @@ export type PnlExpress = {
 export function buildPnlExpress(
   overview: AnalyticsOverview | null,
   staff: StaffAnalyticsRow[],
-): PnlExpress {
+): PnlExpress | null {
+  if (overview && (!overview.expenses || !overview.margin)) return null;
+
   const net = overview?.revenue.value ?? 0;
-  const expenses = overview?.expenses.value ?? 0;
+  const expenses = overview?.expenses?.value ?? 0;
   const commissions = staff.reduce((s, r) => s + r.commission, 0);
-  const result = overview?.margin.value ?? net - expenses;
+  const result = overview?.margin?.value ?? 0;
   const base = Math.max(net, 1);
   return {
     net,
@@ -412,7 +414,7 @@ export type AnalyticsViewModel = {
   insight: AnalyticsInsight;
   health: HealthScore;
   weekly: WeeklyBar[];
-  pnl: PnlExpress;
+  pnl: PnlExpress | null;
   presence: number | null;
   occupation: number | null;
   avgMargin: number | null;

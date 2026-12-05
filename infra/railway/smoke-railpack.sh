@@ -56,6 +56,7 @@ docker exec "$redis" redis-cli ping | grep -Fx PONG
 db_url='postgresql://postgres:ephemeral-railpack@postgres:5432/railpack_smoke?schema=public'
 origin_secret='railpack-smoke-fake-origin-value-0000'
 health_token='railpack-smoke-fake-health-token-0000'
+encryption_key=$(openssl rand -hex 32)
 sql() {
   docker exec "$postgres" psql -X -v ON_ERROR_STOP=1 -U postgres -d railpack_smoke -Atc "$1"
 }
@@ -71,6 +72,7 @@ docker run -d --name "$app" --network "$network" --publish 127.0.0.1::8080 \
   -e PORT=8080 -e APP_ENV=staging -e MEMORY_DIAGNOSTICS=1 \
   -e ORIGIN_SECRET="$origin_secret" \
   -e HEALTH_TOKEN="$health_token" \
+  -e ENCRYPTION_KEY="$encryption_key" \
   -e STORAGE_LOCAL_DIR=/app/uploads -e ALERT_ON_HEALTH_DEGRADED=false \
   -e SESSION_SECRET=railpack-smoke-fake-session-value-0000 "$image"
 

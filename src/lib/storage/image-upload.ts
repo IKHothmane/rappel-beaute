@@ -89,11 +89,17 @@ const INLINE_RASTER_DATA_URI = /^data:image\/(?:png|jpe?g|gif|webp);base64,[a-z0
  * (antislash) dans une feuille ou un attribut style sont refusés car ils masquent `url(` et `@import`.
  */
 function hasExternalReference(text: string): boolean {
-  for (const m of text.matchAll(/(?<![\w-])href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>"']+))/gi)) {
-    const value = (m[1] ?? m[2] ?? m[3] ?? "").trim();
-    if (!value.startsWith("#") && !INLINE_RASTER_DATA_URI.test(value)) return true;
-  }
-  for (const m of text.matchAll(/url\s*\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s"']*))/gi)) {
+  if (hasSvgAttribute(text, (name, value) => {
+    if (!/(?:^|:)href$/i.test(name)) return false;
+    const target = value.trim();
+    return !target.startsWith("#") && !INLINE_RASTER_DATA_URI.test(target);
+  })) return true;
+  // Reconnaît les guillemets XML autour d’un fragment CSS local complet.
+  const cssText = text.replace(
+    /(url\s*\(\s*)(&quot;|&apos;)(#[^&<>()"'\\\s]+)\2(?=\s*\))/gi,
+    '$1"$3"',
+  );
+  for (const m of cssText.matchAll(/url\s*\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s"']*))/gi)) {
     const value = (m[1] ?? m[2] ?? m[3] ?? "").trim();
     if (!value.startsWith("#")) return true;
   }
@@ -109,13 +115,13 @@ function isSpace(ch: string | undefined): boolean {
 }
 
 /**
- * Détecte un attribut gestionnaire d'événement (`on…`) à l'intérieur d'une balise, en suivant
+ * Examine les attributs à l’intérieur d’une balise, en suivant
  * la grammaire des attributs : le texte, les commentaires, les sections CDATA et le contenu des
  * valeurs entre guillemets ne sont pas des noms d'attribut (« Online = … », fin de base64…).
  * Un guillemet n'ouvre une valeur qu'après `=` (comme un analyseur HTML), ce qui empêche de
  * masquer un gestionnaire derrière un guillemet isolé. Parcours linéaire.
  */
-function hasEventHandlerAttribute(text: string): boolean {
+function hasSvgAttribute(text: string, rejects: (name: string, value: string) => boolean): boolean {
   const n = text.length;
   let i = 0;
   while (i < n) {
@@ -156,18 +162,24 @@ function hasEventHandlerAttribute(text: string): boolean {
       }
       const nameStart = i;
       while (i < n && !isSpace(text[i]) && text[i] !== "=" && text[i] !== ">" && text[i] !== "/") i++;
-      if (/^on[a-z]+$/i.test(text.slice(nameStart, i))) return true;
+      const name = text.slice(nameStart, i);
       while (i < n && isSpace(text[i])) i++;
-      if (text[i] !== "=") continue;
+      if (text[i] !== "=") {
+        if (rejects(name, "")) return true;
+        continue;
+      }
       i++;
       while (i < n && isSpace(text[i])) i++;
       const q = text[i];
       if (q === '"' || q === "'") {
         const end = text.indexOf(q, i + 1);
         if (end === -1) return true; // valeur jamais fermée : contenu douteux, on refuse
+        if (rejects(name, text.slice(i + 1, end))) return true;
         i = end + 1;
       } else {
+        const valueStart = i;
         while (i < n && !isSpace(text[i]) && text[i] !== ">") i++;
+        if (rejects(name, text.slice(valueStart, i))) return true;
       }
     }
   }
@@ -210,7 +222,9 @@ export function svgRejectionReason(buf: Uint8Array): string | null {
     for (const { re } of SVG_FORBIDDEN) {
       if (re.test(candidate)) return "Ce SVG contient du contenu actif non autorisé.";
     }
-    if (hasEventHandlerAttribute(candidate)) return "Ce SVG contient du contenu actif non autorisé.";
+    if (hasSvgAttribute(candidate, (name) => /^on[a-z]+$/i.test(name))) {
+      return "Ce SVG contient du contenu actif non autorisé.";
+    }
     if (hasExternalReference(candidate)) return "Ce SVG contient une référence externe non autorisée.";
   }
   return null;

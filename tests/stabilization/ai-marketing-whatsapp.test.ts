@@ -11,7 +11,7 @@ import { sanitizeAIBody } from "@/lib/ai/guard";
 import { parseCommitWhatsAppBody, parseGenerateMessageBody } from "@/lib/validation/ai-message";
 import { createAIWhatsAppTask } from "@/lib/db/whatsapp";
 import { getAIMarketingAnalytics } from "@/lib/db/analytics";
-import { resolvePreset } from "@/lib/analytics/period";
+import { resolveCustomPeriod, resolvePreset } from "@/lib/analytics/period";
 import { canSendWhatsapp, canWriteFeatureLimited } from "@/lib/rbac";
 import { AI_MARKETING_ATTRIBUTION, type AIMessageLlmFacts } from "@/types/ai";
 import { buildPublicBookingUrl } from "@/lib/booking-qr";
@@ -219,7 +219,12 @@ run("43.7 — isolation + funnel (db)", () => {
   it("analytics funnel generated/sent/bookings/completed", async () => {
     const orgId = await getSeedOrgId();
     const aptId = testId(PREFIX);
-    const period = resolvePreset("month");
+    const now = new Date();
+    const appointmentStart = new Date(now.getTime() - 6 * 24 * 60 * 60 * 1000);
+    const period = resolveCustomPeriod(
+      resolvePreset("today", appointmentStart).from,
+      resolvePreset("today", now).to,
+    );
     const filters = {
       period,
       compare: false,
@@ -245,9 +250,9 @@ run("43.7 — isolation + funnel (db)", () => {
       `INSERT INTO "Appointment" (
         id, "organizationId", "customerId", "serviceId", "staffId",
         "startAt", "endAt", price, status, "attributionSource", "updatedAt"
-      ) VALUES ($1,$2,'c1','s1','e2', NOW() - INTERVAL '6 days', NOW() - INTERVAL '6 days' + INTERVAL '1 hour', 400,
+      ) VALUES ($1,$2,'c1','s1','e2',$3::timestamptz,$3::timestamptz + INTERVAL '1 hour',400,
         'COMPLETED'::"AppointmentStatus", 'ai_marketing', NOW())`,
-      [aptId, orgId],
+      [aptId, orgId, appointmentStart],
     );
 
     const after = await getAIMarketingAnalytics(orgId, filters);

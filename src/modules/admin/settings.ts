@@ -62,6 +62,12 @@ export async function fetchAdminSettings() {
   return adminFetch<AdminSettingsBundle>("/api/admin/settings/");
 }
 
+export async function testAdminKapsoConnection() {
+  return adminFetch<{ hasPhoneNumber: boolean }>("/api/admin/settings/kapso/", {
+    method: "POST",
+  });
+}
+
 export async function patchAdminSettings(patch: Partial<PlatformSettingsData>) {
   return adminFetch<{ settings: PlatformSettingsData }>("/api/admin/settings/", {
     method: "PATCH",

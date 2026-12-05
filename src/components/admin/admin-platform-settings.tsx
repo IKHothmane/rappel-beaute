@@ -33,6 +33,7 @@ import {
   fetchAdminSettings,
   patchAdminProfile,
   patchAdminSettings,
+  testAdminKapsoConnection,
   type AdminSettingsBundle,
 } from "@/modules/admin/settings";
 import { limitPhoneDigits } from "@/lib/validation/customer";
@@ -125,6 +126,8 @@ export function AdminPlatformSettingsView() {
   const [settings, setSettings] = useState<PlatformSettingsData | null>(null);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [testingKapso, setTestingKapso] = useState(false);
+  const [kapsoResult, setKapsoResult] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const [firstName, setFirstName] = useState("");
@@ -244,6 +247,23 @@ export function AdminPlatformSettingsView() {
 
   const integ = bundle?.integrations;
   const snap = bundle?.snapshots;
+
+  async function checkKapso() {
+    setTestingKapso(true);
+    setKapsoResult(null);
+    try {
+      const { hasPhoneNumber } = await testAdminKapsoConnection();
+      setKapsoResult(
+        hasPhoneNumber
+          ? "Connexion réussie. Kapso a trouvé un numéro WhatsApp dans ce projet."
+          : "Connexion réussie. Aucun numéro WhatsApp trouvé dans ce projet.",
+      );
+    } catch (error) {
+      setKapsoResult(error instanceof Error ? error.message : "Le test de connexion a échoué.");
+    } finally {
+      setTestingKapso(false);
+    }
+  }
 
   return (
     <div className="flex w-full min-w-0 max-w-none flex-col gap-5 pb-12">
@@ -857,6 +877,25 @@ export function AdminPlatformSettingsView() {
                 }
               />
             </div>
+            {bundle?.profile?.role === "SUPER_ADMIN" ? (
+              <div className="mt-4 rounded-xl border border-ink/10 p-4">
+                <p className="font-bold text-ink">Kapso</p>
+                <p className="mt-1 text-sm text-ink/70">
+                  Vérifiez si votre projet Kapso contient un numéro WhatsApp.
+                </p>
+                <button
+                  type="button"
+                  onClick={checkKapso}
+                  disabled={testingKapso}
+                  className="mt-3 min-h-10 rounded-xl bg-primary px-4 text-sm font-bold text-white disabled:opacity-60"
+                >
+                  {testingKapso ? "Vérification en cours…" : "Tester la connexion Kapso"}
+                </button>
+                <p role="status" className="mt-2 text-sm text-ink">
+                  {kapsoResult}
+                </p>
+              </div>
+            ) : null}
           </Section>
 
           {/* 6 Security */}

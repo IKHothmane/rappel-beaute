@@ -1,5 +1,5 @@
-import { ArrowUp, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight, MapPin, NotebookPen } from "lucide-react";
-import type { MouseEvent } from "react";
+import { ArrowUp, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight, MapPin } from "lucide-react";
+import { useEffect, useRef, type MouseEvent } from "react";
 import {
   PROSPECT_STATUSES,
   SOURCE_LABEL,
@@ -18,6 +18,48 @@ type RowHandlers = {
   /** Le déclencheur reçoit le focus à la fermeture du panneau. */
   onOpenDetails: (prospect: Prospect, trigger: HTMLElement) => void;
 };
+
+/** Sélection multiple (facultative) : sans `onToggle`, aucune case n'est affichée. */
+type SelectionHandlers = {
+  selectedIds?: ReadonlySet<string>;
+  onToggle?: (prospect: Prospect) => void;
+  onTogglePage?: (items: Prospect[], checked: boolean) => void;
+};
+
+const checkboxCls =
+  "h-5 w-5 shrink-0 cursor-pointer rounded border-slate-300 text-[#3B63D6] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3B63D6]";
+
+function RowCheckbox({ prospect, selected, onToggle }: { prospect: Prospect; selected: boolean; onToggle: (prospect: Prospect) => void }) {
+  return (
+    <input
+      type="checkbox"
+      checked={selected}
+      onChange={() => onToggle(prospect)}
+      aria-label={`Sélectionner ${prospect.name}`}
+      className={checkboxCls}
+    />
+  );
+}
+
+/** Case de l'en-tête : coche ou décoche toute la page ; état partiel affiché si seule une partie est choisie. */
+function PageCheckbox({ items, selectedIds, onTogglePage }: { items: Prospect[] } & Required<Pick<SelectionHandlers, "selectedIds" | "onTogglePage">>) {
+  const ref = useRef<HTMLInputElement>(null);
+  const count = items.filter((p) => selectedIds.has(p.id)).length;
+  const all = items.length > 0 && count === items.length;
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = count > 0 && !all;
+  }, [count, all]);
+  return (
+    <input
+      ref={ref}
+      type="checkbox"
+      checked={all}
+      onChange={() => onTogglePage(items, !all)}
+      aria-label={all ? "Désélectionner les prospects de cette page" : "Sélectionner tous les prospects de cette page"}
+      className={checkboxCls}
+    />
+  );
+}
 
 export function ProspectStatusSelect({
   prospect,
@@ -54,30 +96,20 @@ export function ProspectStatusSelect({
   );
 }
 
-/** « Notes » seulement si l'équipe a écrit quelque chose : les métadonnées d'import ne comptent pas. */
-function NotesButton({
-  prospect,
-  hasNotes,
-  onOpenDetails,
-  full = false,
-}: {
-  prospect: Prospect;
-  hasNotes: boolean;
-  onOpenDetails: RowHandlers["onOpenDetails"];
-  full?: boolean;
-}) {
+/** Le nom ouvre la fiche (modification, notes) : la colonne « Notes » a été retirée de la liste. */
+function NameButton({ prospect, onOpenDetails, className }: { prospect: Prospect; onOpenDetails: RowHandlers["onOpenDetails"]; className?: string }) {
   return (
     <button
       type="button"
       onClick={(e: MouseEvent<HTMLButtonElement>) => onOpenDetails(prospect, e.currentTarget)}
-      aria-label={`${hasNotes ? "Modifier les notes" : "Ajouter une note"} : ${prospect.name}`}
+      aria-haspopup="dialog"
+      title="Ouvrir la fiche"
       className={cn(
-        "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-white text-sm font-semibold text-slate-700 ring-1 ring-slate-200 transition hover:text-[#2F52B8] hover:ring-[#3B63D6] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3B63D6]",
-        full ? "h-11 px-4" : "h-9 px-3",
+        "rounded-sm text-left font-bold leading-snug text-slate-900 [overflow-wrap:anywhere] hover:text-[#2F52B8] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3B63D6]",
+        className,
       )}
     >
-      <NotebookPen className="h-4 w-4" aria-hidden />
-      {hasNotes ? "Notes" : "Ajouter"}
+      {prospect.name}
     </button>
   );
 }
@@ -141,36 +173,53 @@ export function ProspectsTable({
   onOpenDetails,
   sort,
   onSort,
-}: { items: Prospect[] } & RowHandlers & SortHandlers) {
+  selectedIds,
+  onToggle,
+  onTogglePage,
+}: { items: Prospect[] } & RowHandlers & SortHandlers & SelectionHandlers) {
   const rows = items.map((prospect) => ({ prospect, meta: parseProspectNotes(prospect.notes) }));
-  // La colonne Notes ne s'élargit que si une fiche de la page a un texte à montrer.
-  const wideNotes = rows.some((row) => row.meta.teamNotes);
+  const selectable = Boolean(onToggle && selectedIds);
   return (
     <div className="hidden overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-100 lg:block">
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[920px] table-fixed border-collapse text-left text-sm">
+        <table className="w-full min-w-[860px] table-fixed border-collapse text-left text-sm">
           <caption className="sr-only">Liste des prospects</caption>
           <colgroup>
+            {selectable ? <col className="w-12" /> : null}
             <col />
             <col />
             <col className="w-[290px]" />
             <col className="w-[164px]" />
-            <col className={wideNotes ? "w-[170px] xl:w-[230px]" : "w-[132px]"} />
           </colgroup>
           <thead>
             <tr className="bg-slate-100 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              {selectable ? (
+                <th scope="col" className="px-3 py-1.5">
+                  {onTogglePage ? <PageCheckbox items={items} selectedIds={selectedIds!} onTogglePage={onTogglePage} /> : <span className="sr-only">Sélection</span>}
+                </th>
+              ) : null}
               <SortableHeader column="name" label="Prospect" hint="Trier par nom" sort={sort} onSort={onSort} />
               <SortableHeader column="city" label="Localisation" hint="Trier par ville" sort={sort} onSort={onSort} />
               <th scope="col" className="px-3 py-1.5">Contact</th>
               <th scope="col" className="px-3 py-1.5">Statut</th>
-              <th scope="col" className="px-3 py-1.5">Notes</th>
             </tr>
           </thead>
           <tbody>
             {rows.map(({ prospect: p, meta }) => (
-              <tr key={p.id} className="border-t border-slate-100 align-top transition-colors hover:bg-slate-50/70">
+              <tr
+                key={p.id}
+                className={cn(
+                  "border-t border-slate-100 align-top transition-colors hover:bg-slate-50/70",
+                  selectedIds?.has(p.id) && "bg-[#3B63D6]/5 hover:bg-[#3B63D6]/10",
+                )}
+              >
+                {selectable ? (
+                  <td className="px-3 py-3">
+                    <RowCheckbox prospect={p} selected={selectedIds!.has(p.id)} onToggle={onToggle!} />
+                  </td>
+                ) : null}
                 <th scope="row" className="px-3 py-2.5 text-left font-normal">
-                  <p className="font-bold leading-snug text-slate-900 [overflow-wrap:anywhere]">{p.name}</p>
+                  <NameButton prospect={p} onOpenDetails={onOpenDetails} />
                   <div className="mt-1 flex flex-wrap items-center gap-1.5">
                     <CategoryBadge category={p.category} />
                     <ProspectTriageBadge triage={meta.triage} />
@@ -191,12 +240,6 @@ export function ProspectsTable({
                     className="[&_select]:h-9"
                   />
                 </td>
-                <td className="px-3 py-2">
-                  {meta.teamNotes ? (
-                    <p className="mb-1.5 line-clamp-2 whitespace-pre-line text-xs text-slate-600 [overflow-wrap:anywhere]">{meta.teamNotes}</p>
-                  ) : null}
-                  <NotesButton prospect={p} hasNotes={Boolean(meta.teamNotes)} onOpenDetails={onOpenDetails} />
-                </td>
               </tr>
             ))}
           </tbody>
@@ -207,15 +250,36 @@ export function ProspectsTable({
 }
 
 /** Cartes (mobile et tablette). */
-export function ProspectsCards({ items, savingIds, onStatusChange, onOpenDetails }: { items: Prospect[] } & RowHandlers) {
+export function ProspectsCards({
+  items,
+  savingIds,
+  onStatusChange,
+  onOpenDetails,
+  selectedIds,
+  onToggle,
+}: { items: Prospect[] } & RowHandlers & Pick<SelectionHandlers, "selectedIds" | "onToggle">) {
   return (
     <ul className="grid gap-3 md:grid-cols-2 lg:hidden" aria-label="Liste des prospects">
       {items.map((p) => {
         const meta = parseProspectNotes(p.notes);
         return (
           <li key={p.id} className="flex">
-            <article className="flex w-full min-w-0 flex-col rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-100">
-              <h3 className="text-base font-bold leading-snug text-slate-900 [overflow-wrap:anywhere]">{p.name}</h3>
+            <article
+              className={cn(
+                "flex w-full min-w-0 flex-col rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-100",
+                selectedIds?.has(p.id) && "ring-2 ring-[#3B63D6]/60",
+              )}
+            >
+              <div className="flex items-start gap-3">
+                {onToggle && selectedIds ? (
+                  <span className="-m-1.5 flex h-11 w-11 shrink-0 items-center justify-center">
+                    <RowCheckbox prospect={p} selected={selectedIds.has(p.id)} onToggle={onToggle} />
+                  </span>
+                ) : null}
+                <h3 className="min-w-0 flex-1 text-base leading-snug">
+                  <NameButton prospect={p} onOpenDetails={onOpenDetails} className="text-base" />
+                </h3>
+              </div>
               <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                 <CategoryBadge category={p.category} />
                 <ProspectTriageBadge triage={meta.triage} />
@@ -231,11 +295,6 @@ export function ProspectsCards({ items, savingIds, onStatusChange, onOpenDetails
               <div className="mt-2 border-t border-slate-100 pt-1">
                 <ProspectContactLinks prospect={p} variant="card" />
               </div>
-              {meta.teamNotes ? (
-                <p className="mt-2 line-clamp-3 whitespace-pre-line rounded-lg bg-slate-50 p-2 text-xs text-slate-600 [overflow-wrap:anywhere]">
-                  {meta.teamNotes}
-                </p>
-              ) : null}
               <div className="mt-auto flex items-center gap-2 pt-3">
                 <ProspectStatusSelect
                   prospect={p}
@@ -243,7 +302,6 @@ export function ProspectsCards({ items, savingIds, onStatusChange, onOpenDetails
                   onChange={(s) => onStatusChange(p, s)}
                   className="min-w-0 flex-1 [&_select]:h-11"
                 />
-                <NotesButton prospect={p} hasNotes={Boolean(meta.teamNotes)} onOpenDetails={onOpenDetails} full />
               </div>
               <p className="mt-2 text-[11px] text-slate-400">Source : {SOURCE_LABEL[p.source] ?? p.source}</p>
             </article>

@@ -14,6 +14,8 @@ on:
     - cron: "30 8,12,15 * * *"
     # Purge de l'état d'authentification périmé : chaque jour à 02:40 UTC (03:40 au Maroc), hors heures d'activité
     - cron: "40 2 * * *"
+    # Campagnes e-mail de prospection : un lot par heure en journée, du lundi au samedi (heures ouvrées au Maroc)
+    - cron: "15 8-17 * * 1-6"
 
 permissions:
   contents: read
@@ -71,4 +73,22 @@ jobs:
             exit 0
           fi
           curl -fsS --max-time 120 -X POST -H "Authorization: Bearer $CRON_SECRET" "${BASE_URL%/}/api/cron/auth-purge/"
+          echo
+
+  prospect-campaigns:
+    name: Campagnes e-mail de prospection
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '15 8-17 * * 1-6'
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - name: Appeler la route cron
+        env:
+          BASE_URL: ${{ vars.HEALTH_BASE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$BASE_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "::warning::HEALTH_BASE_URL ou CRON_SECRET non défini sur l'environnement « staging ». Tâche ignorée."
+            exit 0
+          fi
+          curl -fsS --max-time 290 -X POST -H "Authorization: Bearer $CRON_SECRET" "${BASE_URL%/}/api/cron/prospect-campaigns/"
           echo

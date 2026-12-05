@@ -2689,9 +2689,68 @@ model Prospect {
   createdAt    DateTime  @default(now()) @db.Timestamptz(6)
   updatedAt    DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
 
+  emailRecipients ProspectEmailRecipient[]
+
   @@unique([source, sourceRef])
   @@index([status])
   @@index([category])
+}
+
+/// Campagne e-mail de prospection (table plateforme, RLS platform_only comme "Prospect").
+/// CHECK SQL : status IN ('DRAFT','SCHEDULED','SENDING','COMPLETED','CANCELLED'), perRun 1..100.
+model ProspectEmailCampaign {
+  id              String   @id @default(cuid())
+  name            String
+  subject         String
+  content         Json     @default("{}")
+  cities          String[] @default([])
+  categories      String[] @default([])
+  status          String   @default("DRAFT")
+  scheduledFor    DateTime? @db.Timestamptz(6)
+  perRun          Int      @default(50)
+  totalRecipients Int      @default(0)
+  createdByName   String?
+  startedAt       DateTime? @db.Timestamptz(6)
+  completedAt     DateTime? @db.Timestamptz(6)
+  createdAt       DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+  recipients      ProspectEmailRecipient[]
+
+  @@index([status, scheduledFor])
+}
+
+/// Destinataire d'une campagne : instantané au lancement, unique par (campagne, adresse).
+/// CHECK SQL : status IN ('PENDING','SENDING','SENT','FAILED','SKIPPED'), email en minuscules.
+model ProspectEmailRecipient {
+  id                String    @id @default(cuid())
+  campaignId        String
+  prospectId        String?
+  email             String
+  name              String
+  status            String    @default("PENDING")
+  providerMessageId String?
+  skipReason        String?
+  sentAt            DateTime? @db.Timestamptz(6)
+  deliveredAt       DateTime? @db.Timestamptz(6)
+  openedAt          DateTime? @db.Timestamptz(6)
+  clickedAt         DateTime? @db.Timestamptz(6)
+  bouncedAt         DateTime? @db.Timestamptz(6)
+  claimedAt         DateTime? @db.Timestamptz(6)
+  createdAt         DateTime  @default(now()) @db.Timestamptz(6)
+  campaign          ProspectEmailCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  prospect          Prospect? @relation(fields: [prospectId], references: [id], onDelete: SetNull)
+
+  @@unique([campaignId, email])
+  @@index([campaignId, status])
+  @@index([providerMessageId])
+  @@index([email])
+}
+
+/// Adresses à ne plus contacter (désinscription, invalide, rebond, plainte).
+model ProspectEmailSuppression {
+  email     String   @id
+  reason    String
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
 }
 
 /// Images par défaut des soins suggérés (liste Nouveau service)

@@ -50,7 +50,10 @@ describe("Sécurité API — routes publiques booking", () => {
         src.includes("createPublicSignup") ||
         // Demande de devis marketing : aucune donnée d'institut, simple e-mail interne.
         src.includes("websiteQuoteEmail") ||
-        src.includes("vapidPublicConfig");
+        src.includes("vapidPublicConfig") ||
+        // Prospection : aucune donnée d'institut. Désinscription (jeton HMAC) et webhook Resend (signature Svix).
+        src.includes("verifyUnsubscribeToken") ||
+        src.includes("verifySvixSignature");
       expect(bound, file).toBe(true);
     }
   });

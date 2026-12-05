@@ -729,3 +729,29 @@ export async function updateProspectTracking(
     return toDto(rows[0]);
   });
 }
+
+export type ProspectEmailTarget = { id: string; name: string; email: string | null };
+
+/** Nom et e-mail des fiches choisies (les identifiants inconnus sont simplement absents du résultat). */
+export async function listProspectEmailTargets(ids: string[]): Promise<ProspectEmailTarget[]> {
+  const { rows } = await pool.query<ProspectEmailTarget>(
+    `SELECT id, name, email FROM "Prospect" WHERE id = ANY($1::text[])`,
+    [ids],
+  );
+  return rows;
+}
+
+/** Trace d'un envoi groupé : effectifs seulement, jamais l'objet, le message ni les adresses. */
+export async function recordProspectEmailBatch(
+  actor: PlatformSessionUser,
+  counts: { requested: number; sent: number; failed: number; skipped: number },
+): Promise<void> {
+  await writePlatformAuditLog({
+    platformUserId: actor.id,
+    platformUserName: actorName(actor),
+    entityType: "Prospect",
+    entityId: newId("pemb"),
+    action: "PROSPECT_EMAIL_SENT",
+    after: counts,
+  });
+}

@@ -206,8 +206,23 @@ describe("balisage de la page Prospects", () => {
       expect(html).toContain("Coiffure");
       expect(html).toContain("Institut de beauté");
       expect(html).toContain('aria-label="Statut de Salon Exemple"');
-      expect(html).toContain("Rappeler plus tard");
+      // La colonne « Notes » a été retirée de la liste ; le nom ouvre la fiche.
+      expect(html).not.toContain("Rappeler plus tard");
+      expect(html).not.toContain("Ajouter une note");
+      expect(html).toContain('aria-haspopup="dialog"');
     }
+  });
+
+  it("sélection multiple : une case par ligne et une case de page, cochées selon la sélection", () => {
+    const selectedIds = new Set(["p2"]);
+    const props = { items, savingIds: new Set<string>(), onStatusChange: noop, onOpenDetails: noop, selectedIds, onToggle: noop };
+    const table = renderToStaticMarkup(<ProspectsTable {...props} onTogglePage={noop} />);
+    expect(table).toContain("Sélectionner tous les prospects de cette page");
+    expect(table).toContain('aria-label="Sélectionner Institut Fictif"');
+    expect(table.split('type="checkbox"').length - 1).toBe(3);
+    expect(renderToStaticMarkup(<ProspectsCards {...props} />).split('type="checkbox"').length - 1).toBe(2);
+    // Sans gestionnaire de sélection, aucune case.
+    expect(renderToStaticMarkup(<ProspectsTable items={items} savingIds={new Set()} onStatusChange={noop} onOpenDetails={noop} />)).not.toContain('type="checkbox"');
   });
 
   it("mentions ODbL et loi 09-08 visibles", () => {

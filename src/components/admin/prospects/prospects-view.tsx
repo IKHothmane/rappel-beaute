@@ -1,7 +1,8 @@
 "use client";
 
-import { FileUp, Loader2, Plus } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { FileUp, Loader2, Mail, Plus } from "lucide-react";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   EMPTY_PROSPECT_FILTERS,
   PROSPECT_PAGE_SIZE,
@@ -11,7 +12,9 @@ import {
   updateProspect,
   type Prospect,
   type ProspectFilters,
+  type ProspectEmailResult,
   type ProspectListResponse,
+  sendProspectsEmail,
   type ProspectStatus,
 } from "@/lib/admin/prospects-client";
 import { cn } from "@/lib/utils";
@@ -20,9 +23,11 @@ import { ProspectDetailsPanel } from "./prospect-details-panel";
 import { btnSecondary } from "./prospect-styles";
 import { ProspectsFilters } from "./prospects-filters";
 import { ProspectsDownloadMenu } from "./prospects-download-menu";
+import { ProspectsEmailDialog } from "./prospects-email-dialog";
 import { ProspectsImportDialog } from "./prospects-import-dialog";
 import { ProspectsCards, ProspectsPagination, ProspectsTable } from "./prospects-list";
 import { ProspectsMap, type ProspectMapViewport } from "./prospects-map";
+import { ProspectsSelectionBar, emailRecipients } from "./prospects-selection-bar";
 import {
   ProspectsEmptyState,
   ProspectsErrorBanner,
@@ -72,6 +77,11 @@ export function AdminProspectsView({ initialData = null }: { initialData?: Prosp
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [emailOpen, setEmailOpen] = useState(false);
+  const [sendingNow, setSendingNow] = useState(false);
+  const sendingNowRef = useRef(false);
+  /** Lignes cochées : la sélection est conservée en changeant de page, de filtre ou de tri. */
+  const [selected, setSelected] = useState<ReadonlyMap<string, Prospect>>(new Map());
   const [viewMode, setViewMode] = useState<ProspectsViewMode>("list");
   /** Cadrage de la carte, conservé quand on repasse par la liste. */
   const mapViewportRef = useRef<ProspectMapViewport | null>(null);
@@ -208,6 +218,61 @@ export function AdminProspectsView({ initialData = null }: { initialData?: Prosp
     );
   }
 
+  const toggleSelected = useCallback((prospect: Prospect) => {
+    setSelected((prev) => {
+      const next = new Map(prev);
+      if (next.has(prospect.id)) next.delete(prospect.id);
+      else next.set(prospect.id, prospect);
+      return next;
+    });
+  }, []);
+
+  const togglePage = useCallback((pageItems: Prospect[], checked: boolean) => {
+    setSelected((prev) => {
+      const next = new Map(prev);
+      for (const p of pageItems) {
+        if (checked) next.set(p.id, p);
+        else next.delete(p.id);
+      }
+      return next;
+    });
+  }, []);
+
+  const clearSelection = useCallback(() => setSelected(new Map()), []);
+
+  function onEmailSent(result: ProspectEmailResult) {
+    const sent = new Set(result.sentIds);
+    setSelected((prev) => new Map(Array.from(prev).filter(([id]) => !sent.has(id))));
+    setNotice({
+      tone: result.sent > 0 ? "success" : "error",
+      text: `E-mail : ${nf.format(result.sent)} envoyé${result.sent > 1 ? "s" : ""} sur ${nf.format(result.requested)}${
+        result.failed.length + result.notAttempted > 0 ? `, ${nf.format(result.failed.length + result.notAttempted)} non envoyé(s)` : ""
+      }.`,
+    });
+  }
+
+  /** Envoi direct de l'e-mail commercial aux lignes cochées : une seule confirmation, pas de fenêtre de rédaction. */
+  async function sendNow() {
+    if (sendingNowRef.current) return;
+    const recipients = emailRecipients(selected.values());
+    if (recipients.length === 0) return;
+    const plural = recipients.length > 1 ? "s" : "";
+    if (!window.confirm(`Envoyer l'e-mail commercial à ${recipients.length} prospect${plural} maintenant ? L'envoi ne peut pas être annulé.`)) return;
+    sendingNowRef.current = true;
+    setSendingNow(true);
+    setNotice(null);
+    try {
+      const result = await sendProspectsEmail({ ids: recipients.map((p) => p.id), template: "commercial" });
+      onEmailSent(result);
+      if (result.stopped) setNotice({ tone: "error", text: result.stopped });
+    } catch (e) {
+      setNotice({ tone: "error", text: `Envoi impossible : ${e instanceof Error ? e.message : "erreur inconnue."}` });
+    } finally {
+      sendingNowRef.current = false;
+      setSendingNow(false);
+    }
+  }
+
   function restoreFocus() {
     const el = returnFocusRef.current;
     returnFocusRef.current = null;
@@ -237,6 +302,7 @@ export function AdminProspectsView({ initialData = null }: { initialData?: Prosp
     restoreFocus();
   }, []);
 
+  const selectedIds = useMemo(() => new Set(selected.keys()), [selected]);
   const filtering = isFiltering(filters) || searchInput.trim() !== "";
   const items = data?.items ?? [];
   const nothingYet = Boolean(data) && data!.stats.total === 0 && !filtering;
@@ -259,6 +325,10 @@ export function AdminProspectsView({ initialData = null }: { initialData?: Prosp
         <Plus className="h-4 w-4 text-[#3B63D6]" aria-hidden />
         Ajouter un prospect
       </button>
+      <Link href="/prospects/campagnes/" className={cn(btnSecondary, "col-span-2 sm:col-span-1")}>
+        <Mail className="h-4 w-4 text-[#3B63D6]" aria-hidden />
+        Campagnes e-mail
+      </Link>
       <ProspectsDownloadMenu
         filters={filters}
         filtering={filtering}
@@ -333,6 +403,17 @@ export function AdminProspectsView({ initialData = null }: { initialData?: Prosp
 
         {error ? <ProspectsErrorBanner message={error} onRetry={reload} /> : null}
 
+        <ProspectsSelectionBar
+          selected={Array.from(selected.values())}
+          sending={sendingNow}
+          onSendNow={() => void sendNow()}
+          onCompose={(trigger) => {
+            returnFocusRef.current = trigger;
+            setEmailOpen(true);
+          }}
+          onClear={clearSelection}
+        />
+
         <div ref={listTopRef} className="scroll-mt-24 space-y-3">
           {data && !nothingYet ? (
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -370,8 +451,18 @@ export function AdminProspectsView({ initialData = null }: { initialData?: Prosp
                 onOpenDetails={openDetails}
                 sort={filters.sort}
                 onSort={(sort) => updateFilters({ sort })}
+                selectedIds={selectedIds}
+                onToggle={toggleSelected}
+                onTogglePage={togglePage}
               />
-              <ProspectsCards items={items} savingIds={savingIds} onStatusChange={changeStatus} onOpenDetails={openDetails} />
+              <ProspectsCards
+                items={items}
+                savingIds={savingIds}
+                onStatusChange={changeStatus}
+                onOpenDetails={openDetails}
+                selectedIds={selectedIds}
+                onToggle={toggleSelected}
+              />
               <ProspectsPagination page={page} pageSize={data.pageSize || PROSPECT_PAGE_SIZE} total={data.total} onPage={goToPage} busy={refreshing} />
             </div>
           ) : null}
@@ -402,6 +493,17 @@ export function AdminProspectsView({ initialData = null }: { initialData?: Prosp
           reload();
         }}
       />
+
+      {emailOpen ? (
+        <ProspectsEmailDialog
+          selected={Array.from(selected.values())}
+          onClose={() => {
+            setEmailOpen(false);
+            restoreFocus();
+          }}
+          onSent={onEmailSent}
+        />
+      ) : null}
 
       {importOpen ? (
         <ProspectsImportDialog

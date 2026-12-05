@@ -42,6 +42,10 @@ export async function sendTransactionalEmail(opts: {
   html: string;
   text: string;
   replyTo?: string;
+  /** En-têtes supplémentaires (List-Unsubscribe pour la prospection). */
+  headers?: Record<string, string>;
+  /** Objet non journalisé (il peut contenir un nom de prospect). */
+  redactSubject?: boolean;
 }): Promise<{ messageId: string | null }> {
   const apiKey = process.env.RESEND_API_KEY?.trim();
   if (!apiKey) {
@@ -53,13 +57,15 @@ export async function sendTransactionalEmail(opts: {
     route: "email/send",
     to: maskEmail(opts.to),
     from,
-    subject: opts.subject,
+    subject: opts.redactSubject ? "[masqué]" : opts.subject,
   });
 
   let res: Response;
   try {
     res = await fetch("https://api.resend.com/emails", {
       method: "POST",
+      // Un fournisseur qui ne répond pas ne doit pas bloquer indéfiniment un lot d'envois.
+      signal: AbortSignal.timeout(20_000),
       headers: {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
@@ -71,6 +77,7 @@ export async function sendTransactionalEmail(opts: {
         subject: opts.subject,
         html: opts.html,
         text: opts.text,
+        ...(opts.headers ? { headers: opts.headers } : {}),
       }),
     });
   } catch (error) {

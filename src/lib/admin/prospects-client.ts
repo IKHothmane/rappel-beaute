@@ -78,6 +78,8 @@ export const EMPTY_PROSPECT_FILTERS: ProspectFilters = {
 };
 
 export const PROSPECT_PAGE_SIZE = 50;
+/** Destinataires maximum par envoi d'e-mails (aligné sur le serveur). */
+export const PROSPECT_EMAIL_MAX_RECIPIENTS = 100;
 /** Limite annoncée par l'API d'import de fichier (≤ 2 Mo). */
 export const PROSPECT_IMPORT_MAX_BYTES = 2 * 1024 * 1024;
 export const PROSPECT_IMPORT_EXTENSIONS = [".xlsx", ".csv"] as const;
@@ -330,10 +332,10 @@ function normalizeFieldErrors(value: unknown): Record<string, string> {
   return out;
 }
 
-async function prospectsFetch<T>(
+export async function prospectsFetch<T>(
   path: string,
   init: {
-    method?: "GET" | "POST" | "PATCH";
+    method?: "GET" | "POST" | "PATCH" | "DELETE";
     body?: unknown;
     signal?: AbortSignal;
     /** Remplacent le message du serveur. */
@@ -382,6 +384,27 @@ export function updateProspect(id: string, patch: { status?: ProspectStatus; not
   return prospectsFetch<{ item: Prospect }>(`/api/admin/prospects/${encodeURIComponent(id)}/`, {
     method: "PATCH",
     body: patch,
+  });
+}
+
+export type ProspectEmailInput = { ids: string[] } & ({ template: "commercial" } | { subject: string; message: string });
+
+export type ProspectEmailResult = {
+  requested: number;
+  sent: number;
+  sentIds: string[];
+  failed: { id: string; name: string }[];
+  skipped: { id: string; name: string; reason: "no_email" | "invalid_email" | "duplicate_email" | "not_found" | "unsubscribed" }[];
+  notAttempted: number;
+  stopped: string | null;
+};
+
+/** Envoi groupé : un e-mail par fiche (`{nom}` remplacé), jusqu'à 100 destinataires. */
+export function sendProspectsEmail(input: ProspectEmailInput) {
+  return prospectsFetch<ProspectEmailResult>("/api/admin/prospects/send-email/", {
+    method: "POST",
+    body: input,
+    messages: { 404: NOT_YET_AVAILABLE },
   });
 }
 

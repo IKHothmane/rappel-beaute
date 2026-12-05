@@ -12,7 +12,7 @@
  * Le GRANT large (SELECT/INSERT/UPDATE/DELETE sur toutes les tables) est suivi du rejeu des REVOKE de
  * tables et de colonnes des migrations 20261114201000, 20261115101000, 20261117183000, 20261118100000
  * et 20261120100000, plus 20261115120000 (CustomerMerge), 20261114160000 / 20261114190000 (fonctions)
- * et 20261126090000 (Prospect) (tables ci-dessous, une seule description sert à rétablir ET à vérifier).
+ * 20261126090000 (Prospect) et 20261205100000 (campagnes e-mail) (tables ci-dessous, une seule description sert à rétablir ET à vérifier).
  * verify() échoue sur tout privilège excédentaire par rapport à cette description.
  */
 import { Client } from "pg";
@@ -53,6 +53,11 @@ const STRICT_TABLES: Array<{ table: string; grants: Partial<Record<RoleName, Gra
     table: "Prospect", // 20261126090000 : table plateforme, aucun droit pour l'institut
     grants: { rappel_platform: { select: true, delete: true, insert: "all", update: "all" } },
   },
+  // 20261205100000 : campagnes e-mail de prospection, tables plateforme (aucun droit pour l'institut).
+  ...["ProspectEmailCampaign", "ProspectEmailRecipient", "ProspectEmailSuppression"].map((table) => ({
+    table,
+    grants: { rappel_platform: { select: true, delete: true, insert: "all", update: "all" } } as Partial<Record<RoleName, Grant>>,
+  })),
   {
     table: "UserTutorialState",
     grants: {

@@ -40,6 +40,19 @@ describe("e-mail commercial de prospection", () => {
     expect(personalize("a {NOM} b { nom }", "X")).toBe("a X b X");
   });
 
+  it("texte simple : message français/darija, lien du site cliquable, sans image, bouton ni émoji", () => {
+    const { html, text } = buildSimpleProspectionEmail({ institut: "Salon <Nour>", unsubscribeUrl: "https://rappelbeauty.com/u?t=1" });
+    expect(html).toContain('<a href="https://rappelbeauty.com/professionnel/"');
+    expect(html).toContain("<strong>470 DH/mois seulement.</strong>");
+    expect(html).not.toContain("<img");
+    expect(html).not.toContain("Salon <Nour>");
+    for (const part of ["Salam, bonjour", "Bghina n3arfoukom b Rappel Beauty", "15 jours d'essai gratuit", "https://rappelbeauty.com/professionnel/", "rappelbeauty@gmail.com", "06 91 56 72 46", "Se désinscrire"]) {
+      expect(text).toContain(part);
+    }
+    expect(text).not.toContain("*");
+    expect(`${html}${text}`).not.toMatch(/\p{Extended_Pictographic}/u);
+  });
+
   it("affiche l'e-mail et le téléphone de Rappel Beauty en pied de message", () => {
     const { html, text } = buildProspectionEmail(base);
     for (const out of [html, text]) {

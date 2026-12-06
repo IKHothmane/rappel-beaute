@@ -48,20 +48,6 @@ export const POST = platformRoute(async (request: NextRequest) => {
     return adminError("L'envoi d'e-mails n'est pas configuré sur le serveur (RESEND_API_KEY manquante).", 503);
   }
 
-  const limit = await checkRateLimit({
-    key: `admin:prospects-email:${auth.session.id}`,
-    limit: 10,
-    windowMs: 60 * 60 * 1000,
-    sensitivity: "sensitive",
-  });
-  if (!limit.allowed) {
-    return adminError("Trop d'envois groupés. Patientez avant de recommencer.", 429);
-  }
-
-  // Anti double-clic : un seul envoi groupé à la fois par administrateur (30 s), en plus de la limite horaire.
-  const lock = await checkRateLimit({ key: `admin:prospects-email-lock:${auth.session.id}`, limit: 1, windowMs: 30_000, sensitivity: "sensitive" });
-  if (!lock.allowed) return adminError("Un envoi vient de partir. Patientez 30 secondes avant de recommencer.", 429);
-
   try {
     const { ids, template, subject, message } = parsed.value;
     const targets = await listProspectEmailTargets(ids);
@@ -101,6 +87,24 @@ export const POST = platformRoute(async (request: NextRequest) => {
           queue.splice(i, 1);
         }
       }
+    }
+
+    // Limites consommées seulement une fois la liste prête : une erreur de préparation (base, migration) ou une liste
+    // sans destinataire valide ne brûle pas le quota.
+    if (queue.length > 0) {
+      const limit = await checkRateLimit({
+        key: `admin:prospects-email:${auth.session.id}`,
+        limit: 10,
+        windowMs: 60 * 60 * 1000,
+        sensitivity: "sensitive",
+      });
+      if (!limit.allowed) {
+        return adminError("Trop d'envois groupés. Patientez avant de recommencer.", 429);
+      }
+
+      // Anti double-clic : un seul envoi groupé à la fois par administrateur (30 s), en plus de la limite horaire.
+      const lock = await checkRateLimit({ key: `admin:prospects-email-lock:${auth.session.id}`, limit: 1, windowMs: 30_000, sensitivity: "sensitive" });
+      if (!lock.allowed) return adminError("Un envoi vient de partir. Patientez 30 secondes avant de recommencer.", 429);
     }
 
     const sent: string[] = [];

@@ -91,6 +91,7 @@ describe("POST /api/admin/prospects/send-email", () => {
     h.configured.value = false;
     expect((await POST(post(valid([A])))).status).toBe(503);
     h.configured.value = true;
+    h.targets.mockResolvedValue([{ id: A, name: "Salon A", email: "a@exemple.ma" }]);
     h.rate.mockResolvedValue({ allowed: false, retryAfterSec: 30 });
     expect((await POST(post(valid([A])))).status).toBe(429);
     expect(h.send).not.toHaveBeenCalled();

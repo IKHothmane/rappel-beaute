@@ -213,23 +213,25 @@ export function telHref(phone: string | null | undefined): string | null {
 }
 
 /** Message de présentation prêt à envoyer par WhatsApp (l'équipe appuie elle-même sur « Envoyer »). */
-export const PROSPECT_WHATSAPP_MESSAGE = `Bonjour 👋
+export const PROSPECT_WHATSAPP_MESSAGE = `Salam, bonjour
 
-Nous vous présentons *Rappel Beauty*, le logiciel de gestion dédié aux instituts de beauté et salons de coiffure au Maroc. 🇲🇦
+Bghina n3arfoukom b *Rappel Beauty*, un logiciel de gestion spécialement conçu pour les instituts de beauté et salons de coiffure au Maroc.
 
-Simplifiez votre quotidien : rendez-vous, réservation en ligne, rappels WhatsApp, fidélité, clientes, personnel, caisse, stock et statistiques.
+Daba t9edrou tssayrou kolchi mn téléphone ou ordinateur : rendez-vous, réservation en ligne, clientes, fidélité, équipe, caisse, stock et chiffre d'affaires.
 
-✨ Gagnez du temps, fidélisez vos clientes et développez votre activité.
+L'objectif howa treb7ou l'wa9t, tneddmou khdemtkom, tfidélisiw les clientes w tzidou f chiffre d'affaires dyalkom.
 
-💰 *470 DH/mois seulement.*
-🎁 *15 jours d'essai gratuit.*
+*470 DH/mois seulement.*
+*15 jours d'essai gratuit.*
 Sans engagement et sans carte bancaire.
 
-🌐 https://rappelbeauty.com/
+https://rappelbeauty.com/professionnel/
 
-Seriez-vous intéressé par une démonstration gratuite du logiciel ?
+Ila bghitou, n9edrou ndiro likom une démonstration gratuite bach tchoufou kifach kaykhdem logiciel.
 
-*L'équipe Rappel Beauty*`;
+Mar7ba bikom
+
+*Rappel Beauty — Votre partenaire digital.*`;
 
 /**
  * Conversation WhatsApp (wa.me) : ouvre la discussion, avec `message` prérempli s'il est fourni (jamais envoyé seul).

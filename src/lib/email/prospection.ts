@@ -53,7 +53,8 @@ export const SIMPLE_PROSPECTION_SUBJECT = "Rappel Beauty pour {nom} ?";
 /**
  * Modèle « texte simple » : un court message de présentation, sans image ni bouton, signé avec l'e-mail et le
  * téléphone de Rappel Beauty. Il ressemble à un message écrit à la main, ce qui le fait moins souvent classer
- * dans l'onglet « Promotions » des messageries. Le lien de désinscription reste obligatoire.
+ * dans l'onglet « Promotions » des messageries. Français et darija (écriture latine), avec le lien du site. Le lien de
+ * désinscription reste obligatoire.
  */
 export function buildSimpleProspectionEmail(input: { institut: string; unsubscribeUrl: string; origin?: string }): {
   subject: string;
@@ -63,26 +64,46 @@ export function buildSimpleProspectionEmail(input: { institut: string; unsubscri
   const origin = (input.origin ?? SITE.url).replace(/\/$/, "");
   const name = input.institut;
   const subject = personalize(SIMPLE_PROSPECTION_SUBJECT, name).replace(/[\r\n]+/g, " ").trim();
+  // Lien direct vers la page professionnelle (essai et inscription).
+  const siteUrl = `${origin}/professionnel/`;
+  // Message court en français et darija (écriture latine), sans émoji ; `*texte*` = gras.
   const paragraphs = [
-    "Bonjour,",
-    `Je me permets de vous écrire car ${name.replace(/[\r\n]+/g, " ").trim()} fait partie des instituts et salons de beauté que nous avons repérés au Maroc.`,
-    `Rappel Beauty est un logiciel qui aide les professionnelles de la beauté à gérer leurs rendez-vous, leur caisse, leurs clientes et leur fidélité depuis un seul endroit. Vous pouvez l'essayer ${PUBLIC_OFFER.trialDays} jours gratuitement, sans carte bancaire et sans engagement.`,
-    `Si cela vous intéresse, répondez simplement à ce message ou contactez-nous au ${SITE.phone} (appel ou WhatsApp). Nous vous présentons le logiciel en quelques minutes.`,
-    "Cordialement,",
+    "Salam, bonjour",
+    "Bghina n3arfoukom b *Rappel Beauty*, un logiciel de gestion spécialement conçu pour les instituts de beauté et salons de coiffure au Maroc.",
+    "Daba t9edrou tssayrou kolchi mn téléphone ou ordinateur : rendez-vous, réservation en ligne, clientes, fidélité, équipe, caisse, stock et chiffre d'affaires.",
+    "L'objectif howa treb7ou l'wa9t, tneddmou khdemtkom, tfidélisiw les clientes w tzidou f chiffre d'affaires dyalkom.",
+    `*${PUBLIC_OFFER.monthlyPrice} DH/mois seulement.*\n*${PUBLIC_OFFER.trialDays} jours d'essai gratuit.*\nSans engagement et sans carte bancaire.`,
+    "Ila bghitou, n9edrou ndiro likom une démonstration gratuite bach tchoufou kifach kaykhdem logiciel.",
+    "Mar7ba bikom",
   ];
-  const signature = [SITE.name, SITE.email, SITE.phone, origin.replace(/^https?:\/\//, "")];
+  const tagline = "*Rappel Beauty — Votre partenaire digital.*";
+  const signature = [tagline, SITE.email, SITE.phone];
   const optOut = "Vous recevez ce message car votre établissement figure dans notre annuaire professionnel. Pour ne plus recevoir nos messages, répondez « STOP » ou utilisez le lien de désinscription.";
 
-  const p = (value: string) => `<p style="margin:0 0 14px;">${escapeHtml(value)}</p>`;
+  const bold = (value: string) => escapeHtml(value).replace(/\*([^*]+)\*/g, "<strong>$1</strong>").replace(/\n/g, "<br>");
+  const plain = (value: string) => value.replace(/\*/g, "");
+  const p = (value: string) => `<p style="margin:0 0 14px;">${bold(value)}</p>`;
   const html = `<!DOCTYPE html>
 <html lang="fr">
   <body style="margin:0;padding:16px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;color:#222;">
-    ${paragraphs.map(p).join("\n    ")}
-    <p style="margin:0 0 22px;">${signature.map((l, i) => (i === 0 ? `<strong>${escapeHtml(l)}</strong>` : escapeHtml(l))).join("<br>")}</p>
+    ${paragraphs.slice(0, 5).map(p).join("\n    ")}
+    <p style="margin:0 0 14px;"><a href="${escapeHtml(siteUrl)}" style="color:#1a56c4;">${escapeHtml(siteUrl)}</a></p>
+    ${paragraphs.slice(5).map(p).join("\n    ")}
+    <p style="margin:0 0 22px;">${signature.map(bold).join("<br>")}</p>
     <p style="margin:0;font-size:12px;line-height:1.5;color:#777;">${escapeHtml(optOut)} <a href="${escapeHtml(input.unsubscribeUrl)}" style="color:#777;">Se désinscrire</a></p>
   </body>
 </html>`;
-  const text = [...paragraphs.flatMap((l) => [l, ""]), ...signature, "", "--", optOut, `Se désinscrire : ${input.unsubscribeUrl}`].join("\n");
+  const text = [
+    ...paragraphs.slice(0, 5).flatMap((l) => [plain(l), ""]),
+    siteUrl,
+    "",
+    ...paragraphs.slice(5).flatMap((l) => [plain(l), ""]),
+    ...signature.map(plain),
+    "",
+    "--",
+    optOut,
+    `Se désinscrire : ${input.unsubscribeUrl}`,
+  ].join("\n");
   return { subject, html, text };
 }
 

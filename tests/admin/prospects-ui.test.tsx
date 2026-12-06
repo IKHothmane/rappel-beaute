@@ -195,7 +195,7 @@ describe("balisage de la page Prospects", () => {
       renderToStaticMarkup(<ProspectsCards items={items} savingIds={new Set()} onStatusChange={noop} onOpenDetails={noop} />),
     ]) {
       expect(html).toContain('href="tel:+212600000000"');
-      expect(html).toContain('href="https://wa.me/212600000000?text=Bonjour%20');
+      expect(html).toContain('href="https://wa.me/212600000000?text=Salam%2C%20bonjour%0A');
       expect(html).toContain("470%20DH%2Fmois");
       expect(html).toContain('href="mailto:contact@example.invalid"');
       expect(html).toContain('href="https://salon.example.invalid/"');

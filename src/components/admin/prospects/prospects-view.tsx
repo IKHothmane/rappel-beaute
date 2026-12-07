@@ -15,6 +15,7 @@ import {
   type ProspectEmailResult,
   type ProspectListResponse,
   sendProspectsEmail,
+  sendProspectWhatsapp,
   type ProspectStatus,
 } from "@/lib/admin/prospects-client";
 import { cn } from "@/lib/utils";
@@ -27,7 +28,7 @@ import { ProspectsEmailDialog } from "./prospects-email-dialog";
 import { ProspectsImportDialog } from "./prospects-import-dialog";
 import { ProspectsCards, ProspectsPagination, ProspectsTable } from "./prospects-list";
 import { ProspectsMap, type ProspectMapViewport } from "./prospects-map";
-import { ProspectsSelectionBar, emailRecipients } from "./prospects-selection-bar";
+import { ProspectsSelectionBar, WHATSAPP_BATCH_MAX, emailRecipients, whatsappRecipients } from "./prospects-selection-bar";
 import {
   ProspectsEmptyState,
   ProspectsErrorBanner,
@@ -204,6 +205,8 @@ export function AdminProspectsView({ initialData = null }: { initialData?: Prosp
     if (prospect.status === status && !pendingStatusRef.current.has(prospect.id)) return;
     if (!confirmedRef.current.has(prospect.id)) confirmedRef.current.set(prospect.id, prospect);
     setData((d) => applyItem(d, { ...prospect, status }));
+    // La sélection garde une copie des fiches : on l'aligne pour ne pas renvoyer un premier message.
+    setSelected((prev) => (prev.has(prospect.id) ? new Map(prev).set(prospect.id, { ...prospect, status }) : prev));
     pendingStatusRef.current.set(prospect.id, status);
     setSaving(prospect.id, true);
     const timers = statusTimersRef.current;
@@ -282,6 +285,34 @@ export function AdminProspectsView({ initialData = null }: { initialData?: Prosp
       sendingNowRef.current = false;
       setSendingNow(false);
     }
+  }
+
+  /** Envoi WhatsApp groupé, un message à la fois ; s'arrête au premier refus ou résultat incertain. */
+  async function sendWhatsapp() {
+    if (sendingNowRef.current) return;
+    const recipients = whatsappRecipients(selected.values());
+    if (recipients.length === 0 || recipients.length > WHATSAPP_BATCH_MAX) return;
+    const question = `Envoyer le message WhatsApp à ${recipients.length} prospect(s) ? En confirmant, vous attestez qu'ils ont accepté de recevoir vos messages. L'envoi ne peut pas être annulé.`;
+    if (!window.confirm(question)) return;
+    sendingNowRef.current = true;
+    setSendingNow(true);
+    setNotice(null);
+    let sent = 0;
+    let failure = "";
+    try {
+      for (const prospect of recipients) {
+        await sendProspectWhatsapp(prospect);
+        sent += 1;
+        changeStatus(prospect, "CONTACTED");
+        setSelected((prev) => new Map(Array.from(prev).filter(([id]) => id !== prospect.id)));
+      }
+    } catch (e) {
+      failure = ` Arrêt sur ${recipients[sent]?.name} : ${e instanceof Error ? e.message : "erreur inconnue."}`;
+    } finally {
+      sendingNowRef.current = false;
+      setSendingNow(false);
+    }
+    setNotice({ tone: failure ? "error" : "success", text: `WhatsApp : ${sent} envoyé(s) sur ${recipients.length}.${failure}` });
   }
 
   function restoreFocus() {
@@ -418,6 +449,7 @@ export function AdminProspectsView({ initialData = null }: { initialData?: Prosp
           selected={Array.from(selected.values())}
           sending={sendingNow}
           onSendNow={(template) => void sendNow(template)}
+          onSendWhatsapp={() => void sendWhatsapp()}
           onCompose={(trigger) => {
             returnFocusRef.current = trigger;
             setEmailOpen(true);

@@ -566,3 +566,19 @@ export function formatDateTime(iso: string | null | undefined): string {
     timeZone: "Africa/Casablanca",
   }).format(date);
 }
+
+/** Envoie le message de découverte via Kapso ; lève une erreur si l'envoi n'est pas accepté. */
+export async function sendProspectWhatsapp(prospect: Prospect): Promise<void> {
+  const response = await fetch("/api/admin/prospects/whatsapp/", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      prospectId: prospect.id,
+      expectedPhone: prospect.phone,
+      templateName: "prospect_decouvrir_rappel_beauty",
+      confirmedConsent: true,
+    }),
+  });
+  const body = await response.json().catch(() => null);
+  if (!response.ok || !body) throw new Error(body?.error ?? "Résultat de l’envoi inconnu. Vérifiez Kapso.");
+}

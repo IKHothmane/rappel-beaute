@@ -1,7 +1,7 @@
 "use client";
 
-import { FileText, Loader2, Mail, PenLine, X } from "lucide-react";
-import { PROSPECT_EMAIL_MAX_RECIPIENTS, isPlausibleEmail, type Prospect } from "@/lib/admin/prospects-client";
+import { FileText, Loader2, Mail, MessageCircle, PenLine, X } from "lucide-react";
+import { PROSPECT_EMAIL_MAX_RECIPIENTS, isPlausibleEmail, whatsappHref, type Prospect } from "@/lib/admin/prospects-client";
 import { cn } from "@/lib/utils";
 import { btnPrimary, btnSecondary } from "./prospect-styles";
 
@@ -12,10 +12,19 @@ export function emailRecipients(selected: Iterable<Prospect>): Prospect[] {
   return Array.from(selected).filter((p) => p.email && isPlausibleEmail(p.email));
 }
 
+/** Plafond d'un envoi WhatsApp groupé : aligné sur la limite horaire du serveur. */
+export const WHATSAPP_BATCH_MAX = 20;
+
+/** Seules les fiches « À contacter » avec un numéro exploitable reçoivent le premier message. */
+export function whatsappRecipients(selected: Iterable<Prospect>): Prospect[] {
+  return Array.from(selected).filter((p) => p.status === "TO_CONTACT" && whatsappHref(p.phone));
+}
+
 /** Barre d'actions sur la sélection : visible dès qu'une ligne est cochée (la sélection traverse les pages). */
 export function ProspectsSelectionBar({
   selected,
   onSendNow,
+  onSendWhatsapp,
   onCompose,
   onClear,
   sending = false,
@@ -23,6 +32,7 @@ export function ProspectsSelectionBar({
   selected: Prospect[];
   /** Envoi direct d'un modèle prêt à l'emploi, sans fenêtre de rédaction. */
   onSendNow: (template: "commercial" | "simple") => void;
+  onSendWhatsapp?: () => void;
   /** Ouvre la fenêtre pour écrire un message personnalisé. */
   onCompose: (trigger: HTMLElement) => void;
   onClear: () => void;
@@ -31,6 +41,7 @@ export function ProspectsSelectionBar({
   if (selected.length === 0) return null;
   const withEmail = emailRecipients(selected).length;
   const tooMany = withEmail > PROSPECT_EMAIL_MAX_RECIPIENTS;
+  const withWhatsapp = whatsappRecipients(selected).length;
   return (
     <div
       role="region"
@@ -43,6 +54,8 @@ export function ProspectsSelectionBar({
           {" "}
           · {nf.format(withEmail)} avec e-mail
           {tooMany ? ` (maximum ${PROSPECT_EMAIL_MAX_RECIPIENTS} par envoi)` : ""}
+          {" "}· {nf.format(withWhatsapp)} pour WhatsApp
+          {withWhatsapp > WHATSAPP_BATCH_MAX ? ` (maximum ${WHATSAPP_BATCH_MAX} par envoi)` : ""}
         </span>
       </p>
       <div className="grid grid-cols-2 gap-2 sm:flex">
@@ -70,6 +83,18 @@ export function ProspectsSelectionBar({
           <PenLine className="h-4 w-4" aria-hidden />
           Message perso
         </button>
+        {onSendWhatsapp ? (
+          <button
+            type="button"
+            className={btnSecondary}
+            disabled={withWhatsapp === 0 || withWhatsapp > WHATSAPP_BATCH_MAX || sending}
+            title="Envoie le message de découverte aux fiches « À contacter » sélectionnées"
+            onClick={onSendWhatsapp}
+          >
+            <MessageCircle className="h-4 w-4" aria-hidden />
+            WhatsApp
+          </button>
+        ) : null}
         <button type="button" className={btnSecondary} onClick={onClear} disabled={sending}>
           <X className="h-4 w-4" aria-hidden />
           Désélectionner

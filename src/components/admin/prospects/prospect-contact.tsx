@@ -10,6 +10,7 @@ import {
   telHref,
   websiteLabel,
   whatsappHref,
+  sendProspectWhatsapp,
   PROSPECT_WHATSAPP_MESSAGE,
   type Prospect,
   type ProspectCategory,
@@ -115,18 +116,7 @@ function WhatsAppSendButton({ prospect, compact, onSent }: { prospect: Prospect;
     setState("sending");
     setError("");
     try {
-      const response = await fetch("/api/admin/prospects/whatsapp/", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          prospectId: prospect.id,
-          expectedPhone: prospect.phone,
-          templateName: "prospect_decouvrir_rappel_beauty",
-          confirmedConsent: true,
-        }),
-      });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.error ?? "Envoi WhatsApp impossible.");
+      await sendProspectWhatsapp(prospect);
       setState("sent");
       onSent();
     } catch (cause) {

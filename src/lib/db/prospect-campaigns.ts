@@ -352,7 +352,17 @@ export async function listSuppressedEmails(emails: string[]): Promise<Set<string
 }
 
 export async function markRecipientSent(id: string, providerMessageId: string | null): Promise<void> {
-  await pool.query(`UPDATE "ProspectEmailRecipient" SET status = 'SENT', "providerMessageId" = $2, "sentAt" = now() WHERE id = $1`, [id, providerMessageId]);
+  // Une seule requête : l'e-mail est compté envoyé et la fiche « À contacter » passe à « Contacté » (jamais l'inverse :
+  // un client ou un refus garde son statut).
+  await pool.query(
+    `WITH r AS (
+       UPDATE "ProspectEmailRecipient" SET status = 'SENT', "providerMessageId" = $2, "sentAt" = now()
+       WHERE id = $1 RETURNING "prospectId"
+     )
+     UPDATE "Prospect" SET status = 'CONTACTED', "updatedAt" = now()
+     WHERE id IN (SELECT "prospectId" FROM r WHERE "prospectId" IS NOT NULL) AND status = 'TO_CONTACT'`,
+    [id, providerMessageId],
+  );
 }
 
 /** La campagne est-elle toujours en cours d'envoi ? (une annulation arrive pendant un lot) */

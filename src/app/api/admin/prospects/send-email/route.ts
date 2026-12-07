@@ -3,7 +3,7 @@ import { adminError, adminJson, requireSuperAdmin } from "@/lib/admin/api-helper
 import { readJsonObject } from "@/lib/auth/auth-route-utils";
 import { checkJsonSameOrigin } from "@/lib/auth/google-http";
 import { listSuppressedEmails } from "@/lib/db/prospect-campaigns";
-import { listProspectEmailTargets, recordProspectEmailBatch } from "@/lib/db/prospects";
+import { listProspectEmailTargets, markProspectsContacted, recordProspectEmailBatch } from "@/lib/db/prospects";
 import { EmailSendError, isEmailConfigured, sendTransactionalEmail } from "@/lib/email/send";
 import { platformRoute } from "@/lib/http/route-scope";
 import { unsubscribeHeaders } from "@/lib/prospects/campaigns/send";
@@ -142,6 +142,14 @@ export const POST = platformRoute(async (request: NextRequest) => {
     }
     const notAttempted = queue.length - sent.length - failed.length;
 
+    // Statut automatique : « À contacter » → « Contacté » pour chaque fiche jointe. Un échec ici ne doit pas masquer l'envoi.
+    let contactedIds: string[] = [];
+    try {
+      contactedIds = await markProspectsContacted(auth.session, sent);
+    } catch (error) {
+      logger.error("prospection : statut « Contacté » non enregistré", { route: "send-email", errorName: (error as Error)?.name });
+    }
+
     try {
       await recordProspectEmailBatch(auth.session, {
         requested: ids.length,
@@ -154,7 +162,7 @@ export const POST = platformRoute(async (request: NextRequest) => {
       logger.error("prospection : audit d'envoi groupé non écrit", { route: "send-email", errorName: (error as Error)?.name });
     }
 
-    return adminJson({ requested: ids.length, sent: sent.length, sentIds: sent, failed, skipped, notAttempted, stopped });
+    return adminJson({ requested: ids.length, sent: sent.length, sentIds: sent, contactedIds, failed, skipped, notAttempted, stopped });
   } catch (error) {
     // La liste d'exclusion (désinscriptions) vit dans la migration des campagnes : sans elle, aucun envoi n'est fait.
     if (isMissingTableError(error)) return adminError(MIGRATION_MISSING_MESSAGE, 503);

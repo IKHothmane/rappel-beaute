@@ -242,12 +242,22 @@ export function AdminProspectsView({ initialData = null }: { initialData?: Prosp
 
   function onEmailSent(result: ProspectEmailResult) {
     const sent = new Set(result.sentIds);
+    const contacted = result.contactedIds ?? [];
+    if (contacted.length > 0) {
+      // Le serveur a déjà fait passer ces fiches à « Contacté » : on aligne la liste et les compteurs.
+      setData((d) =>
+        contacted.reduce((acc, id) => {
+          const current = acc?.items.find((p) => p.id === id);
+          return current ? applyItem(acc, { ...current, status: "CONTACTED" }) : acc;
+        }, d),
+      );
+    }
     setSelected((prev) => new Map(Array.from(prev).filter(([id]) => !sent.has(id))));
     setNotice({
       tone: result.sent > 0 ? "success" : "error",
       text: `E-mail : ${nf.format(result.sent)} envoyé${result.sent > 1 ? "s" : ""} sur ${nf.format(result.requested)}${
         result.failed.length + result.notAttempted > 0 ? `, ${nf.format(result.failed.length + result.notAttempted)} non envoyé(s)` : ""
-      }.`,
+      }.${contacted.length > 0 ? ` ${nf.format(contacted.length)} fiche${contacted.length > 1 ? "s" : ""} passée${contacted.length > 1 ? "s" : ""} à « Contacté ».` : ""}`,
     });
   }
 

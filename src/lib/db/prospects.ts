@@ -741,6 +741,35 @@ export async function listProspectEmailTargets(ids: string[]): Promise<ProspectE
   return rows;
 }
 
+/**
+ * Après un envoi (e-mail) : les fiches « À contacter » passent à « Contacté ». Un client ou un refus garde son statut.
+ * Retourne les identifiants réellement modifiés ; un seul journal d'audit, avec les effectifs.
+ */
+export async function markProspectsContacted(actor: PlatformSessionUser, ids: string[]): Promise<string[]> {
+  if (ids.length === 0) return [];
+  return withTransaction(async (client) => {
+    const { rows } = await client.query<{ id: string }>(
+      `UPDATE "Prospect" SET status = 'CONTACTED', "updatedAt" = now()
+       WHERE id = ANY($1::text[]) AND status = 'TO_CONTACT'
+       RETURNING id`,
+      [ids],
+    );
+    if (rows.length > 0) {
+      await writePlatformAuditLog({
+        client,
+        platformUserId: actor.id,
+        platformUserName: actorName(actor),
+        entityType: "Prospect",
+        entityId: newId("pemb"),
+        action: "PROSPECT_BULK_CONTACTED",
+        before: { status: "TO_CONTACT" },
+        after: { status: "CONTACTED", count: rows.length },
+      });
+    }
+    return rows.map((r) => r.id);
+  });
+}
+
 /** Trace d'un envoi groupé : effectifs seulement, jamais l'objet, le message ni les adresses. */
 export async function recordProspectEmailBatch(
   actor: PlatformSessionUser,

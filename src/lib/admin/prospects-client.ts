@@ -414,6 +414,8 @@ export type ProspectEmailResult = {
   requested: number;
   sent: number;
   sentIds: string[];
+  /** Fiches passées automatiquement de « À contacter » à « Contacté ». */
+  contactedIds?: string[];
   failed: { id: string; name: string }[];
   skipped: { id: string; name: string; reason: "no_email" | "invalid_email" | "duplicate_email" | "not_found" | "unsubscribed" }[];
   notAttempted: number;

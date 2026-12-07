@@ -189,14 +189,14 @@ describe("balisage de la page Prospects", () => {
     }),
   ];
 
-  it("tableau et cartes : liens tel:, WhatsApp avec message de présentation, mailto:, site externe sûr, carte OSM", () => {
+  it("tableau et cartes : liens tel:, envoi WhatsApp en un clic, mailto:, site externe sûr, carte OSM", () => {
     for (const html of [
       renderToStaticMarkup(<ProspectsTable items={items} savingIds={new Set()} onStatusChange={noop} onOpenDetails={noop} />),
       renderToStaticMarkup(<ProspectsCards items={items} savingIds={new Set()} onStatusChange={noop} onOpenDetails={noop} />),
     ]) {
       expect(html).toContain('href="tel:+212600000000"');
-      expect(html).toContain('href="https://wa.me/212600000000?text=Salam%2C%20bonjour%0A');
-      expect(html).toContain("470%20DH%2Fmois");
+      expect(html).toContain('aria-label="Envoyer le message WhatsApp de premier contact à Salon Exemple"');
+      expect(html).not.toContain("https://wa.me/");
       expect(html).toContain('href="mailto:contact@example.invalid"');
       expect(html).toContain('href="https://salon.example.invalid/"');
       expect(html).toContain('rel="noopener noreferrer"');

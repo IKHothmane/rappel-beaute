@@ -97,6 +97,11 @@ export function ProspectStatusSelect({
 }
 
 /** Le nom ouvre la fiche (modification, notes) : la colonne « Notes » a été retirée de la liste. */
+/** Un envoi WhatsApp accepté vaut contact : « À contacter » → « Contacté » (un client ou un refus garde son statut). */
+function markContactedOnWhatsapp(prospect: Prospect, onStatusChange: (p: Prospect, s: ProspectStatus) => void) {
+  if (prospect.status === "TO_CONTACT") onStatusChange(prospect, "CONTACTED");
+}
+
 function NameButton({ prospect, onOpenDetails, className }: { prospect: Prospect; onOpenDetails: RowHandlers["onOpenDetails"]; className?: string }) {
   return (
     <button
@@ -230,7 +235,7 @@ export function ProspectsTable({
                   <Location prospect={p} meta={meta} />
                 </td>
                 <td className="px-3 py-2">
-                  <ProspectContactLinks prospect={p} variant="table" />
+                  <ProspectContactLinks prospect={p} variant="table" onWhatsappSent={() => markContactedOnWhatsapp(p, onStatusChange)} />
                 </td>
                 <td className="px-3 py-2">
                   <ProspectStatusSelect
@@ -293,7 +298,7 @@ export function ProspectsCards({
               </p>
               <ProspectMapLink prospect={p} className="mt-1 min-h-11 self-start" />
               <div className="mt-2 border-t border-slate-100 pt-1">
-                <ProspectContactLinks prospect={p} variant="card" />
+                <ProspectContactLinks prospect={p} variant="card" onWhatsappSent={() => markContactedOnWhatsapp(p, onStatusChange)} />
               </div>
               <div className="mt-auto flex items-center gap-2 pt-3">
                 <ProspectStatusSelect

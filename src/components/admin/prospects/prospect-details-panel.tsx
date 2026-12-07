@@ -16,6 +16,7 @@ import {
 } from "@/lib/admin/prospects-client";
 import { CategoryBadge, ProspectContactLinks, ProspectMapLink } from "./prospect-contact";
 import { btnPrimary, btnSecondary, fieldCls } from "./prospect-styles";
+import { ProspectWhatsAppTemplates } from "./prospect-whatsapp-templates";
 
 export const PROSPECT_NOTES_MAX = 2000;
 
@@ -117,6 +118,8 @@ function DetailsForm({
           Ajouté le {formatDateTime(prospect.createdAt)} · modifié le {formatDateTime(prospect.updatedAt)}
         </p>
       </section>
+
+      <ProspectWhatsAppTemplates key={prospect.phone} prospect={prospect} />
 
       <div>
         <label htmlFor={statusId} className="mb-1.5 block text-sm font-semibold text-slate-800">

@@ -11,6 +11,7 @@ const h = vi.hoisted(() => ({
   configured: { value: true },
   rate: vi.fn(),
   suppressed: vi.fn(),
+  contacted: vi.fn(),
 }));
 
 vi.mock("@/lib/auth/api-guard", () => ({
@@ -20,7 +21,7 @@ vi.mock("@/lib/auth/api-guard", () => ({
   },
 }));
 vi.mock("@/lib/http/route-scope", () => ({ platformRoute: <T,>(handler: T) => handler }));
-vi.mock("@/lib/db/prospects", () => ({ listProspectEmailTargets: h.targets, recordProspectEmailBatch: h.audit }));
+vi.mock("@/lib/db/prospects", () => ({ listProspectEmailTargets: h.targets, recordProspectEmailBatch: h.audit, markProspectsContacted: h.contacted }));
 vi.mock("@/lib/db/prospect-campaigns", () => ({ listSuppressedEmails: (...a: unknown[]) => h.suppressed(...a) }));
 vi.mock("@/lib/email/send", () => ({
   EmailSendError: class EmailSendError extends Error {},
@@ -52,6 +53,7 @@ beforeEach(() => {
   h.rate.mockResolvedValue({ allowed: true });
   h.send.mockResolvedValue({ messageId: "m" });
   h.audit.mockResolvedValue(undefined);
+  h.contacted.mockImplementation(async (_actor: unknown, ids: string[]) => ids);
   h.suppressed.mockResolvedValue(new Set<string>());
 });
 
@@ -107,7 +109,8 @@ describe("POST /api/admin/prospects/send-email", () => {
     const res = await POST(post(valid([A, B, C, "prsp_dddddddd04", "prsp_eeeeeeee05"])));
     const json = await res.json();
     expect(res.status).toBe(200);
-    expect(json).toMatchObject({ requested: 5, sent: 1, sentIds: [A] });
+    expect(json).toMatchObject({ requested: 5, sent: 1, sentIds: [A], contactedIds: [A] });
+    expect(h.contacted).toHaveBeenCalledWith(expect.objectContaining({ id: "padm_test" }), [A]);
     expect(json.skipped.map((s: { reason: string }) => s.reason).sort()).toEqual(["duplicate_email", "invalid_email", "no_email", "not_found"]);
     expect(h.send).toHaveBeenCalledTimes(1);
     expect(h.send.mock.calls[0][0]).toMatchObject({ to: "a@exemple.ma", subject: "Bonjour Salon A" });
@@ -146,6 +149,14 @@ describe("POST /api/admin/prospects/send-email", () => {
     for (const part of ["rappelbeauty@gmail.com", "06 91 56 72 46", "15 jours", "STOP"]) expect(mail.text).toContain(part);
     expect(mail.text).toContain("prospect-unsubscribe");
     expect(mail.headers["List-Unsubscribe"]).toContain("prospect-unsubscribe");
+  });
+
+  it("un échec du changement de statut ne masque pas l'envoi", async () => {
+    h.targets.mockResolvedValue([{ id: A, name: "Salon A", email: "a@exemple.ma" }]);
+    h.contacted.mockRejectedValue(new Error("db"));
+    const res = await POST(post({ ids: [A], template: "simple" }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ sent: 1, contactedIds: [] });
   });
 
   it("503 explicite (et aucun envoi) quand la migration des campagnes n'est pas appliquée", async () => {

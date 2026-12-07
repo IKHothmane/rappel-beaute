@@ -55,7 +55,8 @@ export function ProspectWhatsAppTemplates({ prospect }: { prospect: Prospect }) 
         setFeedback("Envoi accepté par Kapso. La livraison reste à confirmer.");
       } else {
         setCatalog(body);
-        setSelected(body.templates[0]?.name ?? "");
+        const preferred = (body as TemplateCatalog).templates.find(({ name }) => name === "prospect_decouvrir_rappel_beauty");
+        setSelected(preferred?.name ?? body.templates[0]?.name ?? "");
       }
     } catch (error) {
       setFeedback(error instanceof Error ? error.message : "Action WhatsApp indisponible.");

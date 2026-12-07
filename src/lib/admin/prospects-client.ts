@@ -225,7 +225,11 @@ L'objectif howa treb7ou l'wa9t, tneddmou khdemtkom, tfidélisiw les clientes w t
 *15 jours d'essai gratuit.*
 Sans engagement et sans carte bancaire.
 
+🌐 Le site :
 https://rappelbeauty.com/professionnel/
+
+📘 Le guide d'utilisation :
+https://rappelbeauty.com/ressources/guide/
 
 Ila bghitou, n9edrou ndiro likom une démonstration gratuite bach tchoufou kifach kaykhdem logiciel.
 

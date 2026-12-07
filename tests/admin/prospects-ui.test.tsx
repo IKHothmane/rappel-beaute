@@ -195,7 +195,7 @@ describe("balisage de la page Prospects", () => {
       renderToStaticMarkup(<ProspectsCards items={items} savingIds={new Set()} onStatusChange={noop} onOpenDetails={noop} />),
     ]) {
       expect(html).toContain('href="tel:+212600000000"');
-      expect(html).toContain('aria-label="Envoyer le message WhatsApp de premier contact à Salon Exemple"');
+      expect(html).toContain('aria-label="Envoyer le message WhatsApp de découverte à Salon Exemple"');
       expect(html).not.toContain("https://wa.me/");
       expect(html).toContain('href="mailto:contact@example.invalid"');
       expect(html).toContain('href="https://salon.example.invalid/"');

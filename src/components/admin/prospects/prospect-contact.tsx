@@ -121,7 +121,7 @@ function WhatsAppSendButton({ prospect, compact, onSent }: { prospect: Prospect;
         body: JSON.stringify({
           prospectId: prospect.id,
           expectedPhone: prospect.phone,
-          templateName: "prospect_premier_contact",
+          templateName: "prospect_decouvrir_rappel_beauty",
           confirmedConsent: true,
         }),
       });
@@ -143,7 +143,7 @@ function WhatsAppSendButton({ prospect, compact, onSent }: { prospect: Prospect;
         type="button"
         onClick={() => void send()}
         disabled={state !== "idle"}
-        aria-label={`Envoyer le message WhatsApp de premier contact à ${prospect.name}`}
+        aria-label={`Envoyer le message WhatsApp de découverte à ${prospect.name}`}
         title="Envoie immédiatement le message via Kapso"
         className={whatsappCls(compact)}
       >

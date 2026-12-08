@@ -3,6 +3,7 @@ import { SiteFooter } from "@/components/www/SiteFooter";
 import { SiteHeader } from "@/components/www/SiteHeader";
 import { marketingJsonLd } from "@/lib/seo";
 import { AudiencePreferences } from "@/components/www/AudiencePreferences";
+import { MetaPixel } from "@/components/www/MetaPixel";
 import "./vitrine.css";
 
 // Chaque page vitrine déclare son propre rendu. Ce layout ne force pas
@@ -24,6 +25,7 @@ export default function MarketingLayout({
       </main>
       <SiteFooter />
       <AudiencePreferences />
+      <MetaPixel />
     </div>
   );
 }

@@ -13,6 +13,7 @@ import {
   GoogleSignupForm,
 } from "@/components/professional/GoogleSignupForm";
 import { CheckInboxPanel, EmailSignupForm } from "@/components/professional/EmailSignupForm";
+import { hasAdsConsent } from "@/lib/meta/pixel";
 import { CITY_GROUPS } from "@/lib/site";
 import { PROFESSIONAL_SIGNUP_LIMITS as L } from "@/lib/validation/professional-signup";
 
@@ -80,6 +81,7 @@ export function ProfessionnelRequest() {
       body.set("ville", data.city);
       body.set("phone", data.whatsapp);
       body.set("email", data.email);
+      if (hasAdsConsent()) body.set("ad_consent", "1");
       if (data.website) body.set("website", data.website);
       const message = data.needs.trim().slice(0, L.message);
       if (message) body.set("message", message);

@@ -14,6 +14,7 @@ import { validateLogoUpload, type LogoValidation } from "@/lib/storage/image-upl
 import { CITIES } from "@/lib/site";
 import { localPhoneDigits, PHONE_MAX_DIGITS } from "@/lib/validation/customer";
 import { PROFESSIONAL_SIGNUP_LIMITS as L } from "@/lib/validation/professional-signup";
+import { sendCompleteRegistration } from "@/lib/meta/conversions";
 import { publicRoute } from "@/lib/http/route-scope";
 import { phoneLoginEnabled } from "@/lib/auth/env";
 import { readCappedFormData } from "@/lib/public-booking/body";
@@ -171,6 +172,14 @@ export const POST = publicRoute(async function POST(request: NextRequest) {
       city,
       address,
       website,
+    });
+
+    // Création réelle uniquement (jamais la réponse factice d'un compte existant). Aucun champ ajouté à la réponse.
+    sendCompleteRegistration(request, {
+      adConsent: str(form, "ad_consent"),
+      organizationId: created.organizationId,
+      email: created.email,
+      phone: phoneDigits,
     });
 
     if (isEmailConfigured()) try {

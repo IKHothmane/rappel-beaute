@@ -22,6 +22,7 @@ import {
   loginWithGoogleIdentity,
 } from "@/lib/db/auth-identities";
 import { PublicSignupError } from "@/lib/db/institute-create";
+import { registrationEventId, sendCompleteRegistration } from "@/lib/meta/conversions";
 import type { AppSessionUser } from "@/lib/auth/types";
 
 const ROUTE = "/api/auth/google/signup";
@@ -36,8 +37,9 @@ const tooMany = (retryAfterSec?: number) =>
   jsonNoStore({ error: "Trop de demandes. Réessayez plus tard." }, 429, { "Retry-After": String(retryAfterSec ?? 3600) });
 const bad = (message: string) => jsonNoStore({ error: message }, 400);
 
-function sessionResponse(session: AppSessionUser) {
-  const res = jsonNoStore({ ok: true, user: publicSessionUser(session), redirect: DEFAULT_APP_LANDING });
+/** registrationId n'est fourni qu'après une NOUVELLE création : jamais sur un rejeu ni une reprise de session. */
+function sessionResponse(session: AppSessionUser, registrationId?: string) {
+  const res = jsonNoStore({ ok: true, user: publicSessionUser(session), redirect: DEFAULT_APP_LANDING, ...(registrationId ? { registrationId } : {}) });
   applyAppSession(res, session);
   clearPendingCookie(res);
   clearOAuthCookie(res);
@@ -135,7 +137,13 @@ export const POST = publicRoute(async function POST(request: NextRequest) {
       fields: validated.value,
       logoName: logo.logo?.name ?? null,
     });
-    return sessionResponse(session);
+    sendCompleteRegistration(request, {
+      adConsent: fields.adConsent,
+      organizationId: result.organizationId,
+      email: result.email,
+      phone: validated.value.phoneDigits,
+    });
+    return sessionResponse(session, registrationEventId(result.organizationId));
   } catch (error) {
     if (error instanceof PublicSignupError) {
       // Téléphone ou e-mail déjà utilisé : même réponse (aucun oracle de numéro pour un compte tiers).

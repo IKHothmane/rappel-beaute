@@ -116,6 +116,8 @@ describe("CSP de production : sans unsafe-eval, connect-src resserré", () => {
     expect(connect).toContain("'self'");
     expect(connect).toContain("https://*.google-analytics.com");
     expect(connect).toContain("https://cloudflareinsights.com");
+    expect(connect).toContain("https://www.facebook.com");
+    expect(script).toContain("https://connect.facebook.net");
     expect(connect).toContain("https://fastly.jsdelivr.net");
     expect(connect).toContain("https://o123456.ingest.de.sentry.io");
     expect(csp.get("frame-src")).toBe("'self' https://www.googletagmanager.com");

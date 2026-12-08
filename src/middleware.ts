@@ -257,6 +257,9 @@ function publicRedirect(
 const GOOGLE_TAG_CONNECT =
   "https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.g.doubleclick.net https://www.google.com";
 
+/** Meta Pixel (chargé seulement après accord publicitaire) : script sur connect.facebook.net, envois vers ces hôtes. */
+const META_PIXEL_CONNECT = ["https://www.facebook.com", "https://connect.facebook.net"];
+
 /** Hôte d'envoi Sentry déduit du DSN public (« https://clé@oXXX.ingest.sentry.io/ID »), sinon chaîne vide. */
 function sentryIngestSource(): string {
   const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
@@ -272,7 +275,7 @@ function sentryIngestSource(): string {
 function cspDirectives(isProd: boolean): ReadonlyArray<readonly [string, string]> {
   const scriptEval = isProd ? "'wasm-unsafe-eval'" : "'unsafe-eval'";
   const connect = isProd
-    ? ["'self'", GOOGLE_TAG_CONNECT, "https://cloudflareinsights.com", "https://fastly.jsdelivr.net", sentryIngestSource()]
+    ? ["'self'", GOOGLE_TAG_CONNECT, "https://cloudflareinsights.com", "https://fastly.jsdelivr.net", ...META_PIXEL_CONNECT, sentryIngestSource()]
         .filter(Boolean)
         .join(" ")
     : "'self' https: ws: wss:";
@@ -280,7 +283,7 @@ function cspDirectives(isProd: boolean): ReadonlyArray<readonly [string, string]
     ["default-src", "'self'"],
     [
       "script-src",
-      `'self' 'unsafe-inline' ${scriptEval} https://static.cloudflareinsights.com https://www.googletagmanager.com https://www.google-analytics.com`,
+      `'self' 'unsafe-inline' ${scriptEval} https://static.cloudflareinsights.com https://www.googletagmanager.com https://www.google-analytics.com https://connect.facebook.net`,
     ],
     ["style-src", "'self' 'unsafe-inline'"],
     ["img-src", "'self' data: blob: https:"],

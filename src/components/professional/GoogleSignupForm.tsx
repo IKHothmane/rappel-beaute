@@ -14,6 +14,7 @@ import {
 } from "@/components/auth/auth-ui";
 import { PHONE_MAX_DIGITS, limitPhoneDigits } from "@/lib/validation/customer";
 import { PROFESSIONAL_SIGNUP_LIMITS as L } from "@/lib/validation/professional-signup";
+import { hasAdsConsent, trackMeta } from "@/lib/meta/pixel";
 
 type Props = {
   pending: { name: string; email: string };
@@ -89,7 +90,7 @@ function InstituteSignupForm({ mode, pending, cityGroups, onExpired }: Props & {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(values),
+        body: JSON.stringify({ ...values, adConsent: hasAdsConsent() }),
       });
       const payload = (await res.json().catch(() => ({}))) as {
         error?: string;
@@ -97,11 +98,13 @@ function InstituteSignupForm({ mode, pending, cityGroups, onExpired }: Props & {
         host?: string;
         origin?: string;
         redirect?: string;
+        registrationId?: string;
       };
 
       if (res.ok) {
         const target = safeInternalPath(payload.redirect, "/dashboard/?__host=app&auth=1");
         redirecting = true;
+        if (payload.registrationId) trackMeta("CompleteRegistration", payload.registrationId);
         window.location.replace(target);
         return;
       }

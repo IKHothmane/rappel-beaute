@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { ADS_CONSENT_EVENT, ADS_CONSENT_KEY, hasAdsConsent, metaPixelId } from "@/lib/meta/pixel";
 import "./audience-preferences.css";
 
 const STORAGE_KEY = "rb:audience-consent:v1";
@@ -72,7 +73,7 @@ function disableAudience() {
   }
   for (const item of document.cookie.split(";")) {
     const name = item.trim().split("=")[0];
-    if (!/^(_ga(?:_|$)|_gid$|_gat(?:_|$)|_gcl_)/.test(name)) continue;
+    if (!/^(_ga(?:_|$)|_gid$|_gat(?:_|$)|_gcl_|_fbp$|_fbc$)/.test(name)) continue;
     for (const domain of domains) {
       for (const path of paths) {
         document.cookie = `${name}=; Max-Age=0; path=${path}${domain}; SameSite=Lax`;
@@ -120,18 +121,22 @@ export function AudiencePreferences() {
   }, []);
 
   function save(next: Choice) {
+    const hadAds = hasAdsConsent();
     try {
       localStorage.setItem(STORAGE_KEY, next);
+      // Clé distincte : un ancien accord de mesure d'audience ne vaut pas accord publicitaire.
+      if (metaPixelId()) localStorage.setItem(ADS_CONSENT_KEY, next);
     } catch {
       /* The choice still applies to this page. */
     }
     setChoice(next);
     setOpen(false);
+    window.dispatchEvent(new Event(ADS_CONSENT_EVENT));
     if (next === "granted") loadAudienceScripts();
     else {
       disableAudience();
       // Unload a previously accepted container, including its already executed scripts.
-      if (choice === "granted") {
+      if (choice === "granted" || hadAds) {
         window.location.reload();
         return;
       }
@@ -143,10 +148,15 @@ export function AudiencePreferences() {
   return (
     <section className="audience-banner" aria-labelledby="audience-title">
       <div>
-        <h2 id="audience-title">Votre choix pour la mesure d’audience</h2>
+        <h2 id="audience-title">
+          {metaPixelId() ? "Votre choix pour la mesure d’audience et la publicité" : "Votre choix pour la mesure d’audience"}
+        </h2>
         <p>
           Avec votre accord, Google Analytics et Google Tag Manager nous aident à comprendre les
-          visites du site. Vous pouvez refuser et continuer votre navigation.
+          visites du site.
+          {metaPixelId() &&
+            " Meta Pixel (Facebook, Instagram) sert à mesurer nos publicités et les inscriptions : des données sont alors transmises à Meta."}{" "}
+          Vous pouvez refuser et continuer votre navigation.
         </p>
         <Link href="/confidentialite/#cookies">En savoir plus</Link>
       </div>

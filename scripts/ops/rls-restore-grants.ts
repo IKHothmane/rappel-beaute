@@ -12,7 +12,7 @@
  * Le GRANT large (SELECT/INSERT/UPDATE/DELETE sur toutes les tables) est suivi du rejeu des REVOKE de
  * tables et de colonnes des migrations 20261114201000, 20261115101000, 20261117183000, 20261118100000
  * et 20261120100000, plus 20261115120000 (CustomerMerge), 20261114160000 / 20261114190000 (fonctions)
- * 20261126090000 (Prospect) et 20261205100000 (campagnes e-mail) (tables ci-dessous, une seule description sert à rétablir ET à vérifier).
+ * 20261126090000 (Prospect), 20261208120000 (conversions Meta) et 20261205100000 (campagnes e-mail) (tables ci-dessous, une seule description sert à rétablir ET à vérifier).
  * verify() échoue sur tout privilège excédentaire par rapport à cette description.
  */
 import { Client } from "pg";
@@ -29,7 +29,8 @@ const CHILD_TABLES = [
   "AIMessage", "PublicWidgetOrigin", "AssistantMessage", "AppleWalletRegistration", "ReviewStaffRating",
 ];
 // PlatformAuditLog : droits stricts ci-dessous. AuthPendingSignup : politique auth_scope (plateforme/public), pas tenant_isolation.
-const EXCLUDED = new Set(["PlatformAuditLog", "AuthPendingSignup"]);
+// MetaConversionEvent : politiques propres par rôle (20261208120000).
+const EXCLUDED = new Set(["PlatformAuditLog", "AuthPendingSignup", "MetaConversionEvent"]);
 
 const ALL_TABLE_PRIVILEGES = "SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER";
 
@@ -58,6 +59,18 @@ const STRICT_TABLES: Array<{ table: string; grants: Partial<Record<RoleName, Gra
     table,
     grants: { rappel_platform: { select: true, delete: true, insert: "all", update: "all" } } as Partial<Record<RoleName, Grant>>,
   })),
+  {
+    table: "MetaConversionEvent", // 20261208120000 : file Conversions API
+    grants: {
+      rappel_public: { insert: ["eventId", "eventName", "organizationId", "userData"] },
+      rappel_job: {
+        select: true,
+        delete: true,
+        update: "all",
+      },
+      rappel_platform: { select: true },
+    },
+  },
   {
     table: "UserTutorialState",
     grants: {

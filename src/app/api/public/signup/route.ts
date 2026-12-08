@@ -14,7 +14,7 @@ import { validateLogoUpload, type LogoValidation } from "@/lib/storage/image-upl
 import { CITIES } from "@/lib/site";
 import { localPhoneDigits, PHONE_MAX_DIGITS } from "@/lib/validation/customer";
 import { PROFESSIONAL_SIGNUP_LIMITS as L } from "@/lib/validation/professional-signup";
-import { sendCompleteRegistration } from "@/lib/meta/conversions";
+import { flushMetaConversions, metaSignupContext } from "@/lib/meta/conversions";
 import { publicRoute } from "@/lib/http/route-scope";
 import { phoneLoginEnabled } from "@/lib/auth/env";
 import { readCappedFormData } from "@/lib/public-booking/body";
@@ -163,6 +163,7 @@ export const POST = publicRoute(async function POST(request: NextRequest) {
     logoChecked = checked;
   }
 
+  const meta = metaSignupContext(request, str(form, "ad_consent"));
   try {
     const created = await createPublicSignup({
       personName,
@@ -172,15 +173,11 @@ export const POST = publicRoute(async function POST(request: NextRequest) {
       city,
       address,
       website,
+      meta,
     });
 
     // Création réelle uniquement (jamais la réponse factice d'un compte existant). Aucun champ ajouté à la réponse.
-    sendCompleteRegistration(request, {
-      adConsent: str(form, "ad_consent"),
-      organizationId: created.organizationId,
-      email: created.email,
-      phone: phoneDigits,
-    });
+    flushMetaConversions(created.organizationId, meta);
 
     if (isEmailConfigured()) try {
       const lead = signupLeadEmail({

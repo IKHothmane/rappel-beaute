@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ADS_CONSENT_EVENT, hasAdsConsent, isPixelExcludedUrl, metaPixelId, trackMeta } from "@/lib/meta/pixel";
+import { ADS_CONSENT_EVENT, hasAdsConsent, isPixelExcludedUrl, metaPixelId, syncMetaConsent, trackMeta } from "@/lib/meta/pixel";
 
 let lastTracked: string | null = null;
 
@@ -13,9 +13,18 @@ export function MetaPixel() {
 
   useEffect(() => {
     const read = () => setGranted(hasAdsConsent());
+    const change = () => {
+      syncMetaConsent();
+      read();
+    };
     read();
-    window.addEventListener(ADS_CONSENT_EVENT, read);
-    return () => window.removeEventListener(ADS_CONSENT_EVENT, read);
+    window.addEventListener(ADS_CONSENT_EVENT, change);
+    // « storage » : choix modifié dans un autre onglet.
+    window.addEventListener("storage", change);
+    return () => {
+      window.removeEventListener(ADS_CONSENT_EVENT, change);
+      window.removeEventListener("storage", change);
+    };
   }, []);
 
   useEffect(() => {

@@ -443,6 +443,7 @@ enum NotificationSeverity {
 // ─── Modèles ─────────────────────────────────────────────────────────────────
 
 model Organization {
+  metaConversionEvents MetaConversionEvent[]
   id        String             @id @default(cuid())
   name      String
   slug      String             @unique
@@ -2751,6 +2752,27 @@ model ProspectEmailSuppression {
   email     String   @id
   reason    String
   createdAt DateTime @default(now()) @db.Timestamptz(6)
+}
+
+/// File d'envoi Conversions API Meta (droits et RLS dans la migration)
+model MetaConversionEvent {
+  eventId        String       @id
+  eventName      String
+  organizationId String
+  userData       Json         @default("{}")
+  status         String       @default("PENDING")
+  attemptCount   Int          @default(0)
+  nextAttemptAt  DateTime     @default(now()) @db.Timestamptz(6)
+  lockedUntil    DateTime?    @db.Timestamptz(6)
+  lastHttpStatus Int?
+  lastError      String?
+  fbtraceId      String?
+  sentAt         DateTime?    @db.Timestamptz(6)
+  createdAt      DateTime     @default(now()) @db.Timestamptz(6)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([status, nextAttemptAt])
+  @@index([organizationId])
 }
 
 /// Images par défaut des soins suggérés (liste Nouveau service)

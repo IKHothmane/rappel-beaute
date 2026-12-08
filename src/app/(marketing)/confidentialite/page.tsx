@@ -87,10 +87,13 @@ const SECTIONS = [
         </p>
         <p>
           Avec votre accord publicitaire, Meta Pixel (Facebook, Instagram) est chargé sur les pages publiques pour
-          mesurer nos publicités : pages consultées et création d’un institut. Après une inscription, notre serveur
+          mesurer nos publicités : pages consultées, création d’un institut et début de l’essai gratuit. Après une inscription, notre serveur
           peut aussi transmettre cet événement à Meta avec l’adresse e-mail et le numéro de téléphone sous forme
           hachée (SHA-256), l’adresse IP, le navigateur et les identifiants publicitaires Meta. Sans accord, rien
-          n’est envoyé.
+          n’est envoyé ni conservé à cette fin. Les données en attente d’envoi sont effacées de la file dès que Meta les a
+          reçues ou après l’abandon de l’envoi (7 jours au plus tant que le service fonctionne). Le retrait de votre
+          accord vaut pour la suite : un événement d’inscription déjà en attente au moment du retrait peut encore être
+          transmis.
         </p>
       </>
     ),

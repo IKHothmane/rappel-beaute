@@ -99,12 +99,14 @@ function InstituteSignupForm({ mode, pending, cityGroups, onExpired }: Props & {
         origin?: string;
         redirect?: string;
         registrationId?: string;
+        trialEventId?: string;
       };
 
       if (res.ok) {
         const target = safeInternalPath(payload.redirect, "/dashboard/?__host=app&auth=1");
         redirecting = true;
         if (payload.registrationId) trackMeta("CompleteRegistration", payload.registrationId);
+        if (payload.trialEventId) trackMeta("StartTrial", payload.trialEventId);
         window.location.replace(target);
         return;
       }

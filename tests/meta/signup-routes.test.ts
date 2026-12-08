@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-/** CompleteRegistration : seulement après une création réelle (téléphone, Google, e-mail). */
+/** CompleteRegistration et StartTrial : seulement après une création réelle (téléphone, Google, e-mail). */
 const m = vi.hoisted(() => {
   class SignupError extends Error {
     constructor(public code: string, message: string) {
@@ -11,6 +11,7 @@ const m = vi.hoisted(() => {
   return {
     SignupError,
     capi: vi.fn(),
+    context: vi.fn(),
     createPublicSignup: vi.fn(),
     getGooglePendingState: vi.fn(),
     completeGoogleSignup: vi.fn(),
@@ -19,7 +20,12 @@ const m = vi.hoisted(() => {
     session: vi.fn(),
   };
 });
-vi.mock("@/lib/meta/conversions", () => ({ sendCompleteRegistration: m.capi, registrationEventId: (id: string) => `cr-${id}` }));
+vi.mock("@/lib/meta/conversions", () => ({
+  flushMetaConversions: m.capi,
+  metaSignupContext: m.context,
+  registrationEventId: (id: string) => `cr-${id}`,
+  trialEventId: (id: string) => `st-${id}`,
+}));
 vi.mock("@/lib/http/route-scope", () => ({ publicRoute: <T,>(h: T) => h }));
 vi.mock("@/lib/rate-limit", async (original) => ({
   ...(await original<typeof import("@/lib/rate-limit")>()),
@@ -54,7 +60,7 @@ const SESSION = {
   orgName: "Institut", orgSlug: "institut", orgLogoUrl: null, scope: "app", accountType: "ORGANIZATION",
   mustChangePassword: false, sessionVersion: 0,
 };
-const created = { kind: "created", organizationId: "org_1", userId: "u_1", email: "ada@example.test", institut: "Institut Ada", sub: "s" };
+const created = { kind: "created", organizationId: "org_1", userId: "u_1", email: "ada@example.test", institut: "Institut Ada", sub: "s", trialStarted: true };
 
 const json = (path: string) =>
   new NextRequest(`${ORIGIN}${path}`, {
@@ -77,6 +83,7 @@ beforeEach(() => {
   vi.stubEnv("COOKIE_SECURE", "false");
   vi.stubEnv("SESSION_SECRET", "secret-de-session-de-test-assez-long-0123456789");
   m.session.mockResolvedValue(SESSION);
+  m.context.mockImplementation((_request: unknown, consent: unknown) => (consent === true || consent === "1" ? { ip: "203.0.113.1" } : null));
   m.getGooglePendingState.mockResolvedValue({ consumed: false, expired: false, sub: "s" });
   m.getEmailPendingState.mockResolvedValue({ consumed: false, expired: false });
 });
@@ -90,7 +97,21 @@ describe.each([
     const body = await (await route(json(path))).json();
     expect(body.registrationId).toBe("cr-org_1");
     expect(m.capi).toHaveBeenCalledTimes(1);
-    expect(m.capi.mock.calls[0][1]).toMatchObject({ organizationId: "org_1", adConsent: true });
+    expect(body.trialEventId).toBe("st-org_1");
+    expect(m.capi).toHaveBeenCalledWith("org_1", { ip: "203.0.113.1" });
+    expect(complete.mock.calls[0][0]).toMatchObject({ meta: { ip: "203.0.113.1" } });
+  });
+
+  it("essai non activé : pas de StartTrial", async () => {
+    complete.mockResolvedValue({ ...created, trialStarted: false });
+    expect((await (await route(json(path))).json()).trialEventId).toBeUndefined();
+  });
+
+  it("session impossible après création : l'envoi est quand même déclenché", async () => {
+    complete.mockResolvedValue(created);
+    m.session.mockResolvedValue(null);
+    expect((await route(json(path))).status).toBe(409);
+    expect(m.capi).toHaveBeenCalledTimes(1);
   });
 
   it("rejeu : session réémise, aucun envoi", async () => {
@@ -117,6 +138,7 @@ describe("inscription par téléphone", () => {
     m.createPublicSignup.mockResolvedValueOnce(ok);
     const real = await (await phone(phoneRequest())).json();
     expect(m.capi).toHaveBeenCalledTimes(1);
+    expect(m.createPublicSignup.mock.calls[0][0]).toMatchObject({ meta: { ip: "203.0.113.1" } });
     m.capi.mockClear();
     m.createPublicSignup.mockRejectedValueOnce(new m.SignupError("PHONE_TAKEN", "pris"));
     const fake = await (await phone(phoneRequest())).json();

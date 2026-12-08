@@ -74,7 +74,12 @@ function loadPixel(id: string): Fbq {
   return fbq;
 }
 
-export function trackMeta(event: "PageView" | "ViewContent" | "CompleteRegistration", eventId?: string): void {
+/** Retrait de l'accord (y compris depuis un autre onglet) : le script déjà chargé cesse d'envoyer. */
+export function syncMetaConsent(): void {
+  (window as PixelWindow).fbq?.("consent", hasAdsConsent() ? "grant" : "revoke");
+}
+
+export function trackMeta(event: "PageView" | "ViewContent" | "CompleteRegistration" | "StartTrial", eventId?: string): void {
   const id = metaPixelId();
   if (!id || !hasAdsConsent() || isPixelExcludedUrl(window.location.pathname, window.location.search) || isReferrerExcluded()) return;
   const fbq = loadPixel(id);

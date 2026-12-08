@@ -20,6 +20,7 @@ import {
   resolveSignupPlan,
   splitPersonName,
 } from "@/lib/db/institute-create";
+import { enqueueSignupConversions, type MetaSignupContext } from "@/lib/meta/conversions";
 
 /**
  * Inscription par e-mail vérifié (provider 'email' de AuthPendingSignup). Aucune organisation, aucun abonnement
@@ -272,10 +273,12 @@ export type CompleteEmailSignupInput = {
   website: string | null;
   phone: string;
   personName?: string;
+  /** Présent seulement avec l'accord publicitaire. */
+  meta?: MetaSignupContext | null;
 };
 
 export type CompleteEmailSignupResult =
-  | { kind: "created"; organizationId: string; userId: string; email: string; firstName: string; institut: string }
+  | { kind: "created"; organizationId: string; userId: string; email: string; firstName: string; institut: string; trialStarted: boolean }
   | { kind: "replay"; organizationId: string; userId: string }
   | { kind: "invalid" }
   | { kind: "bad_password" };
@@ -401,8 +404,9 @@ export async function completeEmailSignup(input: CompleteEmailSignupInput): Prom
       after: { provider: "email", emailVerified: true },
       client,
     });
+    const { trialStarted } = await enqueueSignupConversions(client, { organizationId: orgId, context: input.meta, email: pending.email, phone });
     await client.query("COMMIT");
-    return { kind: "created", organizationId: orgId, userId: ownerId, email: pending.email, firstName, institut };
+    return { kind: "created", organizationId: orgId, userId: ownerId, email: pending.email, firstName, institut, trialStarted };
   } catch (error) {
     await client.query("ROLLBACK").catch(() => undefined);
     if (isUserEmailUniqueViolation(error)) throw new PublicSignupError("EMAIL_TAKEN", "Impossible de créer ce compte avec cette adresse.");

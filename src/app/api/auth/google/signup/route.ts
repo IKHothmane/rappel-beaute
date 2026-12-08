@@ -22,7 +22,7 @@ import {
   loginWithGoogleIdentity,
 } from "@/lib/db/auth-identities";
 import { PublicSignupError } from "@/lib/db/institute-create";
-import { registrationEventId, sendCompleteRegistration } from "@/lib/meta/conversions";
+import { flushMetaConversions, metaSignupContext, registrationEventId, trialEventId } from "@/lib/meta/conversions";
 import type { AppSessionUser } from "@/lib/auth/types";
 
 const ROUTE = "/api/auth/google/signup";
@@ -38,8 +38,8 @@ const tooMany = (retryAfterSec?: number) =>
 const bad = (message: string) => jsonNoStore({ error: message }, 400);
 
 /** registrationId n'est fourni qu'après une NOUVELLE création : jamais sur un rejeu ni une reprise de session. */
-function sessionResponse(session: AppSessionUser, registrationId?: string) {
-  const res = jsonNoStore({ ok: true, user: publicSessionUser(session), redirect: DEFAULT_APP_LANDING, ...(registrationId ? { registrationId } : {}) });
+function sessionResponse(session: AppSessionUser, events?: { registrationId: string; trialEventId?: string }) {
+  const res = jsonNoStore({ ok: true, user: publicSessionUser(session), redirect: DEFAULT_APP_LANDING, ...events });
   applyAppSession(res, session);
   clearPendingCookie(res);
   clearOAuthCookie(res);
@@ -100,6 +100,7 @@ export const POST = publicRoute(async function POST(request: NextRequest) {
       if (!limited.allowed) return tooMany(limited.retryAfterSec);
     }
 
+    const meta = metaSignupContext(request, fields.adConsent);
     const result = await completeGoogleSignup({
       token,
       institut,
@@ -108,6 +109,7 @@ export const POST = publicRoute(async function POST(request: NextRequest) {
       website,
       phone: phoneDigits,
       personName: personName || undefined,
+      meta,
     });
 
     if (result.kind === "invalid") {
@@ -123,6 +125,9 @@ export const POST = publicRoute(async function POST(request: NextRequest) {
       return sessionResponse(session);
     }
 
+    // Avant la session : l'événement part même si la suite échoue. Sans attente.
+    if (result.kind === "created") flushMetaConversions(result.organizationId, meta);
+
     const session = await loadAppSessionForUser(result.userId, result.organizationId);
     if (!session) return jsonNoStore({ error: "Connexion impossible. Réessayez." }, 409);
 
@@ -137,13 +142,10 @@ export const POST = publicRoute(async function POST(request: NextRequest) {
       fields: validated.value,
       logoName: logo.logo?.name ?? null,
     });
-    sendCompleteRegistration(request, {
-      adConsent: fields.adConsent,
-      organizationId: result.organizationId,
-      email: result.email,
-      phone: validated.value.phoneDigits,
+    return sessionResponse(session, {
+      registrationId: registrationEventId(result.organizationId),
+      ...(result.trialStarted ? { trialEventId: trialEventId(result.organizationId) } : {}),
     });
-    return sessionResponse(session, registrationEventId(result.organizationId));
   } catch (error) {
     if (error instanceof PublicSignupError) {
       // Téléphone ou e-mail déjà utilisé : même réponse (aucun oracle de numéro pour un compte tiers).

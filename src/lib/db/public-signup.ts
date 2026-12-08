@@ -11,6 +11,7 @@ import {
   resolveSignupPlan,
   splitPersonName,
 } from "@/lib/db/institute-create";
+import { enqueueSignupConversions, type MetaSignupContext } from "@/lib/meta/conversions";
 
 export { PublicSignupError };
 
@@ -22,6 +23,8 @@ type PublicSignupInput = {
   city: string;
   address: string;
   website: string | null;
+  /** Présent seulement avec l'accord publicitaire. */
+  meta?: MetaSignupContext | null;
 };
 
 type PublicSignupCreated = {
@@ -91,6 +94,7 @@ export async function createPublicSignup(input: PublicSignupInput): Promise<Publ
       plan,
       now,
     });
+    await enqueueSignupConversions(client, { organizationId: orgId, context: input.meta, email, phone });
     await client.query("COMMIT");
 
     return {

@@ -17,6 +17,7 @@ import { emailOwner, isUserEmailUniqueViolation, lockEmailKey } from "@/lib/db/e
 import { isAppRole, type AppRole } from "@/lib/rbac";
 import type { AppSessionUser } from "@/lib/auth/types";
 import type { GoogleIdentityClaims } from "@/lib/auth/google-oidc";
+import { enqueueSignupConversions, type MetaSignupContext } from "@/lib/meta/conversions";
 
 export const GOOGLE_PROVIDER = "google";
 export const PENDING_SIGNUP_TTL_MS = 30 * 60_000;
@@ -236,10 +237,12 @@ export type CompleteGoogleSignupInput = {
   /** Téléphone de contact (chiffres) ; sert d'identifiant WhatsApp. */
   phone: string;
   personName?: string;
+  /** Présent seulement avec l'accord publicitaire. */
+  meta?: MetaSignupContext | null;
 };
 
 export type CompleteGoogleSignupResult =
-  | { kind: "created"; organizationId: string; userId: string; email: string; firstName: string; institut: string; sub: string }
+  | { kind: "created"; organizationId: string; userId: string; email: string; firstName: string; institut: string; sub: string; trialStarted: boolean }
   | { kind: "replay"; organizationId: string; sub: string }
   | { kind: "invalid" };
 
@@ -360,8 +363,9 @@ export async function completeGoogleSignup(input: CompleteGoogleSignupInput): Pr
       after: { provider: GOOGLE_PROVIDER, emailVerified: true },
       client,
     });
+    const { trialStarted } = await enqueueSignupConversions(client, { organizationId: orgId, context: input.meta, email: pending.email, phone });
     await client.query("COMMIT");
-    return { kind: "created", organizationId: orgId, userId: ownerId, email: pending.email, firstName, institut, sub: pending.providerSubject };
+    return { kind: "created", organizationId: orgId, userId: ownerId, email: pending.email, firstName, institut, sub: pending.providerSubject, trialStarted };
   } catch (error) {
     await client.query("ROLLBACK").catch(() => undefined);
     if (isUniqueViolation(error, "User_loginPhone")) {

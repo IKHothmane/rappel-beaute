@@ -1,0 +1,38 @@
+name: Export Rappel Beauty Meta carousel (no deployment)
+on:
+  push:
+    branches: [marketing/meta-ads-creatives-dec2026]
+    paths:
+      - 'marketing/meta-ads/**'
+      - '.github/workflows/export-meta-carousel.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Export six SVG artworks to 1080x1080 PNG
+        shell: bash
+        run: |
+          mkdir -p output/meta-ads-carousel
+          node --input-type=module <<'EOF'
+          import sharp from 'sharp';
+          import { readFile } from 'node:fs/promises';
+          for (let n = 1; n <= 6; n++) {
+            const id = String(n).padStart(2, '0');
+            const svg = await readFile('marketing/meta-ads/carousel-'+id+'.svg');
+            await sharp(svg).png().toFile('output/meta-ads-carousel/carousel-'+id+'.png');
+          }
+          EOF
+          cd output && zip -r meta-ads-carousel-6-png.zip meta-ads-carousel
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rappel-beauty-meta-carousel-png
+          path: output/meta-ads-carousel-6-png.zip
+          retention-days: 30

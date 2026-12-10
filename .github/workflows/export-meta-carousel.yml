@@ -17,17 +17,31 @@ jobs:
         with:
           node-version: '20'
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Export six SVG artworks to 1080x1080 PNG
+      - name: Export six PNGs with original app screenshots
         shell: bash
         run: |
           mkdir -p output/meta-ads-carousel
           node --input-type=module <<'EOF'
           import sharp from 'sharp';
           import { readFile } from 'node:fs/promises';
+          const files = [
+            'rappelbeauty-dashboard-pc-reel.webp',
+            'rappelbeauty-agenda-pc-complet-2200x1270.webp',
+            'rappelbeauty-clientes-pc-reel.webp',
+            'rappelbeauty-caisse-pc-reel.webp',
+            'rappelbeauty-fidelite-pc-reel.webp',
+            'rappelbeauty-analytics-pc-reel.webp'
+          ];
           for (let n = 1; n <= 6; n++) {
             const id = String(n).padStart(2, '0');
             const svg = await readFile('marketing/meta-ads/carousel-'+id+'.svg');
-            await sharp(svg).png().toFile('output/meta-ads-carousel/carousel-'+id+'.png');
+            const background = await sharp(svg).png().toBuffer();
+            const screenshot = await sharp('public/site/'+files[n-1])
+              .resize(962, 504, {fit: 'contain', background: '#FFFFFF'})
+              .png().toBuffer();
+            await sharp(background)
+              .composite([{input:screenshot,left:59,top:339}])
+              .png().toFile('output/meta-ads-carousel/carousel-'+id+'.png');
           }
           EOF
           cd output && zip -r meta-ads-carousel-6-png.zip meta-ads-carousel

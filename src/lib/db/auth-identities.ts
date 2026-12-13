@@ -1,3 +1,4 @@
+import { canOrganizationSignIn } from "@/lib/subscriptions/access";
 import { createHash, randomBytes } from "node:crypto";
 import type { PoolClient } from "pg";
 import { pool } from "@/lib/db/pool";
@@ -86,7 +87,7 @@ export function loadAppSessionForUser(userId: string, organizationId: string): P
       [userId, organizationId],
     );
     const row = rows[0];
-    if (!row || row.userStatus !== "ACTIVE" || row.orgStatus !== "ACTIVE" || !isAppRole(row.role)) return null;
+    if (!row || row.userStatus !== "ACTIVE" || !canOrganizationSignIn(row.orgStatus) || !isAppRole(row.role)) return null;
     return {
       id: row.id,
       email: row.email ?? "",
@@ -116,7 +117,7 @@ export async function loginWithGoogleIdentity(
 ): Promise<AppSessionUser | null> {
   const identity = await findGoogleIdentity(sub);
   if (!identity) return null;
-  if (identity.userStatus !== "ACTIVE" || identity.organizationStatus !== "ACTIVE") return null;
+  if (identity.userStatus !== "ACTIVE" || !canOrganizationSignIn(identity.organizationStatus)) return null;
   if (expectedOrganizationId && identity.organizationId !== expectedOrganizationId) return null;
   const session = await loadAppSessionForUser(identity.userId, identity.organizationId);
   if (!session) return null;

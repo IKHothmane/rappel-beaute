@@ -115,13 +115,15 @@ run("Auth — login DB", () => {
     });
   });
 
-  it("organisation suspended → login refusé", async () => {
+  it("organisation suspendue → login permis, archivée → refusé", async () => {
     const { authenticateUser } = await import("@/lib/db/users");
     const { testPool } = await import("../helpers/db");
     const { withInstituteAccount } = await import("../helpers/auth-fixtures");
     await withInstituteAccount(async ({ id, organizationId, email, password }) => {
       expect((await authenticateUser(email, password))?.id).toBe(id);
       await testPool.query(`UPDATE "Organization" SET status = 'SUSPENDED' WHERE id = $1`, [organizationId]);
+      expect((await authenticateUser(email, password))?.id).toBe(id);
+      await testPool.query(`UPDATE "Organization" SET status = 'ARCHIVED' WHERE id = $1`, [organizationId]);
       expect(await authenticateUser(email, password)).toBeNull();
     });
   });

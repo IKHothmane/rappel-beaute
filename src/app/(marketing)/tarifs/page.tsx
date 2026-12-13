@@ -4,7 +4,7 @@ import { ArrowRight, CalendarDays, Crown, CreditCard, Headphones, ShieldCheck } 
 import { CheckList, FaqAccordion, SpaCutout } from "@/components/www/blocks";
 import { JsonLd } from "@/components/www/JsonLd";
 import { faqPageJsonLd, marketingPageMetadata } from "@/lib/seo";
-import { formatPrice, PUBLIC_OFFER } from "@/lib/site";
+import { formatPrice, PLAN_HIGHLIGHTS, PUBLIC_OFFER } from "@/lib/site";
 import "./tarifs.css";
 
 export const dynamic = "force-static";
@@ -15,12 +15,6 @@ export const metadata = marketingPageMetadata({
   canonical: "/tarifs/",
 });
 
-const FEATURES = [
-  "Accès complet à toutes les fonctionnalités",
-  "Gestion de votre équipe",
-  "Support en français",
-  "Mises à jour incluses",
-];
 const TRUST = [
   { icon: CalendarDays, title: "Essai gratuit", text: `${PUBLIC_OFFER.trialDays} jours` },
   { icon: CreditCard, title: "Sans carte", text: "bancaire" },
@@ -139,7 +133,7 @@ export default function TarifsPage() {
                   </span>
                 )}
               </p>
-              <CheckList className="tp-feature-list" items={FEATURES} />
+              <CheckList className="tp-feature-list" items={PLAN_HIGHLIGHTS} />
               <Link className="tp-button" href="/professionnel/">
                 {annual ? "Essayer la formule annuelle" : "Commencer maintenant"}
                 <ArrowRight aria-hidden="true" />

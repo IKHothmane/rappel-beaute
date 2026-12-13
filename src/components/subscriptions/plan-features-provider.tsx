@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import type { PlanFeatureKey, PlanFeatures } from "@/types/subscription";
+import { isNavKeyOpenWhenInactive, isSubscriptionOperational } from "@/lib/subscriptions/access";
 import { isPlanFeatureEnabled } from "@/lib/subscriptions/nav-features";
 import { isAppSession } from "@/lib/auth/types";
 import { useSession } from "@/components/auth/session-provider";
@@ -24,6 +25,10 @@ type PlanFeaturesContextValue = {
   refresh: () => Promise<void>;
   isEnabled: (key: PlanFeatureKey | string) => boolean;
   isNavEnabled: (navKey: string) => boolean;
+  /** Compte suspendu, essai ou abonnement terminé. */
+  inactive: boolean;
+  /** Entrée cadenassée et non cliquable parce que l'essai ou l'abonnement est terminé. */
+  isNavBlocked: (navKey: string) => boolean;
 };
 
 const PlanFeaturesContext = createContext<PlanFeaturesContextValue | null>(null);
@@ -35,6 +40,7 @@ export function PlanFeaturesProvider({ children }: { children: ReactNode }) {
   const [planCode, setPlanCode] = useState<string | null>(null);
   const [subscription, setSubscription] = useState<PlanFeaturesContextValue["subscription"]>(null);
   const [loading, setLoading] = useState(true);
+  const [suspended, setSuspended] = useState(false);
 
   const orgId = user && isAppSession(user) ? user.organizationId : undefined;
 
@@ -44,6 +50,7 @@ export function PlanFeaturesProvider({ children }: { children: ReactNode }) {
       setPlanName(null);
       setPlanCode(null);
       setSubscription(null);
+      setSuspended(false);
       setLoading(false);
       return;
     }
@@ -62,7 +69,9 @@ export function PlanFeaturesProvider({ children }: { children: ReactNode }) {
             startedAt?: string | null;
             trialEndsAt?: string | null;
           };
+          suspended?: boolean;
         };
+        setSuspended(subData.suspended === true);
         if (subData.subscription) {
           setPlanName(subData.subscription.planName);
           setPlanCode(subData.subscription.planCode);
@@ -99,6 +108,8 @@ export function PlanFeaturesProvider({ children }: { children: ReactNode }) {
     refresh();
   }, [sessionLoading, refresh]);
 
+  const inactive = suspended || (subscription !== null && !isSubscriptionOperational(subscription));
+
   const value = useMemo<PlanFeaturesContextValue>(
     () => ({
       features,
@@ -112,8 +123,10 @@ export function PlanFeaturesProvider({ children }: { children: ReactNode }) {
         return features[key as PlanFeatureKey] === true;
       },
       isNavEnabled: (navKey) => isPlanFeatureEnabled(features ?? undefined, navKey),
+      inactive,
+      isNavBlocked: (navKey) => inactive && !isNavKeyOpenWhenInactive(navKey),
     }),
-    [features, planName, planCode, subscription, sessionLoading, loading, refresh],
+    [features, planName, planCode, subscription, sessionLoading, loading, refresh, inactive],
   );
 
   return (

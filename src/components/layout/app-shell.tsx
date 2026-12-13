@@ -11,6 +11,8 @@ import { MobileNav } from "./mobile-nav";
 import { Sidebar } from "./sidebar";
 import OwnerSidebar from "./OwnerSidebar";
 import { PlanFeatureRouteGuard } from "@/components/subscriptions/PlanFeatureRouteGuard";
+import { InactiveLinksLock } from "@/components/subscriptions/InactiveLinksLock";
+import { PricingPopup } from "@/components/subscriptions/PricingPopup";
 import { StaffColorProvider } from "@/components/agenda/staff-color-provider";
 import { NotificationPopupHost } from "@/components/notifications/notification-popup-host";
 import { cn } from "@/lib/utils";
@@ -142,6 +144,8 @@ export function AppShell({ children }: AppShellProps) {
 
       <MobileNav />
       <NotificationPopupHost />
+      <InactiveLinksLock />
+      <PricingPopup />
       {isOwner ? <TutorialHost /> : null}
     </div>
     </TutorialRestartProvider>

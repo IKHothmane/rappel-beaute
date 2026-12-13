@@ -327,7 +327,7 @@ describe("connexion par identité", () => {
 
   it.each([
     ["utilisateur désactivé (fonction d'identité)", { userId: "u_1", organizationId: "org_1", userStatus: "DISABLED", organizationStatus: "ACTIVE" }],
-    ["institut suspendu (fonction d'identité)", { userId: "u_1", organizationId: "org_1", userStatus: "ACTIVE", organizationStatus: "SUSPENDED" }],
+    ["institut archivé (fonction d'identité)", { userId: "u_1", organizationId: "org_1", userStatus: "ACTIVE", organizationStatus: "ARCHIVED" }],
   ])("refuse : %s", async (_label, identity) => {
     fake.s.identityOverride = identity;
     expect(await loginWithGoogleIdentity("sub-1")).toBeNull();
@@ -339,7 +339,7 @@ describe("connexion par identité", () => {
     fake.s.orgs.push({ id: "org_1" });
     fake.s.userRowStatus = { status: "DISABLED", orgStatus: "ACTIVE", role: "OWNER" };
     expect(await loginWithGoogleIdentity("sub-1")).toBeNull();
-    fake.s.userRowStatus = { status: "ACTIVE", orgStatus: "SUSPENDED", role: "OWNER" };
+    fake.s.userRowStatus = { status: "ACTIVE", orgStatus: "ARCHIVED", role: "OWNER" };
     expect(await loginWithGoogleIdentity("sub-1")).toBeNull();
     fake.s.userRowStatus = { status: "ACTIVE", orgStatus: "ACTIVE", role: "SUPER_ADMIN" };
     expect(await loadAppSessionForUser("u_1", "org_1")).toBeNull();

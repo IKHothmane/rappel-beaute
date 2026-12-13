@@ -1,3 +1,4 @@
+import { isSubscriptionOperational } from "@/lib/subscriptions/access";
 import { pool } from "@/lib/db/pool";
 import {
   APPOINTMENT_COUNT_STATUSES,
@@ -79,15 +80,7 @@ export async function getOrganizationSubscription(
   return rows[0] ? mapSubscription(rows[0]) : null;
 }
 
-export function isSubscriptionOperational(sub: SubscriptionDto): boolean {
-  if (sub.status === "CANCELLED" || sub.status === "EXPIRED" || sub.status === "PAUSED") {
-    return false;
-  }
-  if (sub.status === "TRIAL" && sub.trialEndsAt) {
-    if (new Date(sub.trialEndsAt).getTime() < Date.now()) return false;
-  }
-  return ["TRIAL", "ACTIVE", "PAST_DUE"].includes(sub.status);
-}
+export { isSubscriptionOperational };
 
 export async function getSubscriptionUsage(
   organizationId: string,

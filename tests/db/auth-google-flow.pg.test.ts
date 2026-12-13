@@ -167,7 +167,7 @@ describe.skipIf(!adminUrl)("connexion Google : état, inscription idempotente, l
     await admin.query(`UPDATE "User" SET status = 'DISABLED' WHERE id = $1`, [result.userId]);
     expect(await asPublic(() => loginWithGoogleIdentity(c.sub))).toBeNull();
     await admin.query(`UPDATE "User" SET status = 'ACTIVE' WHERE id = $1`, [result.userId]);
-    await admin.query(`UPDATE "Organization" SET status = 'SUSPENDED' WHERE id = $1`, [result.organizationId]);
+    await admin.query(`UPDATE "Organization" SET status = 'ARCHIVED' WHERE id = $1`, [result.organizationId]);
     expect(await asPublic(() => loginWithGoogleIdentity(c.sub))).toBeNull();
   });
 

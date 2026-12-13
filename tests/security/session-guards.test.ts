@@ -33,10 +33,11 @@ import { requireAppSession, requirePlatformSession } from "@/lib/auth/api-guard"
 import { requireSuperAdmin } from "@/lib/admin/api-helpers";
 import { assertAppointmentReferences } from "@/lib/db/appointments";
 
-function requestWith(token: string): NextRequest {
+function requestWith(token: string, method = "GET", pathname = "/api/test"): NextRequest {
   return {
+    method,
     cookies: { get: (name: string) => (name === "rappel_session" ? { value: token } : undefined) },
-    nextUrl: { pathname: "/api/test" },
+    nextUrl: { pathname },
   } as unknown as NextRequest;
 }
 
@@ -95,8 +96,16 @@ describe("session back-office", () => {
 });
 
 describe("session institut", () => {
-  it("refuse un institut suspendu", async () => {
+  it("institut suspendu : lecture et support permis, autres écritures refusées", async () => {
     state.userState = { status: "ACTIVE", mustChangePassword: false, sessionVersion: 0, orgStatus: "SUSPENDED" };
+    expect((await requireAppSession(requestWith(appToken()))).ok).toBe(true);
+    expect((await requireAppSession(requestWith(appToken(), "POST", "/api/support/tickets"))).ok).toBe(true);
+    expect((await requireAppSession(requestWith(appToken(), "POST", "/api/appointments"))).ok).toBe(false);
+    expect((await requireAppSession(requestWith(appToken(), "PATCH", "/api/settings"))).ok).toBe(false);
+  });
+
+  it("refuse un institut archivé", async () => {
+    state.userState = { status: "ACTIVE", mustChangePassword: false, sessionVersion: 0, orgStatus: "ARCHIVED" };
     const auth = await requireAppSession(requestWith(appToken()));
     expect(auth.ok).toBe(false);
     if (!auth.ok) expect(auth.response.status).toBe(403);

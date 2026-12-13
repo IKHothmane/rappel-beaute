@@ -131,7 +131,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
   const user = useCurrentUser();
   const { logout } = useSession();
   const role = user.role;
-  const { isNavEnabled, loading: planLoading } = usePlanFeatures();
+  const { isNavEnabled, isNavBlocked, loading: planLoading } = usePlanFeatures();
 
   const salon3dOk = isSalon3dEnabledForOrg(user.orgSlug);
   const filtered = sections
@@ -215,6 +215,20 @@ export function Sidebar({ open, onClose }: SidebarProps) {
                     canAccessNav(role, "planning")
                       ? "/staff/?tab=planning"
                       : item.href;
+                  if (isNavBlocked(item.key)) {
+                    return (
+                      <span
+                        key={item.key}
+                        aria-disabled="true"
+                        title="Accès limité"
+                        className="flex cursor-not-allowed items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-ink/35"
+                      >
+                        <Icon size={18} strokeWidth={1.8} className="shrink-0 text-ink/25" />
+                        <span>{item.label}</span>
+                        <Lock size={14} className="ml-auto text-ink/30" aria-label="Verrouillé" />
+                      </span>
+                    );
+                  }
                   return (
                     <Link
                       key={item.key}

@@ -306,6 +306,12 @@ body {
   color: #f0c9da;
 }
 
+/* Entrées verrouillées (essai ou abonnement terminé) : texte blanc, lisible sur le fond bordeaux. */
+.app-sidebar nav span[aria-disabled="true"],
+.app-sidebar nav span[aria-disabled="true"] svg {
+  color: #fff;
+}
+
 .app-sidebar nav > div > div:first-child {
   color: #e8b5cb;
 }

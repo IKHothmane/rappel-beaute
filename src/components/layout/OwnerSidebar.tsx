@@ -139,7 +139,7 @@ export default function OwnerSidebar({
   const pathname = usePathname();
   const user = useCurrentUser();
   const { logout } = useSession();
-  const { isNavEnabled, loading: planLoading } = usePlanFeatures();
+  const { isNavEnabled, isNavBlocked, loading: planLoading } = usePlanFeatures();
   const salon3dOk = isSalon3dEnabledForOrg(user.orgSlug);
   const visibleSections = sections
     .map((section) => ({
@@ -232,6 +232,20 @@ export default function OwnerSidebar({
                       : item.key === "staff"
                         ? !planLoading && !isNavEnabled("staff") && !isNavEnabled("planning")
                         : !planLoading && !isNavEnabled(item.key);
+                  if (isNavBlocked(item.key)) {
+                    return (
+                      <span
+                        key={item.key}
+                        aria-disabled="true"
+                        title="Accès limité"
+                        className="flex cursor-not-allowed items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-ink/35"
+                      >
+                        <Icon size={18} strokeWidth={1.8} className="shrink-0 text-ink/25" />
+                        <span className={cn(collapsed && "lg:hidden")}>{item.label}</span>
+                        <Lock size={14} className={cn("ml-auto text-ink/30", collapsed && "lg:hidden")} aria-label="Verrouillé" />
+                      </span>
+                    );
+                  }
                   return (
                     <Link
                       key={item.key}

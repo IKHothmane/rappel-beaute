@@ -175,7 +175,6 @@ describe("coût uniforme : l'existence d'un compte ne se lit pas dans la durée"
 
   it.each([
     ["utilisateur désactivé", { userStatus: "DISABLED" }],
-    ["institut suspendu", { orgStatus: "SUSPENDED" }],
     ["institut archivé", { orgStatus: "ARCHIVED" }],
     ["sans mot de passe", { passwordHash: null }],
   ])("%s : même coût qu'un compte inconnu", async (_label, over) => {

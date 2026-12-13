@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { AppPageHeader } from "@/components/app/AppUi";
 import { MoreMenuLink } from "@/components/layout/more-menu-link";
 import { RestartTutorialButton } from "@/components/tutorial/RestartTutorialButton";
@@ -93,16 +92,7 @@ export default scopedPage("public", async function MorePage() {
             <ul className="surface divide-y divide-line text-sm">
               {g.links.map((l) => (
                 <li key={l.href}>
-                  {l.planKey ? (
-                    <MoreMenuLink href={l.href} label={l.label} planKey={l.planKey} />
-                  ) : (
-                    <Link
-                      href={l.href}
-                      className="block px-4 py-3.5 hover:bg-[#FBF4F6] sm:px-5"
-                    >
-                      {l.label}
-                    </Link>
-                  )}
+                  <MoreMenuLink href={l.href} label={l.label} planKey={l.planKey} />
                 </li>
               ))}
               {isOwner && g.title === "Pilotage" ? (

@@ -1,3 +1,6 @@
+import { canOrganizationSignIn, isWriteAllowedWhenSuspended } from "@/lib/subscriptions/access";
+import { getOrganizationSubscription } from "@/lib/subscriptions/subscription-service";
+import { isFeatureEnabled } from "@/lib/subscriptions/features";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth/session";
@@ -94,8 +97,13 @@ export async function requireAppSession(request: NextRequest): Promise<AppAuthRe
     };
   }
 
-  // Institut suspendu ou archivé : les jetons déjà émis cessent de fonctionner.
-  if (state.orgStatus && state.orgStatus !== "ACTIVE") {
+  // Institut suspendu : consultation seule (plus support et compte). Archivé : tout est refusé.
+  const readOnly = request.method === "GET" || request.method === "HEAD";
+  if (
+    state.orgStatus &&
+    state.orgStatus !== "ACTIVE" &&
+    !(canOrganizationSignIn(state.orgStatus) && (readOnly || isWriteAllowedWhenSuspended(request.nextUrl.pathname)))
+  ) {
     return {
       ok: false,
       response: NextResponse.json(
@@ -193,12 +201,19 @@ async function enforcePlanForAppFeature(
   organizationId: string,
   feature: AppFeature,
   planOverride?: PlanFeatureKey,
+  /** Lecture : un essai ou abonnement terminé laisse consulter les données (le forfait reste appliqué). */
+  readRequest?: NextRequest,
 ): Promise<{ ok: false; response: NextResponse } | null> {
   const planFeature = planOverride ?? planFeatureForAppFeature(feature);
   if (!planFeature) return null;
 
   const check = await canUseFeature(organizationId, planFeature);
   if (!check.ok) {
+    const isRead = readRequest?.method === "GET" || readRequest?.method === "HEAD";
+    if (isRead && check.code === "SUBSCRIPTION_INACTIVE") {
+      const sub = await getOrganizationSubscription(organizationId);
+      if (sub && isFeatureEnabled(sub.features, planFeature)) return null;
+    }
     return {
       ok: false,
       response: NextResponse.json(
@@ -235,6 +250,7 @@ export async function requireFeatureRead(
     auth.session.organizationId,
     feature,
     planOverride,
+    request,
   );
   if (planBlock) return planBlock;
   return auth;

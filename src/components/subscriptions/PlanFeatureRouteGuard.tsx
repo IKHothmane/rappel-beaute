@@ -1,6 +1,8 @@
 "use client";
 
 import type { ReactNode } from "react";
+import Link from "next/link";
+import { Lock } from "lucide-react";
 import { usePathname } from "next/navigation";
 import {
   NAV_PLAN_FEATURE,
@@ -22,7 +24,7 @@ const BYPASS_PREFIXES = [
 
 export function PlanFeatureRouteGuard({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const { loading, isNavEnabled } = usePlanFeatures();
+  const { loading, isNavEnabled, isNavBlocked } = usePlanFeatures();
 
   const path = pathname.replace(/^\/domains\/app/, "") || "/";
   if (BYPASS_PREFIXES.some((p) => path.startsWith(p))) {
@@ -30,6 +32,21 @@ export function PlanFeatureRouteGuard({ children }: { children: ReactNode }) {
   }
 
   const navKey = pathnameToNavKey(pathname);
+
+  if (navKey && isNavBlocked(navKey)) {
+    return (
+      <div className="surface mx-auto mt-8 max-w-md p-8 text-center">
+        <Lock size={28} className="mx-auto text-primary" aria-hidden />
+        <h1 className="mt-3 font-display text-lg font-semibold">Accès limité</h1>
+        <p className="mt-2 text-sm text-ink/60">
+          Compte suspendu, essai ou abonnement terminé : cette page est verrouillée. Le tableau de bord, les paramètres et le support restent accessibles.
+        </p>
+        <Link href="/settings/subscription/" className="mt-4 inline-block text-sm font-semibold text-primary underline">
+          Voir mon abonnement
+        </Link>
+      </div>
+    );
+  }
   const moneyPage = path === "/payments" || path.startsWith("/payments/") || path === "/expenses" || path.startsWith("/expenses/");
   if (moneyPage) {
     if (loading || isNavEnabled("payments") || isNavEnabled("expenses")) {

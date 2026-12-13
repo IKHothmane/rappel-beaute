@@ -120,6 +120,14 @@ export const PUBLIC_OFFER = {
   noCommitment: true,
 } as const;
 
+/** Points inclus dans les deux formules (page Tarifs et popup de l'application). */
+export const PLAN_HIGHLIGHTS = [
+  "Accès complet à toutes les fonctionnalités",
+  "Gestion de votre équipe",
+  "Support en français",
+  "Mises à jour incluses",
+] as const;
+
 /** « 7 990 » pour l'affichage public. */
 export function formatPrice(amount: number): string {
   return amount.toLocaleString("fr-FR");

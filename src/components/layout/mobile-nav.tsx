@@ -8,12 +8,14 @@ import {
   CalendarPlus,
   CircleUserRound,
   LayoutDashboard,
+  Lock,
   Menu,
   Plus,
   Users,
   Wallet,
 } from "lucide-react";
 import { canAccessNav, useCurrentUser } from "@/components/auth/session-provider";
+import { usePlanFeatures } from "@/components/subscriptions/plan-features-provider";
 import { Drawer } from "@/components/ui/drawer";
 import { cn } from "@/lib/utils";
 
@@ -39,6 +41,7 @@ export function MobileNav() {
   const pathname = usePathname();
   const path = normalize(pathname);
   const user = useCurrentUser();
+  const { isNavBlocked } = usePlanFeatures();
   const [sheetOpen, setSheetOpen] = useState(false);
   const visible = items.filter((item) => canAccessNav(user.role, item.key));
   const left = visible.filter((item) => item.key === "dashboard" || item.key === "agenda");
@@ -50,7 +53,7 @@ export function MobileNav() {
       <nav className="fixed bottom-0 left-0 right-0 z-50 border-t border-line/70 bg-white/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden">
         <div className="relative mx-auto flex h-20 max-w-lg items-center justify-between px-2">
           {left.map((item) => (
-            <NavItem key={item.href} item={item} path={path} />
+            <NavItem key={item.href} item={item} path={path} blocked={isNavBlocked(item.key)} />
           ))}
 
           <div className="relative flex items-center justify-center -mt-6">
@@ -65,7 +68,7 @@ export function MobileNav() {
           </div>
 
           {right.map((item) => (
-            <NavItem key={item.href} item={item} path={path} />
+            <NavItem key={item.href} item={item} path={path} blocked={isNavBlocked(item.key)} />
           ))}
         </div>
       </nav>
@@ -78,7 +81,19 @@ export function MobileNav() {
         className="lg:hidden"
       >
         <div className="grid gap-1 pb-[env(safe-area-inset-bottom)]">
-          {actions.map((action) => (
+          {actions.map((action) => isNavBlocked(action.key) ? (
+            <span
+              key={action.href}
+              aria-disabled="true"
+              className="flex cursor-not-allowed items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold text-ink/35"
+            >
+              <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#FBF4F6]">
+                <action.icon size={18} />
+              </span>
+              {action.label}
+              <Lock size={14} className="ml-auto" aria-label="Verrouillé" />
+            </span>
+          ) : (
             <Link
               key={action.href}
               href={action.href}
@@ -100,11 +115,25 @@ export function MobileNav() {
 function NavItem({
   item,
   path,
+  blocked,
 }: {
   item: (typeof items)[number];
   path: string;
+  blocked: boolean;
 }) {
   const Icon = item.icon;
+  if (blocked) {
+    return (
+      <span
+        aria-disabled="true"
+        className="relative flex h-14 min-w-[56px] cursor-not-allowed flex-col items-center justify-center gap-1 text-ink/30"
+      >
+        <Icon size={22} strokeWidth={1.8} />
+        <Lock size={11} className="absolute right-2 top-1" aria-label="Verrouillé" />
+        <span className="text-[11px] font-medium">{item.label}</span>
+      </span>
+    );
+  }
   const active =
     item.match === "/dashboard"
       ? path === "/" || path.startsWith("/dashboard")

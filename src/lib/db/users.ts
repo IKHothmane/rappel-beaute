@@ -1,3 +1,4 @@
+import { canOrganizationSignIn } from "@/lib/subscriptions/access";
 import { pool } from "@/lib/db/pool";
 import { looksLikeEmail, normalizeLoginIdentifier, normalizeLoginPhone } from "@/lib/auth/login-identifier";
 import { phoneLoginEnabled } from "@/lib/auth/env";
@@ -151,7 +152,7 @@ export async function authenticateUser(
   // Compte absent, ambigu, désactivé, institut inactif ou sans mot de passe : opérations factices de même coût
   // qu'un refus réel (une de classe historique et une de classe courante, voir checkPasswordUniform).
   const user = rows.length === 1 ? rows[0] : undefined;
-  if (!user || user.userStatus !== "ACTIVE" || user.orgStatus !== "ACTIVE" || !user.passwordHash) {
+  if (!user || user.userStatus !== "ACTIVE" || !canOrganizationSignIn(user.orgStatus) || !user.passwordHash) {
     await burnPasswordCheck(password);
     return null;
   }

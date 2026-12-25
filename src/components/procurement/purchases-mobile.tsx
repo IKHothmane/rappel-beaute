@@ -82,7 +82,7 @@ export function PurchasesMobile({
   }
 
   return (
-    <div className="lg:hidden">
+    <div className="rb-mobile-module lg:hidden">
       {view === "focus" && selected ? (
         <div className="space-y-3 pb-8">
           <button

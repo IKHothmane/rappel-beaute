@@ -22,7 +22,7 @@ import { cn } from "@/lib/utils";
 
 export function NotificationsMobile({ vm }: { vm: NotificationsViewModel }) {
   return (
-    <div className="flex flex-col gap-6 pb-4 lg:hidden">
+    <div className="rb-mobile-module flex flex-col gap-6 pb-4 lg:hidden">
       <section className="flex flex-col gap-3">
         <h1 className="text-[22px] font-semibold tracking-tight text-on-surface">
           Centre de Notifications

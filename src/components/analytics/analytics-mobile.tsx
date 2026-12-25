@@ -34,7 +34,7 @@ export function AnalyticsMobile(vm: AnalyticsViewModel) {
   const presetLabel = ANALYTICS_PRESETS.find((p) => p.value === vm.preset)?.label ?? vm.periodLabel;
 
   return (
-    <div className="space-y-4 pb-4 lg:hidden">
+    <div className="rb-mobile-module space-y-4 pb-4 lg:hidden">
       {/* Header */}
       <section className="flex flex-col gap-2 pt-1">
         <div className="flex flex-col gap-1">

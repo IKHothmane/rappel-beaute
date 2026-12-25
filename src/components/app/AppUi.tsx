@@ -13,7 +13,7 @@ export function AppPageHeader({
   action?: ReactNode;
 }) {
   return (
-    <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <div className="rb-app-page-header mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
         <h1 className="font-display text-2xl font-semibold tracking-tight md:text-3xl">
           {title}

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Lock, CalendarDays, Users, Scissors, Box, Layers, Package, Truck, ShoppingBag, Wallet, Receipt, CreditCard, Banknote, MessageCircle, Gift, Megaphone, Star, BarChart3, Bell, LifeBuoy, Settings, UserCog, ClipboardList, UserRound, ShieldCheck, Globe, Bot, RotateCw, type LucideIcon } from "lucide-react";
+import { ChevronRight, Lock, CalendarDays, Users, Scissors, Box, Layers, Package, Truck, ShoppingBag, Wallet, Receipt, CreditCard, Banknote, MessageCircle, Gift, Megaphone, Star, BarChart3, Bell, LifeBuoy, Settings, UserCog, ClipboardList, UserRound, ShieldCheck, Globe, Bot, RotateCw, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { pathnameToNavKey } from "@/lib/subscriptions/nav-features";
 import { usePlanFeatures } from "@/components/subscriptions/plan-features-provider";
@@ -12,7 +12,7 @@ const ICONS: Record<string, LucideIcon> = {
   "cash-register": Wallet, expenses: Receipt, payments: CreditCard, commissions: Banknote,
   "post-visit": MessageCircle, loyalty: Gift, promotions: Megaphone, reviews: Star,
   "messages-whatsapp": MessageCircle, marketing: Megaphone, reactivation: RotateCw, "gift-cards": Gift,
-  analytics: BarChart3, ai: Bot, notifications: Bell, support: LifeBuoy, settings: Settings,
+  analytics: BarChart3, ai: Bot, notifications: Bell, support: LifeBuoy, settings: Settings, "settings/subscription": CreditCard,
   "settings/users": UserCog, onboarding: ClipboardList, profile: UserRound, security: ShieldCheck, book: Globe,
 };
 
@@ -60,7 +60,7 @@ export function MoreMenuLink({
         <span className="flex-1">{label}</span>
       {locked ? (
         <Lock size={14} className="shrink-0 text-ink/30" aria-label="Forfait supérieur requis" />
-      ) : null}
+      ) : <ChevronRight size={17} className="rb-menu-chevron shrink-0 text-ink/60" aria-hidden />}
     </Link>
   );
 }

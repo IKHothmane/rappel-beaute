@@ -95,7 +95,7 @@ export function CashRegisterMobile({
     : (session?.closingCounted ?? session?.theoreticalBalance ?? 0);
 
   return (
-    <div className="space-y-4 pb-8 lg:hidden">
+    <div className="rb-mobile-module space-y-4 pb-8 lg:hidden">
       <section className="relative overflow-hidden rounded-[24px] bg-gradient-to-br from-[#54112F] via-[#831D4A] to-[#B83E72] p-5 text-white shadow-lg">
         <div className="pointer-events-none absolute -right-10 -top-12 h-40 w-40 rounded-full border-[28px] border-white/10" />
         <div className="relative space-y-3">

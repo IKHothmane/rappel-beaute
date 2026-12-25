@@ -84,7 +84,7 @@ export function InventoryMobile({
   const outPct = (out / total) * 100;
 
   return (
-    <div className="flex flex-col gap-4 lg:hidden">
+    <div className="rb-mobile-module flex flex-col gap-4 lg:hidden">
       <section className="space-y-3">
         <div className="rb-metric-row">
         <Kpi label="Catalogue" value={String(catalogCount)} hint="Références actives" />

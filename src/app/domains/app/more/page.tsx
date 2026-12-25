@@ -26,14 +26,13 @@ export default scopedPage("public", async function MorePage() {
   return (
     <>
       <AppPageHeader
-        title="Menu"
-        description={session.orgName}
+        title="Menu complet"
+        description="Gérez tout votre institut, simplement."
       />
-      <div className="space-y-5">
-        <PwaInstallCard />
+      <div className="rb-mobile-menu space-y-5">
         {groups.map((g) => (
           <section key={g.title}>
-            <h2 className="mb-2 px-1 text-sm font-semibold text-ink/75">
+            <h2 className="rb-menu-heading mb-2 px-1 text-sm font-semibold text-ink/75">
               {g.title}
             </h2>
             <ul className="rb-menu-grid">
@@ -42,7 +41,7 @@ export default scopedPage("public", async function MorePage() {
                   <MoreMenuLink href={l.href} label={l.label} planKey={l.planKey} />
                 </li>
               ))}
-              {isOwner && g.title === "Pilotage" ? (
+              {isOwner && g.title === "Compte et configuration" ? (
                 <li>
                   <RestartTutorialButton className="rb-menu-tile w-full text-left">
                     <span className="rb-menu-icon"><CircleHelp size={18} aria-hidden /></span>
@@ -53,6 +52,7 @@ export default scopedPage("public", async function MorePage() {
             </ul>
           </section>
         ))}
+        <PwaInstallCard />
       </div>
     </>
   );

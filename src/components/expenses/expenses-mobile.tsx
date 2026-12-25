@@ -84,7 +84,7 @@ export function ExpensesMobile({
   if (view === "focus" && selected) {
     const chip = expenseStatusChip(selected.status);
     return (
-      <div className="w-full space-y-4 pb-8 lg:hidden">
+      <div className="rb-mobile-module w-full space-y-4 pb-8 lg:hidden">
         <button
           type="button"
           className="text-[13px] font-semibold text-primary"
@@ -149,7 +149,7 @@ export function ExpensesMobile({
   }
 
   return (
-    <div className="w-full space-y-4 pb-8 lg:hidden">
+    <div className="rb-mobile-module w-full space-y-4 pb-8 lg:hidden">
       <ExpenseBanner orgName={orgName} canCreate={canCreate} onCreate={onNew} />
 
       <div className="relative">

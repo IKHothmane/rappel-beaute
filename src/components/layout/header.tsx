@@ -32,8 +32,8 @@ export function Header({ onMenuOpen }: HeaderProps) {
           <div className="flex min-w-0 flex-1 items-center gap-2 lg:hidden">
             <OrgLogo url={user.orgLogoUrl} name={user.orgName} size={32} />
             <div className="min-w-0">
-              <p className="truncate text-[15px] font-semibold text-ink">{user.orgName}</p>
-              <p className="text-[11px] text-ink/60">Mon institut</p>
+              <p className="truncate text-xs text-ink/70">{user.orgName}</p>
+              <p className="text-[15px] font-bold text-ink">Rappel Beauty</p>
             </div>
           </div>
         </div>

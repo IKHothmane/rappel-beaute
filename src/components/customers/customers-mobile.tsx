@@ -124,7 +124,7 @@ export function CustomersMobile({
   }, [view, selected]);
 
   return (
-    <div className="rb-mobile-customers flex flex-col gap-4 lg:hidden">
+    <div className="rb-mobile-module rb-mobile-customers flex flex-col gap-4 lg:hidden">
       <section className="flex flex-col gap-3">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">

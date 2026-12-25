@@ -82,7 +82,7 @@ export function ServicesMobile({
 }: ServicesMobileProps) {
 
   return (
-    <div className="flex flex-col gap-3 lg:hidden">
+    <div className="rb-mobile-module flex flex-col gap-3 lg:hidden">
       <section className="flex flex-col gap-2" data-services-tour="svc-intro">
         <div className="inline-flex w-fit items-center gap-1.5 rounded-full bg-[#FFEFF8] px-2 py-0.5 text-[#7B5900]">
           <Store size={12} />

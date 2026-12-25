@@ -114,7 +114,7 @@ export function ResourcesMobile({
   }, [view, selected]);
 
   return (
-    <div className="flex flex-col gap-4 lg:hidden">
+    <div className="rb-mobile-module flex flex-col gap-4 lg:hidden">
       <section className="flex flex-col gap-3" data-resources-tour="res-intro">
         <div>
           <h1 className="font-display text-[28px] font-bold leading-9 tracking-tight text-ink">

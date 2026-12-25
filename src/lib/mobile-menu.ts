@@ -4,7 +4,7 @@ import { pathnameToNavKey } from "@/lib/subscriptions/nav-features";
 type MoreLink = { href: string; label: string; planKey?: string };
 
 /** Entrée réservée au propriétaire : sa progression n'existe pas pour les autres rôles. */
-const OWNER_ONLY_HREFS = new Set(["/onboarding/"]);
+const OWNER_ONLY_HREFS = new Set(["/onboarding/", "/settings/subscription/"]);
 
 const GROUPS: { title: string; links: MoreLink[] }[] = [
   {
@@ -50,6 +50,7 @@ const GROUPS: { title: string; links: MoreLink[] }[] = [
       { href: "/ai/", label: "Assistant" },
       { href: "/notifications/", label: "Notifications" },
       { href: "/support/", label: "Aide & Support" },
+      { href: "/settings/subscription/", label: "Abonnement" },
       { href: "/settings/", label: "Paramètres" },
       { href: "/settings/users/", label: "Utilisateurs" },
       { href: "/onboarding/", label: "Configuration de l’institut" },
@@ -63,7 +64,7 @@ const GROUPS: { title: string; links: MoreLink[] }[] = [
 /** All navigation is derived from the signed session; no hard-coded institute. */
 export function tenantMenuGroups(role: AppRole, orgSlug: string, salon3dOk: boolean, postVisitOk: boolean) {
   const isOwner = role === "OWNER";
-  return GROUPS.map((g) => ({
+  const permitted = GROUPS.map((g) => ({
     ...g,
     links: g.links.filter(
       (l) =>
@@ -74,4 +75,17 @@ export function tenantMenuGroups(role: AppRole, orgSlug: string, salon3dOk: bool
         (l.href !== "/post-visit/" || postVisitOk),
     ).map((link) => link.href === "/book/" ? { ...link, href: "/book/" + encodeURIComponent(orgSlug) + "/" } : link),
   })).filter((g) => g.links.length > 0);
+  const ordered = permitted.flatMap((group) => group.links);
+  const dailyKeys = ["/agenda/", "/customers/", "/cash-register/", "/inventory/", "/services/", "/staff/"];
+  const pilotKeys = ["/loyalty/", "/analytics/", "/settings/subscription/", "/settings/"];
+  const select = (keys: string[]) => keys.flatMap((href) => ordered.filter((link) => link.href === href));
+  const top = [
+    { title: "Gestion quotidienne", links: select(dailyKeys) },
+    { title: "Pilotage", links: select(pilotKeys) },
+  ].filter((group) => group.links.length > 0);
+  const pinned = new Set([...dailyKeys, ...pilotKeys]);
+  return [...top, ...permitted.map((group) => ({
+    title: group.title === "Pilotage" ? "Compte et configuration" : group.title === "Gestion" ? "Organisation" : group.title,
+    links: group.links.filter((link) => !pinned.has(link.href)),
+  })).filter((group) => group.links.length > 0)];
 }

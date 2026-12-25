@@ -103,7 +103,7 @@ export function PromotionsMobile({
 
   if (view === "focus" && selected) {
     return (
-      <div className="w-full space-y-4 pb-8 lg:hidden">
+      <div className="rb-mobile-module w-full space-y-4 pb-8 lg:hidden">
         <button
           type="button"
           className="text-[13px] font-semibold text-primary"
@@ -213,7 +213,7 @@ export function PromotionsMobile({
   }
 
   return (
-    <div className="w-full space-y-4 pb-8 lg:hidden">
+    <div className="rb-mobile-module w-full space-y-4 pb-8 lg:hidden">
       <section className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#54112F] via-[#831D4A] to-[#B83E72] px-5 py-7 text-white shadow-lg">
         <div className="pointer-events-none absolute -right-12 -top-16 h-48 w-48 rounded-full border-[32px] border-white/5" />
         <div className="relative space-y-3">

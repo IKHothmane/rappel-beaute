@@ -24,6 +24,18 @@ describe("Menu mobile de l’institut", () => {
       if (link.href === "/onboarding/") expect(role).toBe("OWNER");
     }
   });
+  it("place en premier les six modules quotidiens du propriétaire sans duplication", () => {
+    const groups = tenantMenuGroups("OWNER", "test", true, true);
+    expect(groups[0].title).toBe("Gestion quotidienne");
+    expect(groups[0].links.map((link) => link.href)).toEqual([
+      "/agenda/", "/customers/", "/cash-register/", "/inventory/", "/services/", "/staff/",
+    ]);
+    const hrefs = groups.flatMap((group) => group.links.map((link) => link.href));
+    expect(new Set(hrefs).size).toBe(hrefs.length);
+    expect(hrefs).toContain("/onboarding/");
+    expect(hrefs).toContain("/settings/subscription/");
+    expect(links("MANAGER", "test").map((link) => link.href)).not.toContain("/settings/subscription/");
+  });
   it("ne propose pas les modules indisponibles de l’institut", () => {
     const hrefs = links("OWNER", "test", false, false).map((link) => link.href);
     expect(hrefs).not.toContain("/salon-3d/");

@@ -1,5 +1,8 @@
 "use client";
 import type { ReactNode } from "react";
+import { useCurrentUser } from "@/components/auth/session-provider";
+import { usePlanFeatures } from "@/components/subscriptions/plan-features-provider";
+import { canWriteFeatureLimited } from "@/lib/rbac";
 import { PwaInstallCard } from "@/components/app/pwa-provider";
 import { CustomerReviews } from "@/components/dashboard/customer-reviews";
 import type { ReviewKpis } from "@/types/review";
@@ -7,7 +10,7 @@ import type { ReviewAnalytics } from "@/types/analytics";
 import { MetricCard } from "@/components/ui/metric-card";
 
 import Link from "next/link";
-import { ArrowRight, CalendarCheck, CalendarDays, CheckCircle2, Clock3, Headphones, MessageCircle, Package, BarChart3, Star, Store, TrendingUp, Wallet } from "lucide-react";
+import { ArrowRight, CalendarCheck, CalendarDays, CalendarPlus, CheckCircle2, ChevronRight, Clock3, Coins, Headphones, Package, BarChart3, Star, Store, TrendingUp, Users, Wallet } from "lucide-react";
 import { formatMad, formatPct } from "@/modules/analytics/service";
 import { APPOINTMENT_STATUS_LABEL } from "@/modules/appointments/constants";
 import { cn } from "@/lib/utils";
@@ -20,6 +23,7 @@ import type {
   AppointmentAnalytics,
   CustomerAnalytics,
   StaffAnalyticsRow,
+  RevenueDailyPoint,
 } from "@/types/analytics";
 import type { CashRegisterState } from "@/types/finance";
 import type { StockKpis } from "@/types/inventory";
@@ -32,13 +36,6 @@ const PERIODS: { key: DashboardPeriodKey; label: string }[] = [
   { key: "month", label: "Ce mois" },
   { key: "year", label: "Cette année" },
 ];
-
-function aptPhase(apt: Appointment, imminentIds: Set<string>) {
-  if (apt.status === "COMPLETED") return { time: "Terminé", badge: APPOINTMENT_STATUS_LABEL[apt.status] };
-  if (apt.status === "IN_PROGRESS") return { time: "En cours", badge: "Confirmé" };
-  if (imminentIds.has(apt.id)) return { time: "Bientôt", badge: "Arrivée imminente" };
-  return { time: "Prévu", badge: APPOINTMENT_STATUS_LABEL[apt.status] };
-}
 
 type SaasDashboardMobileProps = {
   reviewKpis: ReviewKpis | null;
@@ -66,11 +63,15 @@ type SaasDashboardMobileProps = {
   staffRows: StaffAnalyticsRow[];
   stock: StockKpis | null;
   appointmentsAnalytics: AppointmentAnalytics | null;
+  daily: RevenueDailyPoint[];
   revenueTotals: { periodNet: number; prevMonth: number } | null;
 };
 
 export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
   const palette = useStaffPalette();
+  const user = useCurrentUser();
+  const { isNavBlocked } = usePlanFeatures();
+  const canCreateAppointment = canWriteFeatureLimited(user.role, "agenda") && !isNavBlocked("agenda");
   const {
     firstName,
     orgName,
@@ -96,6 +97,7 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
     stock,
     appointmentsAnalytics,
     revenueTotals,
+    daily,
   } = props;
 
   const actionCount = [
@@ -112,7 +114,6 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
     ? Math.max(0, stock.activeCount - stock.lowStockCount - stock.outOfStockCount)
     : 0;
   const totalStock = Math.max(1, stock?.activeCount ?? 1);
-  const imminentIds = new Set(imminent.map((a) => a.id));
   const peak = peakWeekday(appointmentsAnalytics);
   const periodRevenue = revenueTotals?.periodNet ?? overview?.revenue.value ?? 0;
   const periodAppointments = appointmentsAnalytics?.total ?? overview?.appointments.value ?? 0;
@@ -125,12 +126,12 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
   const stockWarn = (stock?.outOfStockCount ?? 0) + (stock?.lowStockCount ?? 0);
 
   return (
-    <div className="rb-mobile-dashboard flex flex-col gap-5 lg:hidden">
+    <div className="rb-mobile-dashboard flex flex-col lg:hidden">
       <section className="flex flex-col gap-3">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h1 className="font-display text-[28px] font-bold leading-9 tracking-tight text-ink">
-              Bonjour {firstName}
+            <h1 className="rb-mobile-page-title text-ink">
+              Bonjour, {firstName}
             </h1>
             <p className="mt-1 flex items-center gap-1.5 text-[13px] capitalize text-ink/65">
               <CalendarDays size={14} />
@@ -145,7 +146,7 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
 
         {error ? <p className="text-sm text-red-600">{error}</p> : null}
 
-        <div className="grid grid-cols-4 gap-1 rounded-2xl bg-[#f0e8ea] p-1">
+        <div className="rb-mobile-segment grid grid-cols-4 gap-1 p-1">
           {PERIODS.map((p) => (
             <button
               key={p.key}
@@ -154,9 +155,9 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
               aria-pressed={period === p.key}
               aria-label={p.label}
               className={cn(
-                "min-h-11 min-w-0 rounded-xl px-1 py-2 text-xs font-semibold transition",
+                "rb-mobile-segment-button min-h-11 min-w-0 rounded-xl px-1 py-2 text-xs font-semibold transition",
                 period === p.key
-                  ? "bg-white text-[#a41951] shadow-sm"
+                  ? "rb-mobile-segment-active text-white shadow-sm"
                   : "text-ink/65 hover:text-primary",
               )}
             >
@@ -167,15 +168,54 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
       </section>
 
       <section className="rb-mobile-summary" aria-label="Résumé de la période">
-        <div className="flex items-center justify-between gap-2">
-          <p className="rb-summary-label">{PERIODS.find((p) => p.key === period)?.label} · Chiffre d’affaires</p>
-          <TrendingUp size={19} className="shrink-0 text-[#f4d2e4]" aria-hidden />
+        <h2 className="rb-summary-heading">{period === "today" ? "Votre journée" : PERIODS.find((p) => p.key === period)?.label}</h2>
+        <div className="rb-summary-metrics">
+          <div className="rb-summary-revenue">
+            <p className="rb-summary-label"><Coins size={19} className="rb-summary-coins" aria-hidden /> Chiffre d'affaires</p>
+            <p className="rb-summary-value">{loading || !overview && !revenueTotals ? "—" : formatMad(periodRevenue).replace("MAD", "DH")}</p>
+          </div>
+          <div className="rb-summary-stat"><CalendarDays size={20} aria-hidden /><strong>{loading || !appointmentsAnalytics && !overview ? "—" : periodAppointments}</strong><span>Rendez-vous</span></div>
+          <div className="rb-summary-stat"><Users size={20} aria-hidden /><strong>{loading || !customers && !overview ? "—" : periodCustomers}</strong><span>Clientes actives</span></div>
         </div>
-        <p className="rb-summary-value mt-2">{loading || !overview && !revenueTotals ? "—" : formatMad(periodRevenue)}</p>
-        <div className="rb-summary-divider mt-4 grid grid-cols-2 gap-3 pt-4">
-          <div><p className="rb-summary-label flex items-center gap-1"><CalendarDays size={14} aria-hidden /> Rendez-vous</p><p className="mt-1 text-xl font-semibold">{loading || !appointmentsAnalytics && !overview ? "—" : periodAppointments}</p></div>
-          <div><p className="rb-summary-label flex items-center gap-1"><Store size={14} aria-hidden /> Clientes actives</p><p className="mt-1 text-xl font-semibold">{loading || !customers && !overview ? "—" : periodCustomers}</p></div>
+        {!loading && daily.length > 1 ? (
+          <div className="rb-summary-trend">
+            <RevenueTrend values={daily.map((d) => d.revenue)} />
+            {pct != null && Number.isFinite(pct) ? <span className={cn("rb-summary-change", pct < 0 && "rb-summary-change-negative")}>{formatPct(pct)}</span> : null}
+          </div>
+        ) : !loading && pct != null && Number.isFinite(pct) ? (
+          <div className="rb-summary-comparison"><span className={cn("rb-summary-change", pct < 0 && "rb-summary-change-negative")}>{formatPct(pct)}</span><span>vs période précédente</span></div>
+        ) : null}
+      </section>
+
+      <section className="rb-upcoming-section" aria-label="Prochains rendez-vous">
+        <div className="rb-mobile-section-heading">
+          <h2>Prochains rendez-vous</h2>
+          <Link href="/agenda/" className="rb-heading-link" aria-label="Agenda complet"><ChevronRight size={21} aria-hidden /></Link>
         </div>
+        {loading ? <p className="rb-appointment-empty">Chargement…</p> : appointments.length === 0 ? (
+          <div className="rb-appointment-empty"><CalendarDays size={22} aria-hidden /><span>Aucun rendez-vous prévu aujourd'hui.</span></div>
+        ) : (
+          <div className="rb-upcoming-list">
+            {appointments.map((apt) => {
+              const time = new Date(apt.startAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Casablanca" });
+              const color = staffColor(apt.staffId, palette);
+              const status = apt.status;
+              const confirmed = status === "CONFIRMED" || status === "ARRIVED";
+              return (
+                <Link key={apt.id} href="/agenda/" className="rb-upcoming-row">
+                  <span className="rb-upcoming-time">{time}</span>
+                  <span className={cn("rb-upcoming-bar", color.bar)} aria-hidden />
+                  <span className="rb-upcoming-name"><strong>{apt.customerName.trim() || "Cliente"}</strong><small>{apt.serviceName || "Prestation"}</small></span>
+                  <span className={cn("rb-upcoming-status", confirmed ? "rb-status-confirmed" : status === "IN_PROGRESS" || status === "PENDING" ? "rb-status-waiting" : "rb-status-neutral")}>
+                    {confirmed ? <CheckCircle2 size={13} aria-hidden /> : <Clock3 size={13} aria-hidden />}
+                    {APPOINTMENT_STATUS_LABEL[status]}
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
+        )}
+        {canCreateAppointment ? <Link href="/agenda/?action=new" className="rb-mobile-create"><CalendarPlus size={22} aria-hidden /><span>Nouveau rendez-vous</span><ChevronRight size={20} aria-hidden /></Link> : null}
       </section>
 
       <PwaInstallCard />
@@ -337,89 +377,6 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
       </section>
 
       <section className="flex flex-col gap-2">
-        <div className="flex items-end justify-between">
-          <div>
-            <h2 className="text-lg font-semibold text-ink">Rendez-vous du jour</h2>
-            <p className="text-[11px] text-ink/45">Séquence chronologique</p>
-          </div>
-          <Link href="/agenda/" className="flex min-h-11 items-center text-xs font-semibold text-primary">
-            Agenda complet
-            <ArrowRight size={12} />
-          </Link>
-        </div>
-        {loading ? (
-          <p className="text-sm text-ink/45">Chargement…</p>
-        ) : appointments.length === 0 ? (
-          <p className="rounded-xl bg-white p-4 text-sm text-ink/45 shadow-sm">
-            Aucun rendez-vous aujourd&apos;hui.
-          </p>
-        ) : (
-          <div className="flex flex-col gap-2.5">
-            {appointments.map((apt) => {
-              const phase = aptPhase(apt, imminentIds);
-              const soon = imminentIds.has(apt.id);
-              const time = new Date(apt.startAt).toLocaleTimeString("fr-FR", {
-                hour: "2-digit",
-                minute: "2-digit",
-                timeZone: "Africa/Casablanca",
-              });
-              return (
-                <div
-                  key={apt.id}
-                  className={cn(
-                    "flex items-center justify-between gap-3 rounded-xl bg-white p-3.5 shadow-sm",
-                    soon && "border-l-4 border-l-primary",
-                  )}
-                >
-                  <div className="flex min-w-0 items-center gap-3">
-                    <div
-                      className={cn(
-                        "flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-lg",
-                        soon ? "bg-primary/10 text-primary" : "bg-[#FBF4F6] text-primary",
-                      )}
-                    >
-                      <span className="text-sm font-bold">{time}</span>
-                      <span className={cn("text-[10px]", soon ? "font-bold text-primary" : "text-ink/45")}>
-                        {phase.time}
-                      </span>
-                    </div>
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-ink">
-                        {apt.customerName.trim() || "Cliente"}
-                      </p>
-                      <p className="truncate text-[13px] text-ink/50">
-                        {apt.serviceName || "Prestation"} • {apt.staffName || "Équipe"}
-                      </p>
-                      <div className="mt-0.5 flex items-center gap-2">
-                        <span
-                          className={cn(
-                            "rounded-full px-2 py-0.5 text-[11px]",
-                            soon ? "bg-primary font-semibold text-white" : "bg-[#FBF4F6] text-ink/55",
-                          )}
-                        >
-                          {phase.badge}
-                        </span>
-                        <span className="text-[11px] font-bold text-gold">
-                          {apt.price.toLocaleString("fr-MA")} MAD
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                  <Link
-                    href="/agenda/"
-                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#FFF1F6] text-ink/70"
-                    aria-label="Ouvrir l'agenda"
-                  >
-                    <MessageCircle size={14} />
-                  </Link>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      <section className="flex flex-col gap-2">
         <div className="flex items-center gap-1.5">
           <BarChart3 size={16} className="text-gold" />
           <h2 className="text-lg font-semibold text-ink">Indicateurs &amp; conseils</h2>
@@ -565,6 +522,21 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
       <CustomerReviews kpis={props.reviewKpis} analytics={props.reviewsAnalytics} loading={loading} />
     </div>
   );
+}
+
+function RevenueTrend({ values }: { values: number[] }) {
+  const valid = values.filter(Number.isFinite);
+  if (valid.length < 2) return null;
+  const min = Math.min(0, ...valid);
+  const max = Math.max(...valid, min + 1);
+  const points = valid.map((value, i) => [i / (valid.length - 1) * 240, 42 - (value - min) / (max - min) * 36]);
+  const line = points.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(" ");
+  const last = points[points.length - 1];
+  return <svg viewBox="0 0 240 48" role="img" aria-label="Évolution réelle du chiffre d’affaires sur la période" className="rb-summary-chart">
+    <polygon points={`0,48 ${line} 240,48`} fill="#ff77ad" opacity=".12" />
+    <polyline points={line} fill="none" stroke="#ff82b1" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+    <circle cx={last[0]} cy={last[1]} r="3.5" fill="white" stroke="#ff5d9c" strokeWidth="2" />
+  </svg>;
 }
 
 function peakWeekday(analytics: AppointmentAnalytics | null) {

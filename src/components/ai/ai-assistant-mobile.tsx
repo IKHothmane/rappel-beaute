@@ -48,7 +48,7 @@ export function AiAssistantMobile(props: AiAssistantMobileProps) {
   }
 
   return (
-    <div className="flex flex-col gap-3 pb-36 lg:hidden">
+    <div className="rb-mobile-module flex flex-col gap-3 pb-36 lg:hidden">
       <section className="relative isolate overflow-hidden rounded-[24px] bg-gradient-to-br from-[#54112F] via-[#8E194B] to-[#BE3976] px-5 py-6 text-white shadow-[0_14px_32px_rgba(91,20,55,0.18)]">
         <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-pink-300/25 blur-[50px]" />
         <div className="relative z-10 flex items-start justify-between gap-3">

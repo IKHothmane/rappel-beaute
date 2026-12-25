@@ -123,7 +123,7 @@ export function PaymentsMobile({
     const chip = paymentStatusChip(selected);
     const signed = signedPaymentAmount(selected);
     return (
-      <div className="w-full space-y-4 pb-8 lg:hidden">
+      <div className="rb-mobile-module w-full space-y-4 pb-8 lg:hidden">
         <button
           type="button"
           className="text-[13px] font-semibold text-primary"
@@ -221,7 +221,7 @@ export function PaymentsMobile({
   }
 
   return (
-    <div className="w-full space-y-4 pb-8 lg:hidden">
+    <div className="rb-mobile-module w-full space-y-4 pb-8 lg:hidden">
       <div>
         <p className="text-[11px] font-bold uppercase tracking-widest text-primary">{orgName}</p>
         <h1 className="mt-0.5 text-[22px] font-bold leading-tight text-ink">Paiements & flux</h1>

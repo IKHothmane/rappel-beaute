@@ -5,6 +5,8 @@ import Link from "next/link";
 import {
   AlertTriangle,
   CalendarDays,
+  ChevronLeft,
+  ChevronRight,
   MessageCircle,
   Phone,
   PieChart,
@@ -244,25 +246,193 @@ export function AgendaMobile({
   const occ = kpis.occupancy ?? 0;
 
   return (
-    <div className="rb-mobile-agenda flex flex-col gap-4 md:hidden">
+    <div className="rb-mobile-agenda flex flex-col md:hidden">
       <section className="flex flex-col gap-3">
         <div className="flex items-start justify-between gap-2">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h1 data-agenda-tour="intro" className="text-[27px] font-bold tracking-tight text-ink">Agenda</h1>
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#F0DDE9] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-primary">
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" />
-                Direct cabines
-              </span>
+              <h1 data-agenda-tour="intro" className="rb-mobile-page-title text-ink">Agenda</h1>
             </div>
             <p className="mt-1 flex items-center gap-1 text-[13px] text-ink/50">
               <CalendarDays size={14} className="text-gold" />
               {dateLine}
             </p>
           </div>
-          <GoogleCalendarConnect compact />
         </div>
 
+
+      </section>
+
+      <section className="flex flex-col gap-2">
+        <div className="rb-mobile-segment flex p-1 text-sm font-semibold">
+          {MOBILE_VIEWS.map((v) => (
+            <button
+              key={v.id}
+              type="button"
+              onClick={() => onViewChange(v.id)}
+              aria-pressed={view === v.id || (view === "month" && v.id === "day")}
+              className={cn(
+                "rb-mobile-segment-button min-h-11 flex-1 rounded-xl py-1.5 text-center transition",
+                view === v.id || (view === "month" && v.id === "day")
+                  ? "rb-mobile-segment-active font-bold text-white shadow-sm"
+                  : "text-ink/45",
+              )}
+            >
+              {v.label}
+            </button>
+          ))}
+        </div>
+
+        <div data-agenda-tour="dates" className="rb-agenda-ribbon">
+          <button type="button" className="rb-date-arrow" aria-label="Période précédente" onClick={() => { const d = new Date(date); d.setDate(d.getDate() - (view === "3days" ? 3 : 7)); onSelectDate(d); }}><ChevronLeft size={18} aria-hidden /></button>
+          <div className="rb-ribbon-days">
+          {ribbonDates.map((d) => {
+            const selected = sameDay(d, date);
+            const today = sameDay(d, new Date());
+            const count = countsByDay[d.toDateString()] ?? 0;
+            const dow = d.getDay();
+            const anyoneWorks = staffContexts.some((s) => s.schedules.some((sch) => sch.dayOfWeek === dow && sch.active));
+            const orgClosed = closures.some((c) => {
+              const s = new Date(c.startAt);
+              const e = new Date(c.endAt);
+              return overlaps(s, e, atHour(d, 8), atHour(d, 20));
+            });
+            const closed = orgClosed || (!anyoneWorks && count === 0 && staffContexts.length > 0);
+            const star = d.toDateString() === starKey && !today;
+            return (
+              <button
+                key={d.toISOString()}
+                type="button"
+                onClick={() => onSelectDate(d)}
+                aria-pressed={selected}
+                className={cn(
+                  "rb-ribbon-day flex min-w-0 flex-1 flex-col items-center justify-center rounded-xl",
+                  selected ? "rb-mobile-segment-active text-white shadow-md" : "text-ink",
+                  !selected && star && "rb-ribbon-busy",
+                )}
+              >
+                <span className="text-[10px] font-semibold capitalize">
+                  {d.toLocaleDateString("fr-FR", { weekday: "short" }).replace(".", "")}
+                </span>
+                <span className="text-base font-bold leading-tight">
+                  {d.getDate()}
+                </span>
+                <span className={cn("mt-0.5 text-[9px] leading-tight", selected ? "font-semibold text-white" : "text-ink/55")}>
+                  {today && selected
+                    ? "Auj."
+                    : closed
+                      ? "Fermé"
+                      : star
+                        ? "Chargé"
+                        : count > 0
+                          ? `${count} RDV`
+                          : "—"}
+                </span>
+              </button>
+            );
+          })}
+          </div>
+          <button type="button" className="rb-date-arrow" aria-label="Période suivante" onClick={() => { const d = new Date(date); d.setDate(d.getDate() + (view === "3days" ? 3 : 7)); onSelectDate(d); }}><ChevronRight size={18} aria-hidden /></button>
+        </div>
+
+        <div data-agenda-tour="filters" className="-mx-4 flex gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <button
+            type="button"
+            onClick={() => onStaffFilter("ALL")}
+            className={cn(
+              "min-h-11 shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold shadow-sm",
+              staffFilter === "ALL" ? "bg-ink text-white" : "bg-white text-ink",
+            )}
+          >
+            Toutes ({staffOptions.length})
+          </button>
+          {staffOptions.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => onStaffFilter(staffFilter === s.id ? "ALL" : s.id)}
+              className={cn(
+                "flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-ink shadow-sm",
+                staffFilter === s.id && "ring-2 ring-primary",
+              )}
+            >
+              <span className={cn("h-2 w-2 rounded-full", staffColor(s.id, palette).bar)} />
+              {s.name.split(" ")[0]}
+              <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[#F6E3EF] text-[10px] font-bold text-primary">
+                {dayStaffCounts[s.id] ?? 0}
+              </span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="rb-agenda-timeline flex flex-col gap-3">
+        <div className="rb-mobile-section-heading"><h2>{sameDay(date, new Date()) ? "Aujourd’hui" : date.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "short" })}</h2><span className="text-xs text-ink/70">{dayAppts.length} rendez-vous</span></div>
+        {dayAppts.length === 0 ? (
+          <button
+            type="button"
+            onClick={() => seedAt(AGENDA_OPEN_HOUR, 30)}
+            className="flex items-center justify-between rounded-xl bg-[#FFF1F6] px-3 py-3 text-left"
+          >
+            <span className="text-[13px] italic text-ink/45">Journée libre — aucun rendez-vous</span>
+            <span className="flex items-center gap-0.5 text-[11px] font-bold text-primary">
+              <Plus size={14} /> Créer
+            </span>
+          </button>
+        ) : (
+          dayAppts.map((apt) => (
+          <MobileAptRow
+            key={apt.id}
+            apt={apt}
+            expanded={expandedId === apt.id}
+            customer={expandedId === apt.id ? customer : null}
+            onToggle={() => setExpandedId((id) => (id === apt.id ? null : apt.id))}
+            onOpenDetail={() => onAppointmentClick(apt.id)}
+            onStatusChange={onStatusChange}
+          />
+          ))
+        )}
+
+        {lateSlot && firstStaff ? (
+          <div className="flex items-start gap-2">
+            <div className="w-12 shrink-0 pt-1 text-right text-[11px] font-bold text-ink/35">{lateSlot}</div>
+            <div className="flex flex-1 flex-col gap-1.5 rounded-xl bg-[#FFF1F6] p-3">
+              <div className="flex items-center justify-between">
+                <span className="flex items-center gap-1 text-[11px] font-bold text-gold">
+                  <CalendarPlus size={14} />
+                  Créneau libre
+                </span>
+                {waitingCount > 0 ? (
+                  <span className="text-[10px] font-bold uppercase text-primary">Liste d&apos;attente</span>
+                ) : null}
+              </div>
+              <p className="text-[13px] text-ink">
+                {lateSlot} disponible pour <strong>{firstStaff.name.split(" ")[0]}</strong>.
+                {waitingCount > 0 ? ` ${waitingCount} demande${waitingCount > 1 ? "s" : ""} en liste d'attente.` : ""}
+              </p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  className="min-h-11 rounded-lg bg-primary px-3 py-1 text-xs font-semibold text-white"
+                  onClick={() => {
+                    const [h, m] = lateSlot.split(":").map(Number);
+                    const start = atHour(date, h, m);
+                    onCreate({
+                      startAt: start.toISOString(),
+                      endAt: new Date(start.getTime() + 60 * 60_000).toISOString(),
+                      staffId: firstStaff.id,
+                    });
+                  }}
+                >
+                  Proposer ce créneau
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : null}
+      </section>
+      <section className="rb-agenda-metrics flex flex-col gap-3">
+        <h2 className="rb-mobile-section-heading">Indicateurs et actions</h2>
         <div className="grid grid-cols-2 gap-2">
           <div className="rb-mobile-card flex flex-col justify-between p-3">
             <div className="flex items-center justify-between text-ink/45">
@@ -334,171 +504,6 @@ export function AgendaMobile({
           </div>
         </div>
       </section>
-
-      <section className="flex flex-col gap-2">
-        <div className="flex rounded-xl bg-[#F6E3EF] p-1 text-[11px] font-bold">
-          {MOBILE_VIEWS.map((v) => (
-            <button
-              key={v.id}
-              type="button"
-              onClick={() => onViewChange(v.id)}
-              aria-pressed={view === v.id || (view === "month" && v.id === "day")}
-              className={cn(
-                "min-h-11 flex-1 rounded-lg py-1.5 text-center transition",
-                view === v.id || (view === "month" && v.id === "day")
-                  ? "bg-white font-bold text-primary shadow-sm"
-                  : "text-ink/45",
-              )}
-            >
-              {v.label}
-            </button>
-          ))}
-        </div>
-
-        <div data-agenda-tour="dates" className="-mx-4 flex gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {ribbonDates.map((d) => {
-            const selected = sameDay(d, date);
-            const today = sameDay(d, new Date());
-            const count = countsByDay[d.toDateString()] ?? 0;
-            const dow = d.getDay();
-            const anyoneWorks = staffContexts.some((s) => s.schedules.some((sch) => sch.dayOfWeek === dow && sch.active));
-            const orgClosed = closures.some((c) => {
-              const s = new Date(c.startAt);
-              const e = new Date(c.endAt);
-              return overlaps(s, e, atHour(d, 8), atHour(d, 20));
-            });
-            const closed = orgClosed || (!anyoneWorks && count === 0 && staffContexts.length > 0);
-            const star = d.toDateString() === starKey && !today;
-            return (
-              <button
-                key={d.toISOString()}
-                type="button"
-                onClick={() => onSelectDate(d)}
-                aria-pressed={selected}
-                className={cn(
-                  "flex h-[68px] w-[52px] shrink-0 flex-col items-center justify-center rounded-xl shadow-sm",
-                  selected && "h-[72px] w-[56px] bg-primary text-white shadow-md",
-                  !selected && star && "bg-[#FCCA66] text-ink",
-                  !selected && !star && "bg-white text-ink/55",
-                )}
-              >
-                <span className="text-[11px] font-bold uppercase">
-                  {d.toLocaleDateString("fr-FR", { weekday: "short" }).replace(".", "")}
-                </span>
-                <span className={cn("text-lg font-bold leading-tight", selected && "text-[22px] font-extrabold")}>
-                  {d.getDate()}
-                </span>
-                <span className={cn("mt-0.5 text-[10px]", selected ? "font-semibold text-[#FCCA66]" : "text-ink/40")}>
-                  {today && selected
-                    ? "Aujourd."
-                    : closed
-                      ? "Fermé"
-                      : star
-                        ? "Chargé"
-                        : count > 0
-                          ? `${count} RDV`
-                          : "—"}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        <div data-agenda-tour="filters" className="-mx-4 flex gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          <button
-            type="button"
-            onClick={() => onStaffFilter("ALL")}
-            className={cn(
-              "min-h-11 shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold shadow-sm",
-              staffFilter === "ALL" ? "bg-ink text-white" : "bg-white text-ink",
-            )}
-          >
-            Toutes ({staffOptions.length})
-          </button>
-          {staffOptions.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => onStaffFilter(staffFilter === s.id ? "ALL" : s.id)}
-              className={cn(
-                "flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-ink shadow-sm",
-                staffFilter === s.id && "ring-2 ring-primary",
-              )}
-            >
-              <span className={cn("h-2 w-2 rounded-full", staffColor(s.id, palette).bar)} />
-              {s.name.split(" ")[0]}
-              <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[#F6E3EF] text-[10px] font-bold text-primary">
-                {dayStaffCounts[s.id] ?? 0}
-              </span>
-            </button>
-          ))}
-        </div>
-      </section>
-
-      <section className="flex flex-col gap-3">
-        {dayAppts.length === 0 ? (
-          <button
-            type="button"
-            onClick={() => seedAt(AGENDA_OPEN_HOUR, 30)}
-            className="flex items-center justify-between rounded-xl bg-[#FFF1F6] px-3 py-3 text-left"
-          >
-            <span className="text-[13px] italic text-ink/45">Journée libre — aucun rendez-vous</span>
-            <span className="flex items-center gap-0.5 text-[11px] font-bold text-primary">
-              <Plus size={14} /> Créer
-            </span>
-          </button>
-        ) : (
-          dayAppts.map((apt) => (
-          <MobileAptRow
-            key={apt.id}
-            apt={apt}
-            expanded={expandedId === apt.id}
-            customer={expandedId === apt.id ? customer : null}
-            onToggle={() => setExpandedId((id) => (id === apt.id ? null : apt.id))}
-            onOpenDetail={() => onAppointmentClick(apt.id)}
-            onStatusChange={onStatusChange}
-          />
-          ))
-        )}
-
-        {lateSlot && firstStaff ? (
-          <div className="flex items-start gap-2">
-            <div className="w-12 shrink-0 pt-1 text-right text-[11px] font-bold text-ink/35">{lateSlot}</div>
-            <div className="flex flex-1 flex-col gap-1.5 rounded-xl bg-[#FFF1F6] p-3">
-              <div className="flex items-center justify-between">
-                <span className="flex items-center gap-1 text-[11px] font-bold text-gold">
-                  <CalendarPlus size={14} />
-                  Créneau libre
-                </span>
-                {waitingCount > 0 ? (
-                  <span className="text-[10px] font-bold uppercase text-primary">Liste d&apos;attente</span>
-                ) : null}
-              </div>
-              <p className="text-[13px] text-ink">
-                {lateSlot} disponible pour <strong>{firstStaff.name.split(" ")[0]}</strong>.
-                {waitingCount > 0 ? ` ${waitingCount} demande${waitingCount > 1 ? "s" : ""} en liste d'attente.` : ""}
-              </p>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  className="min-h-11 rounded-lg bg-primary px-3 py-1 text-xs font-semibold text-white"
-                  onClick={() => {
-                    const [h, m] = lateSlot.split(":").map(Number);
-                    const start = atHour(date, h, m);
-                    onCreate({
-                      startAt: start.toISOString(),
-                      endAt: new Date(start.getTime() + 60 * 60_000).toISOString(),
-                      staffId: firstStaff.id,
-                    });
-                  }}
-                >
-                  Proposer ce créneau
-                </button>
-              </div>
-            </div>
-          </div>
-        ) : null}
-      </section>
     </div>
   );
 }
@@ -543,8 +548,8 @@ function MobileAptRow({
   );
 
   return (
-    <div className="flex items-start gap-2">
-      <div className="flex w-12 shrink-0 flex-col items-end pt-2">
+    <div className="rb-timeline-row flex items-start gap-2">
+      <div className="rb-timeline-time flex w-12 shrink-0 flex-col items-end pt-2">
         <span className={cn("text-[11px] font-bold", expanded ? "text-primary" : "text-ink")}>
           {timeLabel(apt.startAt)}
         </span>
@@ -552,7 +557,7 @@ function MobileAptRow({
       </div>
       <div
         className={cn(
-          "relative flex min-w-0 flex-1 flex-col gap-2 overflow-hidden rounded-2xl border p-3 pl-4",
+          "rb-timeline-card relative flex min-w-0 flex-1 flex-col gap-2 overflow-hidden rounded-2xl border p-3 pl-4",
           surface.fill,
           surface.border,
           expanded && "ring-2 ring-primary/20 shadow-md",

@@ -324,6 +324,7 @@ export function SaasDashboard() {
         stock={stock}
         appointmentsAnalytics={appointmentsAnalytics}
         revenueTotals={revenueTotals}
+        daily={daily}
         reviewKpis={reviewKpis}
         reviewsAnalytics={reviewsAnalytics}
       />

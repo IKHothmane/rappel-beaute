@@ -29,7 +29,7 @@ export function SupportMobile({ vm }: { vm: SupportViewModel }) {
     null;
 
   return (
-    <div className="flex flex-col gap-4 pb-4 lg:hidden">
+    <div className="rb-mobile-module flex flex-col gap-4 pb-4 lg:hidden">
       <section className="flex flex-col gap-3 pt-1">
         <div className="flex items-center gap-2">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary-fixed text-primary shadow-sm">

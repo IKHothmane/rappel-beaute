@@ -9,7 +9,7 @@ import {
   CircleUserRound,
   House,
   Lock,
-  Menu,
+  LayoutGrid,
   Plus,
   Users,
   Wallet,
@@ -24,7 +24,7 @@ const items = [
   { label: "Accueil", href: "/dashboard/", icon: House, match: "/dashboard", key: "dashboard" },
   { label: "Agenda", href: "/agenda/", icon: CalendarDays, match: "/agenda", key: "agenda" },
   { label: "Clientes", href: "/customers/", icon: Users, match: "/customers", key: "customers" },
-  { label: "Menu", href: "/more/", icon: Menu, match: "/more", key: "dashboard" },
+  { label: "Menu", href: "/more/", icon: LayoutGrid, match: "/more", key: "dashboard" },
 ] as const;
 
 const createActions = [

@@ -37,7 +37,10 @@ const nextConfig = {
   skipTrailingSlashRedirect: true,
   poweredByHeader: false,
   experimental: {
-    serverComponentsExternalPackages: ["web-push", "sharp"],
+    // ExcelJS uses Node streams; unzipper has an optional S3 adapter that is not used
+    // for our buffer-based imports/exports. Keep ExcelJS on the Node server instead of
+    // bundling its optional adapters into Webpack's server routes.
+    serverComponentsExternalPackages: ["web-push", "sharp", "exceljs"],
     instrumentationHook: true,
   },
   images: {

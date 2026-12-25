@@ -11,7 +11,6 @@ import { Input } from "@/components/ui/input";
 import { createCustomer, listCustomers } from "@/modules/customers/service";
 import { getAvailableSlots, isResourceAvailableOnDate } from "@/modules/appointments/availability";
 import { limitPhoneDigits, moroccoPhoneSearchVariants } from "@/lib/validation/customer";
-import { businessParts } from "@/lib/time/business-timezone";
 import type { ServiceAgendaOption } from "@/types/service";
 import type { ServiceFormOptions } from "@/types/service";
 import type { StaffAgendaContext } from "@/types/staff";

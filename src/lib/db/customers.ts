@@ -45,14 +45,6 @@ type CustomerStatsRow = {
   lastVisitAt: Date | null;
 };
 
-const STATS_FROM = `
-  FROM "Customer" c
-  LEFT JOIN "Appointment" a
-    ON a."customerId" = c.id
-    AND a.status = 'COMPLETED'
-  WHERE c."organizationId" = $1
-    AND c."deletedAt" IS NULL
-`;
 
 function computeSegment(row: {
   status: CustomerStatus;

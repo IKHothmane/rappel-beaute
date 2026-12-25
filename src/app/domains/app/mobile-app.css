@@ -1,0 +1,73 @@
+/* App-only mobile design: retain desktop layout and marketing/admin surfaces. */
+.rb-app-surface { min-width: 0; }
+.rb-glass-dock { display: none; }
+.rb-install-card { border: 1px solid #e8dfe2; border-radius: 18px; background: #fff; }
+
+@media (max-width: 1023px) {
+  html:has(.rb-app-surface) { --rb-ui-zoom: 1; }
+  .rb-app-surface {
+    --rb-mobile-bg: #faf7f4;
+    --rb-mobile-ink: #30202c;
+    --rb-mobile-plum: #44283e;
+    --rb-mobile-accent: #b60050;
+    --rb-nav-space: calc(88px + env(safe-area-inset-bottom, 0px));
+    background: var(--rb-mobile-bg);
+    min-height: 100dvh;
+  }
+  .rb-mobile-shell { background: var(--rb-mobile-bg) !important; color: var(--rb-mobile-ink); }
+  .rb-app-header { background: #faf7f4ee !important; padding-top: env(safe-area-inset-top, 0px); border-color: #e8dfe2; }
+  .rb-app-header-inner { gap: 4px; }
+  .rb-app-header-inner button { min-height: 44px; min-width: 40px; }
+  .rb-app-main { padding-bottom: calc(var(--rb-nav-space) + 16px) !important; }
+  .rb-app-main input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), .rb-app-main textarea, .rb-app-main select { font-size: max(16px, 1em); }
+  .rb-glass-dock {
+    display: block; position: fixed; z-index: 50;
+    left: max(10px, env(safe-area-inset-left, 0px)); right: max(10px, env(safe-area-inset-right, 0px));
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    max-width: 540px; margin-inline: auto;
+    border: 1px solid #e6dbe0; border-radius: 26px; background: #fff;
+    box-shadow: 0 10px 36px #38232b24, 0 1px 2px #38232b14;
+  }
+  @supports ((backdrop-filter: blur(18px)) or (-webkit-backdrop-filter: blur(18px))) {
+    .rb-glass-dock { background: #fffef9e8; backdrop-filter: blur(18px) saturate(135%); -webkit-backdrop-filter: blur(18px) saturate(135%); }
+  }
+  .rb-glass-dock-inner { min-height: 66px; display: flex; align-items: center; justify-content: space-evenly; gap: 1px; padding: 5px; }
+  .rb-dock-link { display: flex; flex: 1 1 0; min-width: 0; min-height: 53px; align-items: center; justify-content: center; flex-direction: column; gap: 3px; color: #655763; border-radius: 16px; text-decoration: none; }
+  .rb-dock-link-active { color: var(--rb-mobile-accent); font-weight: 650; background: #f8eaf0; }
+  .rb-dock-link span { font-size: 10px; line-height: 1.2; white-space: nowrap; }
+  .rb-dock-action { display: flex; align-items: center; justify-content: center; padding: 0 3px; }
+  .rb-dock-plus { display: grid; place-items: center; width: 50px; height: 50px; border-radius: 50%; background: #b60050; color: #fff; box-shadow: 0 5px 15px #b6005030; }
+  .rb-dock-plus:active { transform: scale(.96); }
+  .rb-dock-link:focus-visible, .rb-dock-plus:focus-visible, .rb-menu-tile:focus-visible { outline: 2px solid #b60050; outline-offset: 2px; }
+  .rappel-dashboard-premium { padding: 0 !important; background: transparent !important; min-height: 0 !important; font-family: inherit !important; }
+  .rb-mobile-dashboard h1 { font-family: inherit; font-weight: 700; }
+  .rb-mobile-summary { padding: 20px 18px; background: #44283e; color: white; border-radius: 23px; box-shadow: 0 6px 20px #44283e1c; }
+  .rb-mobile-summary .rb-summary-label { color: #f2dce8; font-size: 12px; }
+  .rb-mobile-summary .rb-summary-value { font-size: clamp(28px, 9vw, 38px); line-height: 1.2; font-weight: 650; letter-spacing: -0.045em; overflow-wrap: anywhere; }
+  .rb-mobile-summary .rb-summary-divider { border-top: 1px solid #ffffff30; }
+  .rb-menu-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .rb-menu-tile { display: flex; align-items: center; gap: 9px; min-height: 68px; border-radius: 16px; border: 1px solid #e9e0e3; background: #fff; padding: 11px; font-size: 13px; line-height: 1.25; font-weight: 600; color: #30202c; }
+  .rb-menu-tile[aria-disabled="true"] { color: #73646d; background: #f4eff1; }
+  .rb-menu-icon { display: grid; place-items:center; width: 35px; height: 35px; flex: 0 0 35px; border-radius: 11px; color: #a41951; background: #f7eaf0; }
+  .rb-menu-tile > span:nth-child(2) { min-width: 0; overflow-wrap: anywhere; }
+  .rb-mobile-card { border: 1px solid #e9e0e3; border-radius: 18px; background: white; }
+  .rb-mobile-agenda, .rb-mobile-customers { gap: 14px; }
+}
+@media (min-width: 1024px) {
+  .rb-menu-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+  .rb-menu-tile { display: flex; gap: 12px; align-items: center; min-height: 54px; padding: 12px 16px; border: 1px solid #eee5e9; border-radius: 12px; background: white; }
+  .rb-menu-icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: #fbf4f6; color: #b60050; flex-shrink: 0; }
+}
+@media (max-width: 360px) {
+  .rb-menu-tile { padding: 8px; gap: 6px; font-size: 12px; }
+  .rb-menu-icon { width: 30px; height: 30px; flex-basis: 30px; }
+  .rb-dock-plus { width: 46px; height: 46px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rb-glass-dock *, .rb-mobile-dashboard * { scroll-behavior: auto; transition: none !important; }
+}
+
+@media (max-width: 639px) {
+  .rb-mobile-trial:not(:empty) { padding: 0 12px 8px; }
+  .rb-mobile-trial:empty { display: none; }
+}

@@ -26,8 +26,22 @@ self.addEventListener("notificationclick", (event) => {
   event.waitUntil(self.clients.openWindow(url));
 });
 
+// No Cache Storage, offline mutations, API fallback or private HTML persistence.
+self.addEventListener("fetch", (event) => {
+  const request = event.request;
+  if (request.method !== "GET" || request.mode !== "navigate" || new URL(request.url).origin !== self.location.origin) return;
+  event.respondWith(fetch(request).catch(() => new Response(
+    '<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connexion indisponible</title><body style="font:16px system-ui;background:#faf7f4;color:#351c2c;padding:24px"><h1>Connexion indisponible</h1><p>Reconnectez-vous pour consulter les données de votre institut. Aucune donnée privée n’est conservée hors ligne.</p><a href="/dashboard/">Réessayer</a></body></html>',
+    { status: 503, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } },
+  )));
+});
+
 function safeUrl(url) {
-  if (typeof url !== "string") return "/";
-  if (url.startsWith("/") && !url.startsWith("//")) return url;
-  return "/";
+  if (typeof url !== "string" || !url.startsWith("/") || url.startsWith("//") || url.includes("\\")) return "/";
+  try {
+    const target = new URL(url, self.location.origin);
+    return target.origin === self.location.origin ? target.pathname + target.search + target.hash : "/";
+  } catch {
+    return "/";
+  }
 }

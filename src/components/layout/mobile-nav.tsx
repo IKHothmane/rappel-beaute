@@ -7,7 +7,7 @@ import {
   CalendarDays,
   CalendarPlus,
   CircleUserRound,
-  LayoutDashboard,
+  House,
   Lock,
   Menu,
   Plus,
@@ -15,22 +15,22 @@ import {
   Wallet,
 } from "lucide-react";
 import { canAccessNav, useCurrentUser } from "@/components/auth/session-provider";
+import { canWriteFeatureLimited } from "@/lib/rbac";
 import { usePlanFeatures } from "@/components/subscriptions/plan-features-provider";
 import { Drawer } from "@/components/ui/drawer";
 import { cn } from "@/lib/utils";
 
 const items = [
-  { label: "Accueil", href: "/dashboard/", icon: LayoutDashboard, match: "/dashboard", key: "dashboard" },
+  { label: "Accueil", href: "/dashboard/", icon: House, match: "/dashboard", key: "dashboard" },
   { label: "Agenda", href: "/agenda/", icon: CalendarDays, match: "/agenda", key: "agenda" },
   { label: "Clientes", href: "/customers/", icon: Users, match: "/customers", key: "customers" },
-  { label: "Caisse", href: "/cash-register/", icon: Wallet, match: "/cash-register", key: "cash-register" },
+  { label: "Menu", href: "/more/", icon: Menu, match: "/more", key: "dashboard" },
 ] as const;
 
 const createActions = [
-  { href: "/agenda/", label: "Nouveau rendez-vous", icon: CalendarPlus, key: "agenda" },
-  { href: "/customers/", label: "Nouvelle cliente", icon: CircleUserRound, key: "customers" },
-  { href: "/cash-register/", label: "Encaissement", icon: Wallet, key: "cash-register" },
-  { href: "/more/", label: "Menu complet", icon: Menu, key: "dashboard" },
+  { href: "/agenda/?action=new", label: "Nouveau rendez-vous", icon: CalendarPlus, key: "agenda" },
+  { href: "/customers/?action=new", label: "Nouvelle cliente", icon: CircleUserRound, key: "customers" },
+  { href: "/cash-register/", label: "Caisse et encaissement", icon: Wallet, key: "cash-register" },
 ] as const;
 
 function normalize(pathname: string) {
@@ -44,28 +44,28 @@ export function MobileNav() {
   const { isNavBlocked } = usePlanFeatures();
   const [sheetOpen, setSheetOpen] = useState(false);
   const visible = items.filter((item) => canAccessNav(user.role, item.key));
-  const left = visible.filter((item) => item.key === "dashboard" || item.key === "agenda");
-  const right = visible.filter((item) => item.key === "customers" || item.key === "cash-register");
-  const actions = createActions.filter((action) => canAccessNav(user.role, action.key));
+  const left = visible.filter((item) => item.match === "/dashboard" || item.match === "/agenda");
+  const right = visible.filter((item) => item.match === "/customers" || item.match === "/more");
+  const actions = createActions.filter((action) => canWriteFeatureLimited(user.role, action.key));
 
   return (
     <>
-      <nav className="fixed bottom-0 left-0 right-0 z-50 border-t border-line/70 bg-white/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden">
-        <div className="relative mx-auto flex h-20 max-w-lg items-center justify-between px-2">
+      <nav aria-label="Navigation principale" className="rb-glass-dock lg:hidden">
+        <div className="rb-glass-dock-inner">
           {left.map((item) => (
             <NavItem key={item.href} item={item} path={path} blocked={isNavBlocked(item.key)} />
           ))}
 
-          <div className="relative flex items-center justify-center -mt-6">
+          {actions.length > 0 ? <div className="rb-dock-action">
             <button
               type="button"
-              aria-label="Nouveau rendez-vous ou encaissement"
+              aria-label="Actions rapides"
               onClick={() => setSheetOpen(true)}
-              className="flex h-14 w-14 items-center justify-center rounded-full bg-primary text-white shadow-[0_8px_20px_-4px_rgba(227,28,95,0.45)] transition active:scale-95"
+              className="rb-dock-plus"
             >
               <Plus size={28} strokeWidth={1.8} />
             </button>
-          </div>
+          </div> : null}
 
           {right.map((item) => (
             <NavItem key={item.href} item={item} path={path} blocked={isNavBlocked(item.key)} />
@@ -76,7 +76,7 @@ export function MobileNav() {
       <Drawer
         open={sheetOpen}
         onClose={() => setSheetOpen(false)}
-        title="Créer"
+        title="Actions rapides"
         side="bottom"
         className="lg:hidden"
       >
@@ -94,7 +94,7 @@ export function MobileNav() {
               <Lock size={14} className="ml-auto" aria-label="Verrouillé" />
             </span>
           ) : (
-            <Link
+            <a
               key={action.href}
               href={action.href}
               onClick={() => setSheetOpen(false)}
@@ -104,7 +104,7 @@ export function MobileNav() {
                 <action.icon size={18} />
               </span>
               {action.label}
-            </Link>
+            </a>
           ))}
         </div>
       </Drawer>
@@ -126,7 +126,7 @@ function NavItem({
     return (
       <span
         aria-disabled="true"
-        className="relative flex h-14 min-w-[56px] cursor-not-allowed flex-col items-center justify-center gap-1 text-ink/30"
+        className="rb-dock-link relative cursor-not-allowed text-ink/50"
       >
         <Icon size={22} strokeWidth={1.8} />
         <Lock size={11} className="absolute right-2 top-1" aria-label="Verrouillé" />
@@ -137,15 +137,15 @@ function NavItem({
   const active =
     item.match === "/dashboard"
       ? path === "/" || path.startsWith("/dashboard")
-      : path.startsWith(item.match);
+      : item.match === "/more"
+        ? !["/dashboard", "/agenda", "/customers"].some((prefix) => path.startsWith(prefix)) && path !== "/"
+        : path.startsWith(item.match);
 
   return (
     <Link
       href={item.href}
-      className={cn(
-        "flex h-14 min-w-[56px] flex-col items-center justify-center gap-1 transition",
-        active ? "font-semibold text-primary" : "text-ink/40 hover:text-primary",
-      )}
+      aria-current={active ? "page" : undefined}
+      className={cn("rb-dock-link", active && "rb-dock-link-active")}
     >
       <Icon size={22} strokeWidth={active ? 2.4 : 1.8} />
       <span className="text-[11px] font-medium">{item.label}</span>

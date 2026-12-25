@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Wrench, CalendarDays } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Tabs } from "@/components/app/AppUi";
 import { useCurrentUser } from "@/components/auth/session-provider";
@@ -206,7 +207,7 @@ export function ResourceDetailView({ resourceId }: { resourceId: string }) {
                 {availability.slots.map((s, i) => (
                   <li key={i} className="rounded-lg border border-line p-3">
                     <span className={s.kind === "maintenance" ? "text-amber-700" : "text-ink"}>
-                      {s.kind === "maintenance" ? "🔧 " : "📅 "}
+                      {s.kind === "maintenance" ? <Wrench size={15} className="mr-1 inline-block" aria-hidden /> : <CalendarDays size={15} className="mr-1 inline-block" aria-hidden />}
                       {new Date(s.startAt).toLocaleTimeString("fr-FR", {
                         hour: "2-digit",
                         minute: "2-digit",

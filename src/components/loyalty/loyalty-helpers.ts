@@ -1,5 +1,5 @@
 import type { LoyaltyAccountSummary, LoyaltyBirthdayItem, LoyaltyKpis, LoyaltyLevel, LoyaltyProgramConfig, LoyaltyRewardItem, LoyaltyTxnType } from "@/types/loyalty";
-import { LOYALTY_LEVEL_LABEL, LOYALTY_TXN_LABEL } from "@/types/loyalty";
+import { LOYALTY_LEVEL_LABEL } from "@/types/loyalty";
 
 export const BIRTHDAY_BONUS_PTS = 200;
 
@@ -85,9 +85,6 @@ export function formatRelativeVisit(iso: string | null | undefined) {
   return formatShortDate(iso);
 }
 
-function txnLabel(type: LoyaltyTxnType) {
-  return LOYALTY_TXN_LABEL[type] ?? type;
-}
 
 export function rewardChip(reward: LoyaltyRewardItem) {
   if (reward.type === "DISCOUNT_FIXED" && reward.value != null) {

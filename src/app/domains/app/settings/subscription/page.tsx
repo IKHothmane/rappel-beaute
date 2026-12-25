@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AppPageHeader } from "@/components/app/AppUi";
-import { PLAN_FEATURE_LABELS, type PlanFeatureKey, type SubscriptionDto, type UsageDto } from "@/types/subscription";
+import { type PlanFeatureKey, type SubscriptionDto, type UsageDto } from "@/types/subscription";
 import { SITE } from "@/lib/site";
 import { describeSubscription } from "@/lib/subscriptions/status-display";
 

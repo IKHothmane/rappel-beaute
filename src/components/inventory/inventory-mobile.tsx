@@ -2,7 +2,7 @@
 import { MetricCard } from "@/components/ui/metric-card";
 
 import Link from "next/link";
-import { type ReactNode, type RefObject, useState } from "react";
+import { type ReactNode, type RefObject } from "react";
 import { ChevronDown, History, Search } from "lucide-react";
 import {
   alertBarClass,

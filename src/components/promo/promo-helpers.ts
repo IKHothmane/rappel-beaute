@@ -23,15 +23,6 @@ function casablancaNow(): Date {
   return new Date(new Date().toLocaleString("en-US", { timeZone: TZ }));
 }
 
-function formatPromoDate(iso: string | null): string {
-  if (!iso) return "—";
-  return new Date(iso).toLocaleDateString("fr-FR", {
-    timeZone: TZ,
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
-}
 
 function formatPromoShortDate(iso: string | null): string {
   if (!iso) return "—";
@@ -254,24 +245,8 @@ function rangesOverlap(a: PromotionListItem, b: PromotionListItem): boolean {
   return rangeStart(a) <= rangeEnd(b) && rangeStart(b) <= rangeEnd(a);
 }
 
-type GanttWeek = { label: string; start: Date; end: Date; current: boolean };
 
-function startOfWeekMonday(d: Date): Date {
-  const x = new Date(d);
-  x.setHours(0, 0, 0, 0);
-  const day = x.getDay();
-  const diff = day === 0 ? -6 : 1 - day;
-  x.setDate(x.getDate() + diff);
-  return x;
-}
 
-function isoWeek(d: Date): number {
-  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
-  const day = t.getUTCDay() || 7;
-  t.setUTCDate(t.getUTCDate() + 4 - day);
-  const yearStart = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
-  return Math.ceil(((t.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
-}
 
 function pad(n: number): string {
   return String(n).padStart(2, "0");

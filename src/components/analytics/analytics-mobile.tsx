@@ -1,7 +1,6 @@
 "use client";
 import { MetricCard } from "@/components/ui/metric-card";
 
-import Link from "next/link";
 import {
   CalendarCheck2,
   CalendarDays,
@@ -11,14 +10,12 @@ import {
   Sparkles,
   Star,
   Users,
-  Wallet,
 } from "lucide-react";
 import { AffluenceCard } from "@/components/analytics/affluence-card";
 import { PnlCard } from "@/components/analytics/pnl-card";
 import { AnalyticsCharts } from "@/components/analytics/analytics-charts";
 import {
   ANALYTICS_PRESETS,
-  deltaClass,
   initials,
   serviceMarginPct,
   type AnalyticsViewModel,

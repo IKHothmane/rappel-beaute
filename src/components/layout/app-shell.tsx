@@ -82,7 +82,7 @@ export function AppShell({ children }: AppShellProps) {
 
   return (
     <TutorialRestartProvider key={tutorialScope}>
-    <div className="min-h-dvh bg-[#F8F7FA] text-ink">
+    <div className="rb-mobile-shell min-h-dvh bg-[#F8F7FA] text-ink">
       {isOwner ? (
         <OwnerSidebar
           open={sidebarOpen}
@@ -113,7 +113,7 @@ export function AppShell({ children }: AppShellProps) {
 
         <main
           className={cn(
-            "min-h-[calc(100vh-64px)] min-w-0 sm:min-h-[calc(100vh-72px)]",
+            "rb-app-main min-h-[calc(100vh-64px)] min-w-0 sm:min-h-[calc(100vh-72px)]",
             fullBleed
               ? "px-0 pb-20 pt-0 lg:pb-0"
               : "px-3 pb-28 pt-4 sm:px-4 lg:px-5 lg:pb-6 xl:px-6",

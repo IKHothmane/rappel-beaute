@@ -12,14 +12,11 @@ import {
 } from "react";
 import {
   ArrowRight,
-  CalendarDays,
   Check,
   ChevronDown,
   Crown,
-  Layers,
   Mail,
   Monitor,
-  ShoppingCart,
   Sparkles,
   Star,
   X,

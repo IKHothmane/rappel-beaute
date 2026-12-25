@@ -13,7 +13,6 @@ import {
   Expand,
   Hourglass,
   Plus,
-  TrendingUp,
   Users,
 } from "lucide-react";
 

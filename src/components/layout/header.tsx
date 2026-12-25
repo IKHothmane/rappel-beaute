@@ -17,29 +17,30 @@ export function Header({ onMenuOpen }: HeaderProps) {
   const { logout } = useSession();
 
   return (
-    <header className="sticky top-0 z-[65] border-b border-line/70 bg-white backdrop-blur-xl">
-      <div className="flex h-[64px] items-center justify-between gap-2 px-4 sm:h-[72px] sm:px-6 lg:px-8">
+    <header className="rb-app-header sticky top-0 z-[65] border-b border-line/70 bg-white backdrop-blur-xl">
+      <div className="rb-app-header-inner flex h-[64px] items-center justify-between gap-2 px-3 sm:h-[72px] sm:px-6 lg:px-8">
         <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
           <button
             type="button"
-            className="shrink-0 rounded-xl p-2 text-ink/70 hover:bg-[#FBF4F6] lg:hidden"
+            className="shrink-0 rounded-xl p-2 text-ink/70 hover:bg-[#FBF4F6] hidden md:block lg:hidden"
             onClick={onMenuOpen}
             aria-label="Ouvrir le menu"
           >
             <Menu size={22} />
           </button>
 
-          <div className="flex min-w-0 flex-1 items-center gap-2 md:hidden">
+          <div className="flex min-w-0 flex-1 items-center gap-2 lg:hidden">
             <OrgLogo url={user.orgLogoUrl} name={user.orgName} size={32} />
             <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-ink">{user.orgName}</p>
+              <p className="truncate text-[15px] font-semibold text-ink">{user.orgName}</p>
+              <p className="text-[11px] text-ink/60">Mon institut</p>
             </div>
           </div>
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-4">
-          <TrialBadge />
-          <SupportChatButton />
+          <div className="hidden sm:contents"><TrialBadge /></div>
+          <div className="hidden sm:contents"><SupportChatButton /></div>
           <NotificationBell />
 
           <div className="hidden h-7 w-px bg-line sm:block" />
@@ -49,7 +50,7 @@ export function Header({ onMenuOpen }: HeaderProps) {
               <div className="text-sm font-semibold">{user.firstName}</div>
               <div className="text-xs text-ink/45">{user.orgName}</div>
             </div>
-            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-primary to-gold font-semibold text-white">
+            <div className="hidden h-9 w-9 items-center justify-center rounded-full bg-[#5b2946] font-semibold text-white sm:flex">
               {user.firstName.charAt(0)}
             </div>
             <button
@@ -67,6 +68,7 @@ export function Header({ onMenuOpen }: HeaderProps) {
           </div>
         </div>
       </div>
+      <div className="rb-mobile-trial sm:hidden"><TrialBadge /></div>
     </header>
   );
 }

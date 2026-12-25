@@ -1,12 +1,13 @@
 "use client";
 import type { ReactNode } from "react";
+import { PwaInstallCard } from "@/components/app/pwa-provider";
 import { CustomerReviews } from "@/components/dashboard/customer-reviews";
 import type { ReviewKpis } from "@/types/review";
 import type { ReviewAnalytics } from "@/types/analytics";
 import { MetricCard } from "@/components/ui/metric-card";
 
 import Link from "next/link";
-import { ArrowRight, CalendarCheck, CalendarDays, CheckCircle2, Clock3, Headphones, MessageCircle, Package, Sparkles, Star, Store, TrendingUp, Wallet } from "lucide-react";
+import { ArrowRight, CalendarCheck, CalendarDays, CheckCircle2, Clock3, Headphones, MessageCircle, Package, BarChart3, Star, Store, TrendingUp, Wallet } from "lucide-react";
 import { formatMad, formatPct } from "@/modules/analytics/service";
 import { APPOINTMENT_STATUS_LABEL } from "@/modules/appointments/constants";
 import { cn } from "@/lib/utils";
@@ -29,7 +30,7 @@ const PERIODS: { key: DashboardPeriodKey; label: string }[] = [
   { key: "today", label: "Aujourd'hui" },
   { key: "week", label: "Cette semaine" },
   { key: "month", label: "Ce mois" },
-  { key: "year", label: "2026" },
+  { key: "year", label: "Cette année" },
 ];
 
 function aptPhase(apt: Appointment, imminentIds: Set<string>) {
@@ -124,14 +125,14 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
   const stockWarn = (stock?.outOfStockCount ?? 0) + (stock?.lowStockCount ?? 0);
 
   return (
-    <div className="flex flex-col gap-5 lg:hidden">
+    <div className="rb-mobile-dashboard flex flex-col gap-5 lg:hidden">
       <section className="flex flex-col gap-3">
         <div className="flex items-start justify-between gap-3">
           <div>
             <h1 className="font-display text-[28px] font-bold leading-9 tracking-tight text-ink">
-              Bonjour {firstName} 👋
+              Bonjour {firstName}
             </h1>
-            <p className="mt-1 flex items-center gap-1.5 text-[13px] capitalize text-ink/50">
+            <p className="mt-1 flex items-center gap-1.5 text-[13px] capitalize text-ink/65">
               <CalendarDays size={14} />
               {todayLabel}
             </p>
@@ -142,8 +143,43 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
           </span>
         </div>
 
-        {tutorialAction}
+        {error ? <p className="text-sm text-red-600">{error}</p> : null}
 
+        <div className="grid grid-cols-4 gap-1 rounded-2xl bg-[#f0e8ea] p-1">
+          {PERIODS.map((p) => (
+            <button
+              key={p.key}
+              type="button"
+              onClick={() => onPeriodChange(p.key)}
+              aria-pressed={period === p.key}
+              aria-label={p.label}
+              className={cn(
+                "min-h-11 min-w-0 rounded-xl px-1 py-2 text-xs font-semibold transition",
+                period === p.key
+                  ? "bg-white text-[#a41951] shadow-sm"
+                  : "text-ink/65 hover:text-primary",
+              )}
+            >
+              {{today:"Jour",week:"Semaine",month:"Mois",year:"Année"}[p.key]}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="rb-mobile-summary" aria-label="Résumé de la période">
+        <div className="flex items-center justify-between gap-2">
+          <p className="rb-summary-label">{PERIODS.find((p) => p.key === period)?.label} · Chiffre d’affaires</p>
+          <TrendingUp size={19} className="shrink-0 text-[#f4d2e4]" aria-hidden />
+        </div>
+        <p className="rb-summary-value mt-2">{loading || !overview && !revenueTotals ? "—" : formatMad(periodRevenue)}</p>
+        <div className="rb-summary-divider mt-4 grid grid-cols-2 gap-3 pt-4">
+          <div><p className="rb-summary-label flex items-center gap-1"><CalendarDays size={14} aria-hidden /> Rendez-vous</p><p className="mt-1 text-xl font-semibold">{loading || !appointmentsAnalytics && !overview ? "—" : periodAppointments}</p></div>
+          <div><p className="rb-summary-label flex items-center gap-1"><Store size={14} aria-hidden /> Clientes actives</p><p className="mt-1 text-xl font-semibold">{loading || !customers && !overview ? "—" : periodCustomers}</p></div>
+        </div>
+      </section>
+
+      <PwaInstallCard />
+      <section className="flex flex-col gap-3">
         <div className="flex items-center justify-between rounded-xl bg-[#FFF1F6] p-3 shadow-sm">
           <div className="flex min-w-0 items-center gap-2">
             <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white text-primary">
@@ -156,34 +192,15 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
                   : orgName}
               </p>
               <p className="truncate text-[11px] text-ink/50">
-                {activeStaff} praticienne{activeStaff > 1 ? "s" : ""} active{activeStaff > 1 ? "s" : ""}
+                {loading ? "Chargement de l’équipe…" : activeStaff + " praticienne" + (activeStaff > 1 ? "s actives" : " active")}
               </p>
             </div>
           </div>
           <Star size={14} className="shrink-0 fill-gold text-gold" />
         </div>
 
-        {error ? <p className="text-sm text-red-600">{error}</p> : null}
-
-        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {PERIODS.map((p) => (
-            <button
-              key={p.key}
-              type="button"
-              onClick={() => onPeriodChange(p.key)}
-              className={cn(
-                "whitespace-nowrap rounded-full px-4 py-2 text-sm shadow-sm transition",
-                period === p.key
-                  ? "bg-primary font-semibold text-white"
-                  : "bg-white text-ink/55 hover:text-primary",
-              )}
-            >
-              {p.label}
-            </button>
-          ))}
-        </div>
+        {tutorialAction}
       </section>
-
       <section className="flex flex-col gap-2">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-semibold text-ink">À faire aujourd&apos;hui</h2>
@@ -248,7 +265,7 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
               : period === "week"
                 ? "Cette semaine"
                 : period === "year"
-                  ? "2026"
+                  ? "Cette année"
                   : "Mois en cours"}
           </span>
         </div>
@@ -325,7 +342,7 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
             <h2 className="text-lg font-semibold text-ink">Rendez-vous du jour</h2>
             <p className="text-[11px] text-ink/45">Séquence chronologique</p>
           </div>
-          <Link href="/agenda/" className="flex items-center text-xs font-semibold text-primary">
+          <Link href="/agenda/" className="flex min-h-11 items-center text-xs font-semibold text-primary">
             Agenda complet
             <ArrowRight size={12} />
           </Link>
@@ -390,7 +407,7 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
                   </div>
                   <Link
                     href="/agenda/"
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#FFF1F6] text-ink/50"
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#FFF1F6] text-ink/70"
                     aria-label="Ouvrir l'agenda"
                   >
                     <MessageCircle size={14} />
@@ -404,8 +421,8 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
 
       <section className="flex flex-col gap-2">
         <div className="flex items-center gap-1.5">
-          <Sparkles size={16} className="text-gold" />
-          <h2 className="text-lg font-semibold text-ink">Intelligence &amp; conseils</h2>
+          <BarChart3 size={16} className="text-gold" />
+          <h2 className="text-lg font-semibold text-ink">Indicateurs &amp; conseils</h2>
         </div>
         <div className="flex flex-col gap-2.5">
           {pct != null ? (
@@ -594,7 +611,7 @@ function MobileActionCard({
   return (
     <div
       className={cn(
-        "flex w-48 shrink-0 flex-col justify-between gap-3 rounded-xl p-3.5 shadow-sm",
+        "flex w-44 shrink-0 flex-col justify-between gap-3 rounded-2xl border border-[#e9e0e3] p-3.5",
         dark ? "bg-institut text-white" : "bg-white",
       )}
     >
@@ -629,7 +646,7 @@ function MobileActionCard({
       <Link
         href={href}
         className={cn(
-          "flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold",
+          "flex min-h-11 items-center justify-center gap-1 rounded-lg py-1.5 text-xs font-semibold",
           dark ? "bg-gold text-institut" : primaryCta ? "bg-primary text-white" : "bg-[#FBF4F6] text-primary",
         )}
       >

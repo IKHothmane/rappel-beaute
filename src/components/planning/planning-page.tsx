@@ -9,12 +9,10 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  CircleCheck,
   Clock3,
   Gauge,
   Hourglass,
   Pencil,
-  ShieldCheck,
   Sparkles,
   Trash2,
   TriangleAlert,
@@ -24,7 +22,6 @@ import { staffColor, type StaffColor } from "@/components/agenda/staff-colors";
 import type { TourDemo } from "@/components/staff/staff-guide";
 import { useStaffPalette } from "@/components/agenda/staff-color-provider";
 import { AgendaSkeleton } from "@/components/ui/empty-state";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PremiumSidePanel } from "@/components/ui/premium-side-panel";
 import { Select } from "@/components/ui/select";

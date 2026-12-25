@@ -1,47 +1,21 @@
 "use client";
-import { MetricCard } from "@/components/ui/metric-card";
 
 /** Page fidélité prestige — desktop + mobile. */
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import {
-  Cake,
-  Gift,
-  MessageCircle,
-  Rocket,
-  Search,
-  Shield,
-  Sparkles,
-  Star,
-  Wallet,
-} from "lucide-react";
-import { ROLE_LABEL, useCurrentUser } from "@/components/auth/session-provider";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCurrentUser } from "@/components/auth/session-provider";
 import { LoyaltyBoard } from "@/components/loyalty/loyalty-board";
 import { readRecentScans } from "@/components/loyalty/recent-scans";
 import { type VisitCardRow } from "@/components/loyalty/visit-cards-list";
 import {
   type LoyaltyFilter,
   BIRTHDAY_BONUS_PTS,
-  birthdayWhenLabel,
   birthdaysThisWeek,
-  cheapestActiveReward,
   EMPTY_LOYALTY_KPIS,
-  exportLoyaltyCsv,
   filterMembers,
-  firstNameOf,
   formatPts,
-  formatRelativeVisit,
-  formatShortDate,
-  levelRange,
   loyaltyInsight,
-  memberInitials,
-  memberRef,
-  nextLevelTarget,
-  posSimulation,
   readyReward,
-  rewardChip,
-  waMeHref,
 } from "@/components/loyalty/loyalty-helpers";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
@@ -49,9 +23,7 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
 import { canAccessNav, canRedeemLoyalty, canWriteLoyalty } from "@/lib/rbac";
-import { cn } from "@/lib/utils";
 import { listCustomers } from "@/modules/customers/service";
-import { formatMad } from "@/modules/finance/service";
 import {
   adjustPoints,
   createPackage,
@@ -70,16 +42,7 @@ import type {
   LoyaltyProgramConfig,
   LoyaltyRewardItem,
 } from "@/types/loyalty";
-import { LOYALTY_LEVEL_LABEL } from "@/types/loyalty";
 
-const LEVEL_TABS: { id: LoyaltyFilter; label: (k: LoyaltyKpis) => string }[] = [
-  { id: "all", label: (k) => `Tous (${k.membersCount})` },
-  { id: "VIP", label: (k) => `VIP (${k.levelCounts.VIP})` },
-  { id: "GOLD", label: (k) => `Gold (${k.levelCounts.GOLD})` },
-  { id: "SILVER", label: (k) => `Silver (${k.levelCounts.SILVER})` },
-  { id: "BRONZE", label: (k) => `Bronze (${k.levelCounts.BRONZE})` },
-  { id: "ready", label: (k) => `Prêts (${k.rewardsReady})` },
-];
 
 const CARDS_LIMIT_DEFAULT = 200;
 const CARDS_LIMIT_STEP = 200;
@@ -465,247 +428,5 @@ export function LoyaltyPageView({ mergeEnabled }: { mergeEnabled: boolean }) {
         </div>
       </Drawer>
     </>
-  );
-}
-
-function Kpi({
-  label,
-  value,
-  hint,
-  icon,
-}: {
-  label: string;
-  value: string;
-  hint: string;
-  icon: ReactNode;
-}) {
-  return <MetricCard title={label} value={value} icon={icon} hint={hint}></MetricCard>;
-}
-
-function TierCard({
-  level,
-  program,
-  count,
-  total,
-  rewards,
-  onClick,
-}: {
-  level: LoyaltyLevel;
-  program: LoyaltyProgramConfig;
-  count: number;
-  total: number;
-  rewards: LoyaltyRewardItem[];
-  onClick: () => void;
-}) {
-  const pct = total ? Math.round((count / total) * 100) : 0;
-  const dark = level === "VIP";
-  const related = rewards
-    .filter((r) => r.active)
-    .filter((r) => {
-      if (level === "BRONZE") return r.pointsCost < program.silverMin;
-      if (level === "SILVER") return r.pointsCost >= program.silverMin && r.pointsCost < program.goldMin;
-      if (level === "GOLD") return r.pointsCost >= program.goldMin && r.pointsCost < program.vipMin;
-      return r.pointsCost >= program.vipMin;
-    })
-    .slice(0, 3);
-  const next =
-    level === "BRONZE"
-      ? program.silverMin
-      : level === "SILVER"
-        ? program.goldMin
-        : level === "GOLD"
-          ? program.vipMin
-          : null;
-
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        "flex flex-col justify-between rounded-xl p-4 text-left shadow-sm",
-        dark ? "bg-ink text-white" : "bg-white",
-      )}
-    >
-      <div className="flex items-start justify-between">
-        <div>
-          <p className={cn("text-[18px] font-extrabold", dark ? "text-[#FFDEA4]" : "")}>
-            {LOYALTY_LEVEL_LABEL[level]}
-          </p>
-          <p className={cn("text-[12px]", dark ? "text-white/50" : "text-ink/40")}>{levelRange(level, program)}</p>
-        </div>
-        <span
-          className={cn(
-            "rounded-full px-2 py-0.5 text-[11px] font-bold",
-            dark ? "bg-white text-ink" : "bg-[#FCE9F4] text-ink/70",
-          )}
-        >
-          {count} ({pct} %)
-        </span>
-      </div>
-      <ul className="my-4 space-y-1.5 text-[13px]">
-        <li className={dark ? "text-white/90" : ""}>
-          Ratio {program.madPerPoint} MAD = 1 pt
-        </li>
-        {related.length === 0 ? (
-          <li className={dark ? "text-white/50" : "text-ink/45"}>Pas de récompense calée sur ce palier</li>
-        ) : (
-          related.map((r) => (
-            <li key={r.id} className={dark ? "text-white/90" : ""}>
-              {r.name} · {formatPoints(r.pointsCost)}
-            </li>
-          ))
-        )}
-      </ul>
-      <div
-        className={cn(
-          "flex items-center justify-between rounded-lg p-2.5 text-[12px]",
-          dark ? "bg-white/10 text-[#FFDEA4]" : "bg-[#FFEFF8] text-ink/60",
-        )}
-      >
-        <span>{next != null ? "Seuil suivant" : "Palier maximal"}</span>
-        <span className="font-bold">{next != null ? `${next.toLocaleString("fr-MA")} pts` : "Prestige"}</span>
-      </div>
-    </button>
-  );
-}
-
-function FocusPanel({
-  member,
-  program,
-  rewards,
-  canPos,
-  canCustomers,
-  canWhatsapp,
-  canRedeem,
-  onRedeem,
-}: {
-  member: LoyaltyAccountSummary;
-  program: LoyaltyProgramConfig;
-  rewards: LoyaltyRewardItem[];
-  canPos: boolean;
-  canCustomers: boolean;
-  canWhatsapp: boolean;
-  canRedeem: boolean;
-  onRedeem: () => void;
-}) {
-  const next = nextLevelTarget(member.lifetimePoints, program);
-  const ready = readyReward(member, rewards);
-  const sim = posSimulation(member, ready);
-  const cheapest = cheapestActiveReward(rewards);
-  const wa = waMeHref(
-    member.phone,
-    firstNameOf(member.customerName),
-    `Bonjour ${firstNameOf(member.customerName)}, vos points fidélité : ${member.balance} pts (${LOYALTY_LEVEL_LABEL[member.level]}).`,
-  );
-
-  return (
-    <div className="flex flex-col gap-4 rounded-xl bg-white p-5 shadow-sm">
-      <div className="flex items-start justify-between">
-        <div className="flex items-center gap-3">
-          <span className="flex h-14 w-14 items-center justify-center rounded-full bg-primary text-[16px] font-bold text-white">
-            {memberInitials(member.customerName)}
-          </span>
-          <div>
-            <h3 className="text-[18px] font-extrabold">{member.customerName}</h3>
-            <p className="text-[12px] text-ink/40">
-              {member.memberSince ? `Membre depuis ${formatShortDate(member.memberSince)}` : "Compte fidélité"}
-            </p>
-            <span className="mt-1 inline-block rounded-full bg-[#FFDEA4] px-2 py-0.5 text-[11px] font-bold text-[#261900]">
-              {LOYALTY_LEVEL_LABEL[member.level]} · {formatPts(member.balance)}
-            </span>
-          </div>
-        </div>
-        {canCustomers ? (
-          <Link href={`/customers/${member.customerId}/`} className="rounded-lg bg-[#FFEFF8] p-1 text-ink/50">
-            Fiche
-          </Link>
-        ) : null}
-      </div>
-
-      <div className="rounded-xl bg-[#FFEFF8] p-3">
-        <div className="flex items-center justify-between text-[12px] font-bold">
-          <span>{next.label ? `Progression vers ${next.label}` : "Palier maximal"}</span>
-          <span className="text-primary">{next.progress} %</span>
-        </div>
-        <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-[#F0DDE9]">
-          <div className="h-full rounded-full bg-primary" style={{ width: `${next.progress}%` }} />
-        </div>
-        <div className="mt-1 flex justify-between text-[12px] text-ink/45">
-          <span>{formatPts(member.lifetimePoints)} cumulés</span>
-          {next.remaining > 0 ? <span className="font-bold text-primary">Encore {formatPts(next.remaining)}</span> : null}
-        </div>
-      </div>
-
-      {ready ? (
-        <div className="rounded-xl bg-[#F6E3EF]/80 p-3">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-primary">Récompense accessible</p>
-          <p className="mt-1 text-[18px] font-bold">{ready.name}</p>
-          <p className="text-[12px] text-ink/50">
-            {rewardChip(ready)} · {formatPoints(ready.pointsCost)} · {memberRef(member.customerName, member.customerId)}
-          </p>
-        </div>
-      ) : (
-        <p className="text-[13px] text-ink/50">
-          {cheapest
-            ? `Encore ${formatPts(Math.max(0, cheapest.pointsCost - member.balance))} pour « ${cheapest.name} ».`
-            : "Aucune récompense active au catalogue."}
-        </p>
-      )}
-
-      {sim ? (
-        <div className="rounded-xl bg-[#FFEFF8] p-3 text-[13px]">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-ink/40">Simulation sur le dernier soin</p>
-          <div className="mt-2 flex justify-between">
-            <span>{sim.serviceName}</span>
-            <span className="font-bold">{formatMad(sim.base)}</span>
-          </div>
-          <div className="flex justify-between font-bold text-primary">
-            <span>{ready?.name}</span>
-            <span>-{formatMad(sim.discount)}</span>
-          </div>
-          <div className="mt-2 flex justify-between text-[18px] font-extrabold">
-            <span>Net estimé</span>
-            <span>{formatMad(sim.net)}</span>
-          </div>
-          <div className="mt-2 rounded-lg bg-white p-2 text-[12px]">
-            <div className="flex justify-between text-primary">
-              <span>Débit récompense</span>
-              <span>-{sim.debit} pts</span>
-            </div>
-            <div className="flex justify-between text-[#7B5900]">
-              <span>Gain estimé (1 pt / MAD)</span>
-              <span>+{sim.earn} pts</span>
-            </div>
-            <div className="flex justify-between pt-1 font-bold">
-              <span>Solde projeté</span>
-              <span>{sim.newBalance} pts</span>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      <div className="flex flex-col gap-2">
-        {canRedeem && ready ? (
-          <button
-            type="button"
-            onClick={onRedeem}
-            className="flex h-11 items-center justify-center rounded-lg bg-[#FCE9F4] text-[14px] font-semibold"
-          >
-            Utiliser la récompense
-          </button>
-        ) : null}
-        {canWhatsapp && wa ? (
-          <a
-            href={wa}
-            target="_blank"
-            rel="noreferrer"
-            className="flex h-11 items-center justify-center gap-2 rounded-lg bg-[#FFEFF8] text-[14px] font-semibold"
-          >
-            <MessageCircle size={16} className="text-[#7B5900]" />
-            WhatsApp
-          </a>
-        ) : null}
-      </div>
-    </div>
   );
 }

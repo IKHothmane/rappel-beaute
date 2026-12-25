@@ -133,6 +133,17 @@ export function CustomersPageView() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editing, setEditing] = useState<CustomerDetail | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("action") !== "new") return;
+    url.searchParams.delete("action");
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    if (canWrite) {
+      setEditing(null);
+      setDrawerOpen(true);
+    }
+  }, [canWrite]);
+
 
   useEffect(() => {
     const t = setTimeout(() => {

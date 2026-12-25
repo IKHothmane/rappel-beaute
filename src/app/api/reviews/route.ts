@@ -2,12 +2,10 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import {
   requireFeatureRead,
-  requireFeatureWrite,
   requireFeatureWriteLimited,
   stripOrganizationId,
 } from "@/lib/auth/api-guard";
 import {
-  getOrCreateReviewSettings,
   listRecentDissatisfiedAlerts,
   listReviewRequests,
   recordReviewSatisfaction,

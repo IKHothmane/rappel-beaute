@@ -9,7 +9,7 @@ import {
   Phone,
   PieChart,
   Plus,
-  Sparkles,
+  CalendarPlus,
   Star,
   Wallet,
 } from "lucide-react";
@@ -244,12 +244,12 @@ export function AgendaMobile({
   const occ = kpis.occupancy ?? 0;
 
   return (
-    <div className="flex flex-col gap-4 md:hidden">
+    <div className="rb-mobile-agenda flex flex-col gap-4 md:hidden">
       <section className="flex flex-col gap-3">
         <div className="flex items-start justify-between gap-2">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h1 data-agenda-tour="intro" className="text-[22px] font-semibold tracking-tight text-ink">Agenda institut</h1>
+              <h1 data-agenda-tour="intro" className="text-[27px] font-bold tracking-tight text-ink">Agenda</h1>
               <span className="inline-flex items-center gap-1 rounded-full bg-[#F0DDE9] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-primary">
                 <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" />
                 Direct cabines
@@ -264,7 +264,7 @@ export function AgendaMobile({
         </div>
 
         <div className="grid grid-cols-2 gap-2">
-          <div className="flex flex-col justify-between rounded-xl bg-white p-3 shadow-sm">
+          <div className="rb-mobile-card flex flex-col justify-between p-3">
             <div className="flex items-center justify-between text-ink/45">
               <span className="text-[11px] font-bold uppercase tracking-wider">RDV du jour</span>
               <CalendarDays size={16} className="text-primary" />
@@ -283,7 +283,7 @@ export function AgendaMobile({
               </p>
             </div>
           </div>
-          <div className="flex flex-col justify-between rounded-xl bg-white p-3 shadow-sm">
+          <div className="rb-mobile-card flex flex-col justify-between p-3">
             <div className="flex items-center justify-between text-ink/45">
               <span className="text-[11px] font-bold uppercase tracking-wider">CA prévisionnel</span>
               <span className="text-[11px] font-bold text-gold">MAD</span>
@@ -295,7 +295,7 @@ export function AgendaMobile({
               </p>
             </div>
           </div>
-          <div className="col-span-2 flex items-center justify-between rounded-xl bg-white p-3 shadow-sm">
+          <div className="rb-mobile-card col-span-2 flex items-center justify-between p-3">
             <div className="flex items-center gap-2">
               <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#FBF4F6] text-primary">
                 <PieChart size={14} />
@@ -342,8 +342,9 @@ export function AgendaMobile({
               key={v.id}
               type="button"
               onClick={() => onViewChange(v.id)}
+              aria-pressed={view === v.id || (view === "month" && v.id === "day")}
               className={cn(
-                "flex-1 rounded-lg py-1.5 text-center transition",
+                "min-h-11 flex-1 rounded-lg py-1.5 text-center transition",
                 view === v.id || (view === "month" && v.id === "day")
                   ? "bg-white font-bold text-primary shadow-sm"
                   : "text-ink/45",
@@ -373,6 +374,7 @@ export function AgendaMobile({
                 key={d.toISOString()}
                 type="button"
                 onClick={() => onSelectDate(d)}
+                aria-pressed={selected}
                 className={cn(
                   "flex h-[68px] w-[52px] shrink-0 flex-col items-center justify-center rounded-xl shadow-sm",
                   selected && "h-[72px] w-[56px] bg-primary text-white shadow-md",
@@ -392,7 +394,7 @@ export function AgendaMobile({
                     : closed
                       ? "Fermé"
                       : star
-                        ? "★ Star"
+                        ? "Chargé"
                         : count > 0
                           ? `${count} RDV`
                           : "—"}
@@ -407,7 +409,7 @@ export function AgendaMobile({
             type="button"
             onClick={() => onStaffFilter("ALL")}
             className={cn(
-              "shrink-0 rounded-full px-3.5 py-1.5 text-[11px] font-bold shadow-sm",
+              "min-h-11 shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold shadow-sm",
               staffFilter === "ALL" ? "bg-ink text-white" : "bg-white text-ink",
             )}
           >
@@ -419,7 +421,7 @@ export function AgendaMobile({
               type="button"
               onClick={() => onStaffFilter(staffFilter === s.id ? "ALL" : s.id)}
               className={cn(
-                "flex shrink-0 items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-[11px] font-semibold text-ink shadow-sm",
+                "flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-ink shadow-sm",
                 staffFilter === s.id && "ring-2 ring-primary",
               )}
             >
@@ -465,7 +467,7 @@ export function AgendaMobile({
             <div className="flex flex-1 flex-col gap-1.5 rounded-xl bg-[#FFF1F6] p-3">
               <div className="flex items-center justify-between">
                 <span className="flex items-center gap-1 text-[11px] font-bold text-gold">
-                  <Sparkles size={14} />
+                  <CalendarPlus size={14} />
                   Créneau libre
                 </span>
                 {waitingCount > 0 ? (
@@ -479,7 +481,7 @@ export function AgendaMobile({
               <div className="flex gap-2">
                 <button
                   type="button"
-                  className="rounded-lg bg-primary px-3 py-1 text-[11px] font-semibold text-white"
+                  className="min-h-11 rounded-lg bg-primary px-3 py-1 text-xs font-semibold text-white"
                   onClick={() => {
                     const [h, m] = lateSlot.split(":").map(Number);
                     const start = atHour(date, h, m);
@@ -550,14 +552,14 @@ function MobileAptRow({
       </div>
       <div
         className={cn(
-          "relative flex flex-1 flex-col gap-2 overflow-hidden rounded-xl border p-3 pl-4 shadow-sm",
+          "relative flex min-w-0 flex-1 flex-col gap-2 overflow-hidden rounded-2xl border p-3 pl-4",
           surface.fill,
           surface.border,
           expanded && "ring-2 ring-primary/20 shadow-md",
         )}
       >
         <span className={cn("absolute inset-y-0 left-0 w-1.5", surface.bar)} />
-        <button type="button" className="flex items-start justify-between gap-2 text-left" onClick={onToggle}>
+        <button type="button" className="flex min-h-11 items-start justify-between gap-2 text-left" aria-expanded={expanded} onClick={onToggle}>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className={cn("text-[18px] font-bold leading-6 text-ink", muted && "line-through")}>
@@ -596,7 +598,7 @@ function MobileAptRow({
             {transitions.includes("ARRIVED") ? (
               <button
                 type="button"
-                className="font-bold text-primary"
+                className="min-h-11 font-bold text-primary"
                 onClick={() => onStatusChange(apt.id, "ARRIVED")}
               >
                 Notifier arrivée
@@ -605,7 +607,7 @@ function MobileAptRow({
             {transitions.includes("COMPLETED") ? (
               <button
                 type="button"
-                className="font-bold text-primary"
+                className="min-h-11 font-bold text-primary"
                 onClick={() => onStatusChange(apt.id, "COMPLETED")}
               >
                 Terminer

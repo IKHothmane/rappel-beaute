@@ -228,21 +228,7 @@ export const CREATE_CATEGORIES: SupportTicketCategory[] = [
   "OTHER",
 ];
 
-type KnowledgeGuide = {
-  id: string;
-  eyebrow: string;
-  title: string;
-  body: string;
-  href: string;
-  tone: "primary" | "secondary" | "neutral";
-  icon: LucideIcon;
-};
 
-type DiagnosticAction = {
-  id: string;
-  label: string;
-  href: string;
-};
 
 export type CreateModalMode = "ticket" | "bug";
 

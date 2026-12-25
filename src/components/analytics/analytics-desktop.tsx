@@ -11,16 +11,13 @@ import {
   RefreshCw,
   ShoppingBag,
   Sparkles,
-  Star,
   Users,
-  Wallet,
 } from "lucide-react";
 import { AffluenceCard } from "@/components/analytics/affluence-card";
 import { PnlCard } from "@/components/analytics/pnl-card";
 import { AnalyticsCharts } from "@/components/analytics/analytics-charts";
 import {
   ANALYTICS_PRESETS,
-  deltaClass,
   formatIsoDate,
   initials,
   serviceMarginPct,

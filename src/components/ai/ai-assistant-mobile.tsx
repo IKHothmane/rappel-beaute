@@ -87,9 +87,9 @@ export function AiAssistantMobile(props: AiAssistantMobileProps) {
             type="button"
             disabled={quotaBlocked || loading}
             onClick={() => ask(item.prompt)}
-            className="flex shrink-0 items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-ink shadow-sm transition active:scale-95 disabled:opacity-50"
+            className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-ink shadow-sm transition active:scale-95 disabled:opacity-50"
           >
-            <span className="text-[14px]">{item.emoji}</span>
+            <item.icon size={16} aria-hidden />
             <span className="text-[11px] font-semibold">{item.label}</span>
           </button>
         ))}
@@ -183,7 +183,7 @@ export function AiAssistantMobile(props: AiAssistantMobileProps) {
                   onClick={() => ask(item.prompt)}
                   className="truncate rounded bg-white p-1.5 text-left text-[11px] text-ink disabled:opacity-50"
                 >
-                  {item.emoji} {item.label}
+                  <item.icon size={15} className="inline-block mr-1" aria-hidden /> {item.label}
                 </button>
               ))}
             </div>

@@ -9,7 +9,6 @@ import {
   Truck,
   Wallet,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
 
 type Props = {
   purchaseCount: number;

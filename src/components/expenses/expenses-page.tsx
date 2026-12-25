@@ -49,7 +49,7 @@ import {
 import { listSuppliers } from "@/modules/procurement/service";
 import type { ExpenseKpis, ExpenseListItem } from "@/types/expense";
 import { EXPENSE_CATEGORIES } from "@/types/expense";
-import { PAYMENT_METHOD_LABEL, PAYMENT_METHODS, type PaymentMethod } from "@/types/finance";
+import { PAYMENT_METHOD_LABEL, type PaymentMethod } from "@/types/finance";
 
 export function ExpensesPageView({ createSignal = 0 }: { createSignal?: number }) {
   const { toast } = useToast();

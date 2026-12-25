@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Clock3, CircleCheck } from "lucide-react";
 
 export const metadata: Metadata = { robots: { index: false, follow: false } };
 import { resolveOrganizationBySlug } from "@/lib/db/public-booking";
@@ -31,7 +32,7 @@ export default scopedPage("public", async function BookingConfirmationPage({ par
   return (
     <div className="min-h-screen bg-paper px-4 py-10">
       <div className="mx-auto max-w-md surface p-6 text-center">
-        <p className="text-3xl">{awaitingDeposit ? "⏳" : "✅"}</p>
+        <div className="flex justify-center">{awaitingDeposit ? <Clock3 size={34} className="text-amber-700" aria-hidden /> : <CircleCheck size={34} className="text-emerald-700" aria-hidden />}</div>
         <h1 className="mt-2 font-display text-2xl font-semibold">
           {awaitingDeposit ? "Demande enregistrée" : "Rendez-vous confirmé"}
         </h1>

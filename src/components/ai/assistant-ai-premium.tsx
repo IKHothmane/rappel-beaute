@@ -180,7 +180,7 @@ export default function AssistantAiPremium({
   return (
     <div
       className="flex w-full min-w-0 flex-col gap-3 text-[#391327]"
-      style={{ height: "calc(100dvh / 0.8 - 4.5rem)" }}
+      style={{ height: "calc(100dvh / var(--rb-ui-zoom, 0.8) - 4.5rem)" }}
     >
       <header
         className="relative flex shrink-0 items-center overflow-hidden rounded-[20px] border border-[#EFD9E1] bg-[#F9E8E7] px-5 py-3 shadow-sm sm:px-7"

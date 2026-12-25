@@ -19,7 +19,6 @@ import {
   ShieldCheck,
   Sparkles,
   Star,
-  TrendingUp,
   UserPlus,
   Users,
   Wallet,
@@ -125,11 +124,11 @@ export function CustomersMobile({
   }, [view, selected]);
 
   return (
-    <div className="flex flex-col gap-4 lg:hidden">
+    <div className="rb-mobile-customers flex flex-col gap-4 lg:hidden">
       <section className="flex flex-col gap-3">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h1 className="font-display text-[28px] font-bold leading-9 tracking-tight text-ink">
+            <h1 className="text-[28px] font-bold leading-9 tracking-tight text-ink">
               Répertoire Clientes 360°
             </h1>
             <p className="mt-1 text-[13px] text-ink/50">
@@ -405,7 +404,7 @@ function CustomerListCard({
         : "bg-emerald-500";
 
   return (
-    <div className="flex flex-col gap-2.5 rounded-xl bg-white p-3 shadow-sm">
+    <div className="rb-mobile-card flex flex-col gap-2.5 p-3">
       <button type="button" onClick={onOpen} className="flex w-full items-start justify-between gap-2 text-left">
         <div className="flex min-w-0 items-center gap-2.5">
           <div className="relative shrink-0">
@@ -447,7 +446,7 @@ function CustomerListCard({
           firstName={c.firstName}
           orgName={orgName}
           disabled={!canSendWhatsApp || !c.phone?.trim()}
-          className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#25D366] text-[12px] font-semibold text-white shadow-sm disabled:opacity-60"
+          className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#25D366] text-[12px] font-semibold text-white shadow-sm disabled:opacity-60"
         >
           <MessageCircle size={14} />
           WhatsApp
@@ -455,7 +454,7 @@ function CustomerListCard({
         <button
           type="button"
           onClick={onOpen}
-          className="inline-flex h-9 items-center justify-center gap-1 rounded-lg bg-[#F6E3EF] px-3 text-[12px] font-semibold text-ink"
+          className="inline-flex min-h-11 items-center justify-center gap-1 rounded-lg bg-[#F6E3EF] px-3 text-[12px] font-semibold text-ink"
         >
           <Eye size={14} />
           Fiche 360°

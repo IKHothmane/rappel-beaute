@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { requireFeatureRead, requireFeatureWrite } from "@/lib/auth/api-guard";
+import { requireFeatureRead } from "@/lib/auth/api-guard";
 import { getCashRegisterState, listCashTransactions } from "@/lib/db/finance";
 import { tenantRoute } from "@/lib/http/route-scope";
 

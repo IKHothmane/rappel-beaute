@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { adminError, adminJson, requireAdmin } from "@/lib/admin/api-helpers";
-import { listPlans, updatePlan } from "@/lib/subscriptions/plans";
+import { listPlans } from "@/lib/subscriptions/plans";
 import { platformRoute } from "@/lib/http/route-scope";
 
 export const GET = platformRoute(async function GET(request: NextRequest) {

@@ -1,9 +1,7 @@
 import type { AnalyticsPeriodPreset } from "@/lib/analytics/period";
 import type { AnalyticsFilters } from "@/types/analytics";
 import type { ExportFormat, ReportType } from "@/types/reports";
-import { formatMad } from "@/modules/analytics/service";
 
-const fetchOpts = { credentials: "include" as const, cache: "no-store" as const };
 
 function queryString(
   filters: Partial<AnalyticsFilters> & { preset?: AnalyticsPeriodPreset; type?: ReportType },
@@ -22,17 +20,6 @@ function queryString(
   return q.toString();
 }
 
-async function parseJson<T>(res: Response): Promise<T> {
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(
-      typeof data === "object" && data && "error" in data
-        ? String((data as { error: string }).error)
-        : "Erreur réseau",
-    );
-  }
-  return data as T;
-}
 
 export function openReportExport(
   type: ReportType,

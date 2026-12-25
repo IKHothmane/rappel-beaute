@@ -17,10 +17,8 @@ import {
   Search,
   Scissors,
   ShoppingBag,
-
   Sparkles,
   TrendingUp,
-  Users,
   Wallet,
 } from "lucide-react";
 import { ServiceResponsiveImage } from "@/components/services/service-responsive-image";

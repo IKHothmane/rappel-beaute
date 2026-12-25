@@ -56,7 +56,7 @@ export function Drawer({
               isBottom
                 ? "rb-fullscreen-overlay"
                 : preserveHeader
-                  ? "bottom-0 left-0 right-0 top-[calc(64px/0.8)] sm:top-[calc(72px/0.8)]"
+                  ? "bottom-0 left-0 right-0 top-[calc(64px/var(--rb-ui-zoom,0.8))] sm:top-[calc(72px/var(--rb-ui-zoom,0.8))]"
                   : "rb-fullscreen-overlay",
             )}
             initial={{ opacity: 0 }}
@@ -72,9 +72,9 @@ export function Drawer({
               isBottom
                 ? "bottom-0 left-0 right-0 max-h-[92vh] rounded-t-2xl border-t"
                 : preserveHeader
-                  ? "right-0 top-[calc(64px/0.8)] w-full max-w-md border-l sm:top-[calc(72px/0.8)]"
+                  ? "right-0 top-[calc(64px/var(--rb-ui-zoom,0.8))] w-full max-w-md border-l sm:top-[calc(72px/var(--rb-ui-zoom,0.8))]"
                   : "rb-side-panel w-full max-w-md border-l",
-              !isBottom && preserveHeader && "h-[calc((100dvh-64px)/0.8)] sm:h-[calc((100dvh-72px)/0.8)]",
+              !isBottom && preserveHeader && "h-[calc((100dvh-64px)/var(--rb-ui-zoom,0.8))] sm:h-[calc((100dvh-72px)/var(--rb-ui-zoom,0.8))]",
               className,
             )}
             initial={isBottom ? { y: "100%" } : { x: "100%" }}

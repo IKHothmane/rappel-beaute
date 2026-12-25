@@ -3,7 +3,6 @@ import { adminError, adminJson, requireAdmin } from "@/lib/admin/api-helpers";
 import {
   adminCreateSupportTicket,
   adminListSupportTickets,
-  adminSupportAnalytics,
   adminSupportAttention,
   adminSupportKpis,
   formatDurationMinutes,

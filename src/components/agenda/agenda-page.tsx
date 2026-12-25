@@ -1,5 +1,7 @@
 "use client";
 
+import { useCurrentUser } from "@/components/auth/session-provider";
+import { canWriteFeatureLimited } from "@/lib/rbac";
 import { motion } from "framer-motion";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -82,6 +84,7 @@ function visibleDatesFor(view: AgendaView, date: Date) {
 }
 
 export function AgendaPage() {
+  const user = useCurrentUser();
   const { toast } = useToast();
   const isXl = useIsXl();
   const [loading, setLoading] = useState(true);
@@ -105,6 +108,18 @@ export function AgendaPage() {
   const [resourceFilter, setResourceFilter] = useState("ALL");
   const [statusFilter, setStatusFilter] = useState<AppointmentStatus | "ALL">("ALL");
   const [search, setSearch] = useState("");
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("action") !== "new") return;
+    url.searchParams.delete("action");
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    if (canWriteFeatureLimited(user.role, "agenda")) {
+      setTutorialMode(false);
+      setCreateSeed(undefined);
+      setDrawer("create");
+    }
+  }, [user.role]);
+
 
   const refreshMeta = useCallback(async () => {
     const servicesP = listServicesForAgenda().catch(() => []);

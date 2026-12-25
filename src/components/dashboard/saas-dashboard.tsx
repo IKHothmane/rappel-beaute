@@ -24,6 +24,7 @@ import { CustomerReviews } from "@/components/dashboard/customer-reviews";
 import { PremiumKpiCard } from "@/components/dashboard/premium-kpi-card";
 import { QuickActionsDrawer, useQuickActions } from "@/components/dashboard/quick-actions-drawer";
 import { SaasDashboardMobile } from "@/components/dashboard/saas-dashboard-mobile";
+import { PwaInstallCard } from "@/components/app/pwa-provider";
 import { RestartTutorialButton } from "@/components/tutorial/RestartTutorialButton";
 import { listResources } from "@/modules/resources/service";
 import { APPOINTMENT_STATUS_LABEL } from "@/modules/appointments/constants";
@@ -71,12 +72,6 @@ const PERIODS: { key: PeriodKey; label: string }[] = [
   { key: "year", label: "2026" },
 ];
 
-function initials(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "?";
-  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
-  return `${parts[0]!.charAt(0)}${parts[parts.length - 1]!.charAt(0)}`.toUpperCase();
-}
 
 function heatClass(count: number, max: number) {
   if (count <= 0) return "bg-[#F0E5EC]";
@@ -109,7 +104,7 @@ export function SaasDashboard() {
   const palette = useStaffPalette();
   const user = useCurrentUser();
   const { open: drawerOpen, setOpen: setDrawerOpen } = useQuickActions();
-  const [period, setPeriod] = useState<PeriodKey>("year");
+  const [period, setPeriod] = useState<PeriodKey>(() => typeof window !== "undefined" && window.matchMedia("(max-width: 1023px)").matches ? "today" : "year");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [overview, setOverview] = useState<AnalyticsOverview | null>(null);

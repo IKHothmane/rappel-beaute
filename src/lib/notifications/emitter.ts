@@ -244,22 +244,3 @@ export async function checkStockAndNotify(
     console.error("[checkStockAndNotify]", e);
   }
 }
-
-async function notifyReviewPending(
-  organizationId: string,
-  opts: { reviewRequestId: string; customerName: string },
-): Promise<void> {
-  try {
-    await emitNotification({
-      organizationId,
-      type: "REVIEW_PENDING",
-      eventKey: "review_pending",
-      title: "Avis en attente",
-      message: `Demande d'avis pour ${opts.customerName}`,
-      entityType: "ReviewRequest",
-      entityId: opts.reviewRequestId,
-    });
-  } catch (e) {
-    console.error("[notifyReviewPending]", e);
-  }
-}

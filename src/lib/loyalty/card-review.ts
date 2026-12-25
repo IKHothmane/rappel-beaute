@@ -14,18 +14,7 @@ import {
 } from "@/lib/loyalty/profile-input";
 import { recordPhoneAlreadyKnown } from "@/lib/loyalty/phone-conflict";
 
-type LoyaltyCardReviewInvite = {
-  slug: string;
-  token: string;
-  organizationName: string;
-  firstName: string;
-  serviceName: string;
-  alreadySubmitted: boolean;
-};
 
-function newId(prefix: string) {
-  return `${prefix}_${randomBytes(8).toString("hex")}`;
-}
 
 type CardRow = { cardId?: string; customerId: string; organizationId: string };
 

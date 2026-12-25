@@ -17,7 +17,6 @@ import {
   ThumbsUp,
   Users,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
 import type { StaffReviewScore } from "@/types/review";
 
 type Review = {

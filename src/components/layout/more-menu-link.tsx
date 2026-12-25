@@ -1,10 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { Lock } from "lucide-react";
+import { Lock, CalendarDays, Users, Scissors, Box, Layers, Package, Truck, ShoppingBag, Wallet, Receipt, CreditCard, Banknote, MessageCircle, Gift, Megaphone, Star, BarChart3, Bell, LifeBuoy, Settings, UserCog, ClipboardList, UserRound, ShieldCheck, Globe, Bot, RotateCw, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { pathnameToNavKey } from "@/lib/subscriptions/nav-features";
 import { usePlanFeatures } from "@/components/subscriptions/plan-features-provider";
+
+const ICONS: Record<string, LucideIcon> = {
+  agenda: CalendarDays, customers: Users, services: Scissors, staff: Users, "salon-3d": Box,
+  resources: Layers, inventory: Package, products: Package, suppliers: Truck, purchases: ShoppingBag,
+  "cash-register": Wallet, expenses: Receipt, payments: CreditCard, commissions: Banknote,
+  "post-visit": MessageCircle, loyalty: Gift, promotions: Megaphone, reviews: Star,
+  "messages-whatsapp": MessageCircle, marketing: Megaphone, reactivation: RotateCw, "gift-cards": Gift,
+  analytics: BarChart3, ai: Bot, notifications: Bell, support: LifeBuoy, settings: Settings,
+  "settings/users": UserCog, onboarding: ClipboardList, profile: UserRound, security: ShieldCheck, book: Globe,
+};
 
 /**
  * Entrée de la page « Menu ». Comme dans la barre latérale, un module absent
@@ -22,15 +32,17 @@ export function MoreMenuLink({
 }) {
   const { isNavEnabled, isNavBlocked, loading } = usePlanFeatures();
   const navKey = pathnameToNavKey(href);
+  const Icon = ICONS[href.replace(/^\//, "").replace(/\/$/, "")] ?? ICONS[href.split("/")[1]] ?? Layers;
   const locked = Boolean(planKey) && !loading && !isNavEnabled(planKey as string);
 
   if (navKey && isNavBlocked(navKey)) {
     return (
       <span
         aria-disabled="true"
-        className="flex cursor-not-allowed items-center justify-between gap-3 px-4 py-3.5 text-ink/35 sm:px-5"
+        className="rb-menu-tile cursor-not-allowed"
       >
-        <span>{label}</span>
+        <span className="rb-menu-icon"><Icon size={18} aria-hidden /></span>
+        <span className="flex-1">{label}</span>
         <Lock size={14} className="shrink-0 text-ink/30" aria-label="Verrouillé" />
       </span>
     );
@@ -40,11 +52,12 @@ export function MoreMenuLink({
     <Link
       href={href}
       className={cn(
-        "flex items-center justify-between gap-3 px-4 py-3.5 hover:bg-[#FBF4F6] sm:px-5",
+        "rb-menu-tile hover:bg-[#FBF4F6]",
         locked && "text-ink/45",
       )}
     >
-      <span>{label}</span>
+      <span className="rb-menu-icon"><Icon size={18} aria-hidden /></span>
+        <span className="flex-1">{label}</span>
       {locked ? (
         <Lock size={14} className="shrink-0 text-ink/30" aria-label="Forfait supérieur requis" />
       ) : null}

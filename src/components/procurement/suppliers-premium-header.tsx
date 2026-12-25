@@ -15,7 +15,6 @@ import {
   ResponsiveContainer,
   Tooltip,
 } from "recharts";
-import { cn } from "@/lib/utils";
 
 type Props = {
   supplierCount: number;

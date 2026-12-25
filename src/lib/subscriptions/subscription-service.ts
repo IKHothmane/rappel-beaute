@@ -8,7 +8,6 @@ import {
 } from "@/types/subscription";
 import { parsePlanFeatures } from "@/lib/subscriptions/features";
 
-const ACTIVE_SUB_STATUSES: SubscriptionStatus[] = ["TRIAL", "ACTIVE", "PAST_DUE"];
 
 type SubRow = {
   id: string;

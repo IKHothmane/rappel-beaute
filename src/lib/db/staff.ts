@@ -117,13 +117,6 @@ function rowToListItem(row: StaffStatsRow): StaffListItem {
   };
 }
 
-const LIST_FROM = `
-  FROM "Staff" st
-  LEFT JOIN "Appointment" a ON a."staffId" = st.id
-  LEFT JOIN "ServiceStaff" ss ON ss."staffId" = st.id
-  LEFT JOIN "Service" s ON s.id = ss."serviceId"
-  WHERE st."organizationId" = $1 AND st."deletedAt" IS NULL
-`;
 
 export async function listStaff(
   organizationId: string,

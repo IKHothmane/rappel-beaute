@@ -12,7 +12,6 @@ import {
   InventoryPremiumCharts,
   type StockCategorySlice,
 } from "@/components/inventory/inventory-premium-charts";
-import { cn } from "@/lib/utils";
 
 type Props = {
   total: number;

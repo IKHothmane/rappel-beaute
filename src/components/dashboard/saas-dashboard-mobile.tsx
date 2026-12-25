@@ -171,7 +171,7 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
         <h2 className="rb-summary-heading">{period === "today" ? "Votre journée" : PERIODS.find((p) => p.key === period)?.label}</h2>
         <div className="rb-summary-metrics">
           <div className="rb-summary-revenue">
-            <p className="rb-summary-label"><Coins size={19} className="rb-summary-coins" aria-hidden /> Chiffre d'affaires</p>
+            <p className="rb-summary-label"><Coins size={19} className="rb-summary-coins" aria-hidden /> Chiffre d&apos;affaires</p>
             <p className="rb-summary-value">{loading || !overview && !revenueTotals ? "—" : formatMad(periodRevenue).replace("MAD", "DH")}</p>
           </div>
           <div className="rb-summary-stat"><CalendarDays size={20} aria-hidden /><strong>{loading || !appointmentsAnalytics && !overview ? "—" : periodAppointments}</strong><span>Rendez-vous</span></div>
@@ -193,7 +193,7 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
           <Link href="/agenda/" className="rb-heading-link" aria-label="Agenda complet"><ChevronRight size={21} aria-hidden /></Link>
         </div>
         {loading ? <p className="rb-appointment-empty">Chargement…</p> : appointments.length === 0 ? (
-          <div className="rb-appointment-empty"><CalendarDays size={22} aria-hidden /><span>Aucun rendez-vous prévu aujourd'hui.</span></div>
+          <div className="rb-appointment-empty"><CalendarDays size={22} aria-hidden /><span>Aucun rendez-vous prévu aujourd&apos;hui.</span></div>
         ) : (
           <div className="rb-upcoming-list">
             {appointments.map((apt) => {

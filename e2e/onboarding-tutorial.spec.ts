@@ -311,8 +311,8 @@ for (const mode of ["Bureau", "Mobile"] as const) {
         await openDashboard(page);
 
         if (mobile) {
-          await page.getByRole("button", { name: "Nouveau rendez-vous ou encaissement" }).click();
-          await page.getByRole("link", { name: "Menu complet" }).click();
+          // La barre mobile expose désormais le menu directement, sans ouvrir les actions rapides.
+          await page.getByRole("navigation", { name: "Navigation principale" }).getByRole("link", { name: "Menu", exact: true }).click();
           await expect(page).toHaveURL(/\/more\//);
           await page.getByRole("main").getByRole("link", { name: "Aide & Support" }).click();
           await expect(page).toHaveURL(/\/support\//);

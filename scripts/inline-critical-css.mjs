@@ -1,12 +1,12 @@
 import fs from "fs";
 import path from "path";
 import zlib from "zlib";
-import Critters from "critters";
+import Beasties from "beasties";
 
 const distDir = process.env.NEXT_BUILD_DIR || ".next";
 const appDir = path.join(distDir, "server", "app");
 
-const critters = new Critters({
+const beasties = new Beasties({
   path: distDir,
   publicPath: "/_next/",
   preload: "media",
@@ -40,7 +40,7 @@ let changed = 0;
 for (const file of files) {
   const html = fs.readFileSync(file, "utf8");
   if (!html.includes("/_next/static/css/")) continue;
-  const processed = dedupeStylesheets(await critters.process(html));
+  const processed = dedupeStylesheets(await beasties.process(html));
   if (processed !== html) {
     fs.writeFileSync(file, processed);
     changed += 1;

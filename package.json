@@ -48,9 +48,9 @@
     "@prisma/client": "^7.10.0",
     "@sentry/nextjs": "8.55.2",
     "barcode-detector": "^3.2.3",
+    "beasties": "0.5.7",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "critters": "^0.0.23",
     "dotenv": "^17.4.2",
     "driver.js": "1.14.0",
     "exceljs": "^4.4.0",
@@ -97,6 +97,12 @@
   "overrides": {
     "passkit-generator": {
       "joi": "17.13.9"
+    },
+    "prisma": {
+      "mysql2": "3.27.0"
+    },
+    "exceljs": {
+      "unzipper": "0.12.5"
     }
   }
 }

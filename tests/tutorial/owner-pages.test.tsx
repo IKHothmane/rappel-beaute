@@ -22,7 +22,7 @@ vi.mock("@/components/tutorial/api", () => ({ getTutorial: fakes.getTutorial }))
 vi.mock("@/lib/auth/session", () => ({ getSession: fakes.getSession }));
 vi.mock("@/lib/http/route-scope", () => ({ scopedPage: (_kind: string, page: unknown) => page }));
 vi.mock("@/components/layout/more-menu-link", () => ({
-  MoreMenuLink: ({ label }: { label: string }) => label,
+  MoreMenuLink: ({ label, href }: { label: string; href: string }) => <a href={href}>{label}</a>,
 }));
 
 import OnboardingPage from "@/app/domains/app/onboarding/page";

@@ -238,15 +238,16 @@ run("40A.1 — Abonnement suspendu / expiré", () => {
     await setSubscriptionStatus(platformActor(), subId, "ACTIVE", "SUBSCRIPTION_REACTIVATED");
   });
 
-  it("subscription PAUSED → FEATURE guard bloque même INSTITUT", async () => {
+  it("subscription PAUSED : consultation du stock inclus permise, écriture refusée", async () => {
     await setSubscriptionStatus(platformActor(), subId, "PAUSED", "SUBSCRIPTION_SUSPENDED");
-    const auth = await requireFeatureRead(
-      mockAppRequest(await mockOwnerSession(orgId), "http://localhost/api/products"),
-      "stock",
-    );
-    expect(auth.ok).toBe(false);
-    if (!auth.ok) {
-      const body = await jsonBody(auth.response);
+    const session = await mockOwnerSession(orgId);
+    const url = "http://localhost/api/products";
+    // Politique existante depuis le 13 décembre : accès aux données en lecture seule.
+    expect((await requireFeatureRead(mockAppRequest(session, url), "stock")).ok).toBe(true);
+    const write = await requireFeatureWrite(mockAppRequest(session, url, "POST"), "stock");
+    expect(write.ok).toBe(false);
+    if (!write.ok) {
+      const body = await jsonBody(write.response);
       expect(body.code).toBe("SUBSCRIPTION_INACTIVE");
     }
   });

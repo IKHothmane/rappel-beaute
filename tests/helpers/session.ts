@@ -6,6 +6,7 @@ import { testId, testPool } from "./db";
 export function mockAppRequest(
   user: AppSessionUser,
   url = "http://localhost/api/test",
+  method = "GET",
 ): NextRequest {
   const token = signJwt(
     {
@@ -17,6 +18,7 @@ export function mockAppRequest(
     SESSION_MAX_AGE_SEC,
   );
   return new NextRequest(url, {
+    method,
     headers: { cookie: `${SESSION_COOKIE}=${token}` },
   });
 }

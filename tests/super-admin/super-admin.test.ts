@@ -1,5 +1,7 @@
 import { describe, expect, it, beforeAll } from "vitest";
 import { authenticateUser } from "@/lib/db/users";
+import { requireAppSession } from "@/lib/auth/api-guard";
+import { mockAppRequest } from "../helpers/session";
 import { authenticatePlatformUser } from "@/lib/db/platform-users";
 import {
   archiveOrganization,
@@ -167,14 +169,20 @@ run("Super Admin — cycle de vie institut", () => {
     ]);
   });
 
-  it("suspension bloque login app du OWNER", async () => {
+  it("suspension permet la connexion en lecture seule mais bloque les écritures métier", async () => {
     expect(await authenticateUser(ownerEmail, ownerPassword)).not.toBeNull();
     await suspendOrganization(platformActor(), orgId);
     const org = await getOrganizationById(orgId);
     expect(org?.status).toBe("SUSPENDED");
 
     const login = await authenticateUser(ownerEmail, ownerPassword);
-    expect(login).toBeNull();
+    expect(login).not.toBeNull();
+    if (!login) throw new Error("Session suspendue attendue");
+    expect((await requireAppSession(mockAppRequest(login, "http://localhost/api/customers"))).ok).toBe(true);
+    const write = await requireAppSession(mockAppRequest(login, "http://localhost/api/customers", "POST"));
+    expect(write.ok).toBe(false);
+    if (!write.ok) expect((await write.response.json()).code).toBe("ORGANIZATION_INACTIVE");
+    expect((await requireAppSession(mockAppRequest(login, "http://localhost/api/support/tickets", "POST"))).ok).toBe(true);
   });
 
   it("réactivation restaure l’accès", async () => {
@@ -214,6 +222,7 @@ run("Super Admin — cycle de vie institut", () => {
   it("archivage (soft) sans suppression données", async () => {
     await archiveOrganization(platformActor(), orgId);
     expect((await getOrganizationById(orgId))?.status).toBe("ARCHIVED");
+    expect(await authenticateUser(ownerEmail, ownerPassword)).toBeNull();
     const customers = await countRows("Customer", `"organizationId" = $1`, [orgId]);
     expect(customers).toBe(0);
   });

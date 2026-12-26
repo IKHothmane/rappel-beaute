@@ -7,6 +7,7 @@ self.addEventListener("push", (event) => {
         title: typeof data.title === "string" ? data.title.slice(0, 120) : payload.title,
         body: typeof data.body === "string" ? data.body.slice(0, 240) : "",
         url: safeUrl(data.url),
+        tag: typeof data.tag === "string" ? data.tag.slice(0, 100) : undefined,
       };
     }
   } catch {
@@ -15,6 +16,8 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(payload.title, {
       body: payload.body,
+      icon: "/pwa/icon-192.png",
+      ...(payload.tag ? { tag: payload.tag } : {}),
       data: { url: payload.url },
     }),
   );

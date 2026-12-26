@@ -10,12 +10,15 @@ import {
   MessageCircle,
   Phone,
   PieChart,
-  Plus,
   CalendarPlus,
+  Users,
+  CalendarCheck,
   Star,
   Wallet,
 } from "lucide-react";
 import { useCurrentUser } from "@/components/auth/session-provider";
+import { canWriteFeatureLimited } from "@/lib/rbac";
+import { usePlanFeatures } from "@/components/subscriptions/plan-features-provider";
 import { appointmentWhatsappMessage, whatsappHref } from "@/components/customers/customers-helpers";
 import type { AgendaView, Appointment, AppointmentStatus } from "@/types/appointment";
 import type { CustomerDetail } from "@/types/customer";
@@ -124,6 +127,9 @@ export function AgendaMobile({
   onTutorialClose,
 }: AgendaMobileProps) {
   const palette = useStaffPalette();
+  const user = useCurrentUser();
+  const {isNavBlocked} = usePlanFeatures();
+  const canCreate = canWriteFeatureLimited(user.role,"agenda") && !isNavBlocked("agenda");
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [customer, setCustomer] = useState<CustomerDetail | null>(null);
   const [waitingCount, setWaitingCount] = useState(0);
@@ -139,13 +145,11 @@ export function AgendaMobile({
     return getWeekDates(date);
   }, [view, date]);
 
-  const dayAppts = useMemo(
-    () =>
-      [...appointments]
-        .filter((a) => sameDay(new Date(a.startAt), date) && a.status !== "CANCELLED")
-        .sort((a, b) => new Date(a.startAt).getTime() - new Date(b.startAt).getTime()),
-    [appointments, date],
-  );
+  const visibleAppts = useMemo(() => [...appointments]
+    .filter(a=>a.status !== "CANCELLED")
+    .sort((a,b)=>new Date(a.startAt).getTime()-new Date(b.startAt).getTime()),[appointments]);
+  const dayAppts = useMemo(()=>visibleAppts.filter(a=>sameDay(new Date(a.startAt),date)),[visibleAppts,date]);
+  const isOverview = view === "3days" || view === "week";
 
   const dayStaffCounts = useMemo(() => {
     const map: Record<string, number> = {};
@@ -185,7 +189,7 @@ export function AgendaMobile({
       setCustomer(null);
       return;
     }
-    const apt = dayAppts.find((a) => a.id === expandedId);
+    const apt = visibleAppts.find((a) => a.id === expandedId);
     if (!apt) return;
     let cancelled = false;
     getCustomer(apt.customerId)
@@ -198,7 +202,7 @@ export function AgendaMobile({
     return () => {
       cancelled = true;
     };
-  }, [expandedId, dayAppts]);
+  }, [expandedId, visibleAppts]);
 
   useEffect(() => {
     listWaitingList({ status: "WAITING" })
@@ -206,7 +210,7 @@ export function AgendaMobile({
       .catch(() => setWaitingCount(0));
   }, []);
 
-  const firstStaff = staffOptions[0];
+  const firstStaff = staffFilter === "ALL" ? staffOptions[0] : staffOptions.find(s=>s.id===staffFilter);
   const firstCtx = staffContexts.find((c) => c.id === firstStaff?.id);
   const lateSlot = useMemo(() => {
     if (!firstStaff) return null;
@@ -215,14 +219,20 @@ export function AgendaMobile({
       staffId: firstStaff.id,
       durationMinutes: 60,
       staffContext: firstCtx,
-    }).filter((s) => s.available && s.time >= "17:00");
+    }).filter((s) => {
+      if (!s.available || s.time < "17:00") return false;
+      const [h,m] = s.time.split(":").map(Number);
+      const start = atHour(date,h,m);
+      const end = new Date(start.getTime()+60*60_000);
+      return !closures.some(c=>overlaps(new Date(c.startAt),new Date(c.endAt),start,end));
+    });
     return slots[0]?.time ?? null;
-  }, [allAppointments, date, firstStaff, firstCtx]);
+  }, [allAppointments, date, firstStaff, firstCtx, closures]);
 
   function seedAt(h: number, m: number) {
     const start = atHour(date, h, m);
     const end = new Date(start.getTime() + 60 * 60_000);
-    onCreate({ startAt: start.toISOString(), endAt: end.toISOString() });
+    onCreate({ startAt: start.toISOString(), endAt: end.toISOString(), ...(staffFilter!=="ALL"?{staffId:staffFilter}:{}) });
   }
 
   const dateLine = useMemo(() => {
@@ -244,9 +254,12 @@ export function AgendaMobile({
   }, [view, date]);
 
   const occ = kpis.occupancy ?? 0;
+  const dateInput = `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}-${String(date.getDate()).padStart(2,"0")}`;
+  const selectDay = (day:Date) => { onSelectDate(day); onViewChange("day"); setExpandedId(null); };
+  const shiftDay = (delta:number) => {const next=new Date(date);next.setDate(date.getDate()+delta);onSelectDate(next);setExpandedId(null);};
 
   return (
-    <div className="rb-mobile-agenda flex flex-col md:hidden">
+    <div className="rb-mobile-agenda rb-native-agenda flex flex-col lg:hidden">
       <section className="flex flex-col gap-3">
         <div className="flex items-start justify-between gap-2">
           <div>
@@ -258,13 +271,13 @@ export function AgendaMobile({
               {dateLine}
             </p>
           </div>
+          <button type="button" className="rb-agenda-today" onClick={()=>selectDay(new Date())}>Aujourd’hui</button>
         </div>
-
-
+        {canCreate ? <button type="button" data-agenda-tour="create" className="rb-agenda-create" onClick={()=>seedAt(AGENDA_OPEN_HOUR,30)}><CalendarPlus size={21} aria-hidden/> Nouveau rendez-vous</button> : null}
       </section>
 
       <section className="flex flex-col gap-2">
-        <div className="rb-mobile-segment flex p-1 text-sm font-semibold">
+        <div role="group" aria-label="Vue de l’agenda" className="rb-mobile-segment flex p-1 text-sm font-semibold">
           {MOBILE_VIEWS.map((v) => (
             <button
               key={v.id}
@@ -283,8 +296,12 @@ export function AgendaMobile({
           ))}
         </div>
 
+        <div className="rb-agenda-date-picker">
+          <label htmlFor="rb-agenda-date">Choisir une date</label>
+          <input id="rb-agenda-date" type="date" value={dateInput} onChange={e=>{if(!e.target.value)return;const [y,m,d]=e.target.value.split("-").map(Number);onSelectDate(new Date(y,m-1,d,12));setExpandedId(null);}}/>
+        </div>
         <div data-agenda-tour="dates" className="rb-agenda-ribbon">
-          <button type="button" className="rb-date-arrow" aria-label="Période précédente" onClick={() => { const d = new Date(date); d.setDate(d.getDate() - (view === "3days" ? 3 : 7)); onSelectDate(d); }}><ChevronLeft size={18} aria-hidden /></button>
+          <button type="button" className="rb-date-arrow" aria-label="Période précédente" onClick={()=>shiftDay(view==="3days"?-3:view==="week"?-7:-1)}><ChevronLeft size={18} aria-hidden /></button>
           <div className="rb-ribbon-days">
           {ribbonDates.map((d) => {
             const selected = sameDay(d, date);
@@ -303,7 +320,8 @@ export function AgendaMobile({
               <button
                 key={d.toISOString()}
                 type="button"
-                onClick={() => onSelectDate(d)}
+                onClick={() => {onSelectDate(d);setExpandedId(null);}}
+                aria-label={d.toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"}) + ", " + count + " rendez-vous"}
                 aria-pressed={selected}
                 className={cn(
                   "rb-ribbon-day flex min-w-0 flex-1 flex-col items-center justify-center rounded-xl",
@@ -332,53 +350,53 @@ export function AgendaMobile({
             );
           })}
           </div>
-          <button type="button" className="rb-date-arrow" aria-label="Période suivante" onClick={() => { const d = new Date(date); d.setDate(d.getDate() + (view === "3days" ? 3 : 7)); onSelectDate(d); }}><ChevronRight size={18} aria-hidden /></button>
+          <button type="button" className="rb-date-arrow" aria-label="Période suivante" onClick={()=>shiftDay(view==="3days"?3:view==="week"?7:1)}><ChevronRight size={18} aria-hidden /></button>
         </div>
 
-        <div data-agenda-tour="filters" className="-mx-4 flex gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          <button
-            type="button"
-            onClick={() => onStaffFilter("ALL")}
-            className={cn(
-              "min-h-11 shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold shadow-sm",
-              staffFilter === "ALL" ? "bg-ink text-white" : "bg-white text-ink",
-            )}
-          >
-            Toutes ({staffOptions.length})
-          </button>
-          {staffOptions.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => onStaffFilter(staffFilter === s.id ? "ALL" : s.id)}
-              className={cn(
-                "flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-ink shadow-sm",
-                staffFilter === s.id && "ring-2 ring-primary",
-              )}
-            >
-              <span className={cn("h-2 w-2 rounded-full", staffColor(s.id, palette).bar)} />
-              {s.name.split(" ")[0]}
-              <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[#F6E3EF] text-[10px] font-bold text-primary">
-                {dayStaffCounts[s.id] ?? 0}
-              </span>
-            </button>
-          ))}
+        <div data-agenda-tour="filters" className="rb-agenda-staff-filter">
+          <Users size={19} aria-hidden />
+          <div><label htmlFor="rb-agenda-staff">Équipe</label>
+            <select id="rb-agenda-staff" value={staffFilter} onChange={e=>{onStaffFilter(e.target.value);setExpandedId(null);}}>
+              <option value="ALL">Toute l’équipe ({staffOptions.length})</option>
+              {staffOptions.map(s=><option key={s.id} value={s.id}>{s.name} · {dayStaffCounts[s.id] ?? 0} RDV le jour sélectionné</option>)}
+            </select>
+          </div>
         </div>
       </section>
 
-      <section className="rb-agenda-timeline flex flex-col gap-3">
+      {isOverview ? (
+        <section className="rb-agenda-overview" aria-label="Planning de la période">
+          <div className="rb-mobile-section-heading"><h2>{view==="week"?"Cette semaine":"Les 3 jours"}</h2><span className="text-xs text-ink/70">{visibleAppts.length} rendez-vous</span></div>
+          {ribbonDates.map(day=>{
+            const rows=visibleAppts.filter(a=>sameDay(new Date(a.startAt),day));
+            return <article className={cn("rb-agenda-day-group",rows.length===0&&"rb-agenda-day-group-empty")} key={day.toDateString()}>
+              <button type="button" className="rb-agenda-day-group-header" onClick={()=>selectDay(day)}>
+                <span className={cn("rb-agenda-day-number",sameDay(day,new Date())&&"rb-agenda-day-today")}><strong>{day.getDate()}</strong><small>{day.toLocaleDateString("fr-FR",{month:"short"})}</small></span>
+                <span className="rb-agenda-day-label"><strong>{day.toLocaleDateString("fr-FR",{weekday:"long"})}</strong><small>{rows.length} rendez-vous</small></span>
+                <span className="rb-agenda-open-day">Voir le jour <ChevronRight size={16} aria-hidden/></span>
+              </button>
+              {rows.length ? <div className="rb-agenda-day-rows">
+                {rows.slice(0,3).map(apt=><button key={apt.id} type="button" className="rb-agenda-mini-row" onClick={()=>onAppointmentClick(apt.id)}>
+                  <span className={cn("rb-agenda-mini-line",staffColor(apt.staffId,palette).bar)} aria-hidden/>
+                  <time dateTime={apt.startAt}>{timeLabel(apt.startAt)}</time>
+                  <span className="rb-agenda-mini-copy"><strong>{apt.customerName.trim()||"Cliente"}</strong><small>{apt.serviceName} · {apt.staffName}</small></span>
+                  <span className={cn("rb-agenda-mini-status",statusTone(apt).className)}>{statusTone(apt).label}</span>
+                </button>)}
+                {rows.length>3?<button type="button" className="rb-agenda-more" onClick={()=>selectDay(day)}>Voir les {rows.length-3} autres rendez-vous</button>:null}
+              </div>:null}
+            </article>;
+          })}
+        </section>
+      ) : (
+      <section className="rb-agenda-timeline flex flex-col gap-3" aria-label="Rendez-vous du jour">
         <div className="rb-mobile-section-heading"><h2>{sameDay(date, new Date()) ? "Aujourd’hui" : date.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "short" })}</h2><span className="text-xs text-ink/70">{dayAppts.length} rendez-vous</span></div>
         {dayAppts.length === 0 ? (
-          <button
-            type="button"
-            onClick={() => seedAt(AGENDA_OPEN_HOUR, 30)}
-            className="flex items-center justify-between rounded-xl bg-[#FFF1F6] px-3 py-3 text-left"
-          >
-            <span className="text-[13px] italic text-ink/45">Journée libre — aucun rendez-vous</span>
-            <span className="flex items-center gap-0.5 text-[11px] font-bold text-primary">
-              <Plus size={14} /> Créer
-            </span>
-          </button>
+          <div className="rb-agenda-empty">
+            <CalendarCheck size={27} aria-hidden/>
+            <strong>Aucun rendez-vous</strong>
+            <span>Pour ce jour et cette sélection.</span>
+            {canCreate ? <button type="button" className="rb-agenda-empty-action" onClick={()=>seedAt(AGENDA_OPEN_HOUR,30)}>Planifier un rendez-vous</button>:null}
+          </div>
         ) : (
           dayAppts.map((apt) => (
           <MobileAptRow
@@ -389,11 +407,12 @@ export function AgendaMobile({
             onToggle={() => setExpandedId((id) => (id === apt.id ? null : apt.id))}
             onOpenDetail={() => onAppointmentClick(apt.id)}
             onStatusChange={onStatusChange}
+            canEdit={canCreate}
           />
           ))
         )}
 
-        {lateSlot && firstStaff ? (
+        {canCreate && lateSlot && firstStaff ? (
           <div className="flex items-start gap-2">
             <div className="w-12 shrink-0 pt-1 text-right text-[11px] font-bold text-ink/35">{lateSlot}</div>
             <div className="flex flex-1 flex-col gap-1.5 rounded-xl bg-[#FFF1F6] p-3">
@@ -431,6 +450,7 @@ export function AgendaMobile({
           </div>
         ) : null}
       </section>
+      )}
       <section className="rb-agenda-metrics flex flex-col gap-3">
         <h2 className="rb-mobile-section-heading">Indicateurs et actions</h2>
         <div className="grid grid-cols-2 gap-2">
@@ -489,15 +509,6 @@ export function AgendaMobile({
               <div className="h-full rounded-full bg-primary" style={{ width: `${occ}%` }} />
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => onCreate()}
-            data-agenda-tour="create"
-            className="col-span-2 flex h-12 items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-white shadow-[0_4px_16px_rgba(227,28,95,0.25)] active:scale-[0.98]"
-          >
-            <Plus size={18} />
-            Nouveau RDV
-          </button>
           <div className="col-span-2 flex flex-col gap-2 sm:flex-row">
             <AgendaTutorial onOpenCreate={onTutorialCreate} onCloseCreate={onTutorialClose} className="[&>button]:w-full [&>button]:justify-center sm:shrink-0" />
             <GoogleCalendarConnect className="h-11 w-full max-w-none justify-center rounded-xl bg-white shadow-sm" />
@@ -515,6 +526,7 @@ function MobileAptRow({
   onToggle,
   onOpenDetail,
   onStatusChange,
+  canEdit,
 }: {
   apt: Appointment;
   expanded: boolean;
@@ -522,6 +534,7 @@ function MobileAptRow({
   onToggle: () => void;
   onOpenDetail: () => void;
   onStatusChange: (id: string, status: AppointmentStatus) => void;
+  canEdit: boolean;
 }) {
   const user = useCurrentUser();
   const palette = useStaffPalette();
@@ -534,7 +547,7 @@ function MobileAptRow({
   const vip = customer?.segment === "VIP";
   const visits = customer?.visits ?? 0;
   const isNew = customer?.status === "NEW" || visits <= 1;
-  const transitions = STATUS_TRANSITIONS[apt.status] ?? [];
+  const transitions = canEdit ? STATUS_TRANSITIONS[apt.status] ?? [] : [];
   const firstName = apt.customerName.trim().split(/\s+/)[0] || "Cliente";
   const waHref = whatsappHref(
     phone,
@@ -564,7 +577,7 @@ function MobileAptRow({
         )}
       >
         <span className={cn("absolute inset-y-0 left-0 w-1.5", surface.bar)} />
-        <button type="button" className="flex min-h-11 items-start justify-between gap-2 text-left" aria-expanded={expanded} onClick={onToggle}>
+        <button type="button" className="rb-agenda-appointment-button" aria-expanded={expanded} onClick={onToggle}>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className={cn("text-[18px] font-bold leading-6 text-ink", muted && "line-through")}>
@@ -582,7 +595,7 @@ function MobileAptRow({
             </div>
             <p className="text-[13px] text-ink/50">{apt.serviceName}</p>
           </div>
-          <div className="shrink-0 text-right">
+          <div className="rb-agenda-appointment-price">
             <p className="text-sm font-extrabold text-primary">{apt.price.toLocaleString("fr-MA")} MAD</p>
             <div className="mt-1 flex justify-end">
               <AppointmentPayBadge appointment={apt} />
@@ -593,7 +606,7 @@ function MobileAptRow({
             </p>
           </div>
         </button>
-        <div className="flex items-center justify-between text-[11px] text-ink/45">
+        <div className="rb-agenda-appointment-footer">
           <span className="flex items-center gap-1 text-ink">
             <span className={cn("h-2 w-2 rounded-full", staffColor(apt.staffId, palette).bar)} />
             {apt.staffName.split(" ")[0]}
@@ -670,7 +683,7 @@ function MobileAptRow({
             {!waHref ? (
               <p className="text-center text-[11px] text-ink/65">Numéro indisponible pour l’envoi manuel.</p>
             ) : null}
-            <button type="button" className="text-center text-[11px] font-semibold text-primary" onClick={onOpenDetail}>
+            <button type="button" className="min-h-11 rounded-lg bg-white text-center text-xs font-semibold text-primary" onClick={onOpenDetail}>
               Fiche complète
             </button>
           </div>

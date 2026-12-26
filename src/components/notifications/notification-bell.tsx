@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { createPortal } from "react-dom";
 import { Bell } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Drawer } from "@/components/ui/drawer";
@@ -58,10 +59,20 @@ export function NotificationBell() {
     return () => document.removeEventListener("mousedown", onDocClick);
   }, [open]);
 
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 1023px)");
+    const close = () => { setOpen(false); setMobileOpen(false); };
+    media.addEventListener("change", close);
+    return () => media.removeEventListener("change", close);
+  }, []);
+
   async function handleOpen(item: NotificationItem) {
     if (!item.readAt) {
-      await markNotificationRead(item.id);
-      setUnreadCount((c) => Math.max(0, c - 1));
+      try {
+        await markNotificationRead(item.id);
+        setUnreadCount((c) => Math.max(0, c - 1));
+        setPreview((items) => items.map((n) => n.id === item.id ? { ...n, readAt: new Date().toISOString() } : n));
+      } catch { /* navigation remains available */ }
     }
     setOpen(false);
     setMobileOpen(false);
@@ -70,7 +81,7 @@ export function NotificationBell() {
   }
 
   function openPanel() {
-    if (window.matchMedia("(max-width: 767px)").matches) {
+    if (window.matchMedia("(max-width: 1023px)").matches) {
       setMobileOpen(true);
     } else {
       setOpen((v) => !v);
@@ -96,7 +107,7 @@ export function NotificationBell() {
         </button>
 
         {open ? (
-          <div className="absolute right-0 top-full z-50 mt-2 hidden w-80 overflow-hidden rounded-xl border border-line bg-white shadow-soft md:block">
+          <div className="absolute right-0 top-full z-50 mt-2 hidden w-80 overflow-hidden rounded-xl border border-line bg-white shadow-soft lg:block">
             <NotificationPreviewList
               items={preview}
               unreadCount={unreadCount}
@@ -110,12 +121,14 @@ export function NotificationBell() {
         ) : null}
       </div>
 
+      {mobileOpen && typeof document !== "undefined" ? createPortal(
+      <div className="fixed inset-0 z-[100] lg:hidden">
       <Drawer
         open={mobileOpen}
         onClose={() => setMobileOpen(false)}
         title="Notifications"
         side="bottom"
-        className="md:hidden"
+        className="rb-notification-drawer lg:hidden"
       >
         <NotificationPreviewList
           items={preview}
@@ -127,6 +140,7 @@ export function NotificationBell() {
           }}
         />
       </Drawer>
+      </div>, document.body) : null}
     </>
   );
 }

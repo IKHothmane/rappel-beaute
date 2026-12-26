@@ -13,7 +13,7 @@ type ChangedPass = { id: string; changedAt: Date };
 export async function publishApplePassUpdates() {
   if (!appleWalletConfigured()) return { updated: 0 };
   const changed = await pool.query<ChangedPass>(
-    `SELECT p.id,
+    `WITH candidates AS (SELECT p.id, p."updatedAt",
             GREATEST(
               p."updatedAt",
               COALESCE((SELECT MAX(e."validatedAt") FROM "LoyaltyEvent" e WHERE e."loyaltyCardId" = eff.id), p."updatedAt"),
@@ -26,7 +26,10 @@ export async function publishApplePassUpdates() {
      -- carte effective : COALESCE(mergedIntoCardId, id) de la carte porteuse du passe
      LEFT JOIN "LoyaltyCard" pc ON pc.id = p."loyaltyCardId"
      LEFT JOIN "LoyaltyCard" eff ON eff.id = COALESCE(pc."mergedIntoCardId", pc.id)
-     WHERE EXISTS (SELECT 1 FROM "AppleWalletRegistration" r WHERE r."passId" = p.id)
+     WHERE EXISTS (SELECT 1 FROM "AppleWalletRegistration" r WHERE r."passId" = p.id))
+     SELECT id, "changedAt" FROM candidates
+     WHERE "changedAt" > "updatedAt"
+     ORDER BY "changedAt" ASC, id ASC
      LIMIT 50`,
   );
   let updated = 0;

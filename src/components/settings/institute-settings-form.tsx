@@ -171,7 +171,7 @@ export function InstituteSettingsForm({ canEdit }: { canEdit: boolean }) {
         />
       </div>
 
-      <div className="space-y-3 rounded-xl bg-[#FFF5F9] p-4">
+      <div id="site-institut" className="scroll-mt-24 lg:scroll-mt-0 space-y-3 rounded-xl bg-[#FFF5F9] p-4">
         <div>
           <p className="text-[13px] font-semibold text-[#261524]">Site web de l&apos;institut</p>
           <p className="text-[12px] text-[#887787]">

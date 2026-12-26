@@ -141,12 +141,15 @@ export function AgendaPage() {
       toast("Impossible de charger les services.", "error");
     }
 
-    const [plan, wa] = await Promise.all([
-      loadPlanningApi().catch(() => ({ closures: [] as OrganizationClosureItem[] })),
-      getWhatsAppDashboard("pending").catch(() => null),
-    ]);
+    // Sans await : cette lecture synchronise les tâches WhatsApp (plusieurs secondes)
+    // et ne sert ici qu'à l'indicateur de connexion, elle ne doit pas retenir l'agenda.
+    void getWhatsAppDashboard("pending").then(
+      () => setWhatsappConnected(true),
+      () => setWhatsappConnected(false),
+    );
+
+    const plan = await loadPlanningApi().catch(() => ({ closures: [] as OrganizationClosureItem[] }));
     setClosures(plan.closures);
-    setWhatsappConnected(wa != null);
   }, [toast]);
 
   const refresh = useCallback(async () => {
@@ -554,7 +557,7 @@ export function AgendaPage() {
       transition={{ duration: 0.3 }}
       className="min-w-0"
     >
-      <div className="hidden md:block">
+      <div className="hidden lg:block">
         <AgendaPremiumLayout
           date={date}
           view={view}
@@ -649,7 +652,7 @@ export function AgendaPage() {
         </AgendaPremiumLayout>
       </div>
 
-      <div className="md:hidden">
+      <div className="lg:hidden">
         {loading ? (
           <AgendaSkeleton />
         ) : (

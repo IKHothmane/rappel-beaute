@@ -7,7 +7,8 @@ import {
 } from "@/components/reviews/public-reviews-moderation";
 import { useToast } from "@/components/ui/toast";
 import { getReviewsDashboard } from "@/modules/reviews/service";
-import type { StaffReviewScore } from "@/types/review";
+import { GoogleReviewSettings } from "@/components/reviews/google-review-settings";
+import type { ReviewSettings, StaffReviewScore } from "@/types/review";
 
 export function ReviewsPageView() {
   const { toast } = useToast();
@@ -18,6 +19,8 @@ export function ReviewsPageView() {
     pendingRequests: 0,
   });
   const [staffScores, setStaffScores] = useState<StaffReviewScore[]>([]);
+  const [reviewSettings, setReviewSettings] = useState<ReviewSettings | null>(null);
+  const [settingsError, setSettingsError] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -29,7 +32,10 @@ export function ReviewsPageView() {
         pendingRequests: res.kpis.pendingToSend + res.kpis.awaitingRecord,
       });
       setStaffScores(res.staffScores ?? []);
+      setReviewSettings(res.settings);
+      setSettingsError(false);
     } catch {
+      setSettingsError(true);
       toast("Impossible de charger les indicateurs internes.", "error");
     }
   }, [toast]);
@@ -39,6 +45,9 @@ export function ReviewsPageView() {
   }, [refresh]);
 
   return (
-    <PublicReviewsModeration internal={internal} staffScores={staffScores} />
+    <>
+      {reviewSettings ? <GoogleReviewSettings settings={reviewSettings} /> : <p id="avis-google" role="status" className="mb-4 rounded-xl bg-white p-4 text-sm text-ink/60 lg:hidden">{settingsError ? "Configuration des avis Google indisponible." : "Chargement de la configuration des avis Google…"}</p>}
+      <PublicReviewsModeration internal={internal} staffScores={staffScores} />
+    </>
   );
 }

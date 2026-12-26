@@ -514,6 +514,8 @@ model Organization {
   reviewRequests       ReviewRequest[]
   reviews              Review[]
   notifications        Notification[]
+  staffPushSubscriptions StaffPushSubscription[]
+  staffPushDeliveries StaffPushDelivery[]
   notificationPreferences NotificationPreference[]
   webPushSubscriptions WebPushSubscription[]
   customerPushDeliveries CustomerPushDelivery[]
@@ -570,6 +572,7 @@ model User {
 
   organization      Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   notifications     Notification[]
+  staffPushSubscriptions StaffPushSubscription[]
   activationTokens  ActivationToken[]
   identities        UserIdentity[]
   oauthStates       AuthOAuthState[]
@@ -1579,11 +1582,55 @@ model Notification {
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  staffPushDeliveries StaffPushDelivery[]
 
   @@unique([organizationId, idempotencyKey])
   @@index([organizationId, userId, createdAt])
   @@index([organizationId, userId, readAt])
   @@index([organizationId, userId, type])
+}
+
+
+/// Web Push employé : consentement par appareil et session, séparé des clientes.
+model StaffPushSubscription {
+  id               String @id
+  organizationId   String
+  userId           String
+  endpoint         String @unique
+  p256dh           String
+  auth             String
+  sessionJti       String
+  sessionVersion   Int
+  sessionExpiresAt DateTime @db.Timestamptz(6)
+  enabledAt        DateTime @default(now())
+  expirationTime   DateTime? @db.Timestamptz(6)
+  revokedAt        DateTime? @db.Timestamptz(6)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deliveries StaffPushDelivery[]
+
+  @@index([organizationId, userId])
+  @@index([userId])
+}
+
+/// Déduplication durable des notifications métier par appareil.
+model StaffPushDelivery {
+  subscriptionId String
+  notificationId String
+  organizationId String
+  status         String @default("PENDING")
+  attemptCount   Int @default(0)
+  nextAttemptAt  DateTime @default(now()) @db.Timestamptz(6)
+  lockedUntil    DateTime? @db.Timestamptz(6)
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+  subscription StaffPushSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@id([subscriptionId, notificationId])
+  @@index([status, nextAttemptAt])
+  @@index([notificationId])
+  @@index([organizationId])
 }
 
 enum CustomerPushCategory {

@@ -1,8 +1,9 @@
 "use client";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useCurrentUser } from "@/components/auth/session-provider";
 import { usePlanFeatures } from "@/components/subscriptions/plan-features-provider";
-import { canWriteFeatureLimited } from "@/lib/rbac";
+import { canAccessNav, canWriteFeatureLimited } from "@/lib/rbac";
+import { MobileDashboardCharts } from "@/components/dashboard/mobile-dashboard-charts";
 import { PwaInstallCard } from "@/components/app/pwa-provider";
 import { CustomerReviews } from "@/components/dashboard/customer-reviews";
 import type { ReviewKpis } from "@/types/review";
@@ -10,7 +11,7 @@ import type { ReviewAnalytics } from "@/types/analytics";
 import { MetricCard } from "@/components/ui/metric-card";
 
 import Link from "next/link";
-import { ArrowRight, CalendarCheck, CalendarDays, CalendarPlus, CheckCircle2, ChevronRight, Clock3, Coins, Headphones, Package, BarChart3, Star, Store, TrendingUp, Users, Wallet } from "lucide-react";
+import { CalendarCheck, CalendarDays, CalendarPlus, CheckCircle2, ChevronRight, Clock3, Coins, Headphones, Package, BarChart3, Star, Store, TrendingUp, Users, Wallet, LayoutGrid, Globe, Heart, UserRound } from "lucide-react";
 import { formatMad, formatPct } from "@/modules/analytics/service";
 import { APPOINTMENT_STATUS_LABEL } from "@/modules/appointments/constants";
 import { cn } from "@/lib/utils";
@@ -68,9 +69,11 @@ type SaasDashboardMobileProps = {
 };
 
 export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
+  const [view, setView] = useState<"today" | "activity" | "manage">("today");
   const palette = useStaffPalette();
   const user = useCurrentUser();
-  const { isNavBlocked } = usePlanFeatures();
+  const { isNavBlocked, isNavEnabled } = usePlanFeatures();
+  const allowed = (key: string) => canAccessNav(user.role, key) && !isNavBlocked(key) && isNavEnabled(key);
   const canCreateAppointment = canWriteFeatureLimited(user.role, "agenda") && !isNavBlocked("agenda");
   const {
     firstName,
@@ -126,7 +129,7 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
   const stockWarn = (stock?.outOfStockCount ?? 0) + (stock?.lowStockCount ?? 0);
 
   return (
-    <div className="rb-mobile-dashboard flex flex-col lg:hidden">
+    <div className="rb-mobile-dashboard rb-native-home flex flex-col lg:hidden">
       <section className="flex flex-col gap-3">
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -144,49 +147,48 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
           </span>
         </div>
 
-        {error ? <p className="text-sm text-red-600">{error}</p> : null}
-
-        <div className="rb-mobile-segment grid grid-cols-4 gap-1 p-1">
-          {PERIODS.map((p) => (
-            <button
-              key={p.key}
-              type="button"
-              onClick={() => onPeriodChange(p.key)}
-              aria-pressed={period === p.key}
-              aria-label={p.label}
-              className={cn(
-                "rb-mobile-segment-button min-h-11 min-w-0 rounded-xl px-1 py-2 text-xs font-semibold transition",
-                period === p.key
-                  ? "rb-mobile-segment-active text-white shadow-sm"
-                  : "text-ink/65 hover:text-primary",
-              )}
-            >
-              {{today:"Jour",week:"Semaine",month:"Mois",year:"Année"}[p.key]}
+        {error ? <p role="alert" className="text-sm text-red-600">{error}</p> : null}
+        <nav className="rb-native-tabs" aria-label="Sections de l’accueil">
+          {([{ id: "today", label: "Aujourd’hui", icon: CalendarDays }, { id: "activity", label: "Activité", icon: BarChart3 }, { id: "manage", label: "Gestion", icon: LayoutGrid }] as const).map(({ id, label, icon: Icon }) => (
+            <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)}>
+              <Icon size={19} aria-hidden /><span>{label}</span>
             </button>
+          ))}
+        </nav>
+      </section>
+      {view === "today" ? <div className="rb-native-panel" role="region" aria-label="Aujourd’hui">
+        <section className="rb-native-glance" aria-label="Votre journée">
+          <div>
+            <span>Rendez-vous aujourd’hui</span>
+            <strong>{loading ? "…" : todayCount}</strong>
+            <small>{loading ? "Chargement" : `${imminent.length} dans les 2 h`}</small>
+          </div>
+          <div>
+            <span>Encaissements du jour</span>
+            <strong>{loading || !cash ? "—" : formatMad(payments?.total ?? 0)}</strong>
+            <small>{session?.status === "OPEN" ? "Caisse ouverte" : "Caisse du jour"}</small>
+          </div>
+        </section>
+
+      <section className="rb-native-tools" aria-label="Accès rapides">
+        <h2 className="rb-native-heading">Mon institut</h2>
+        <div className="rb-native-tool-grid">
+          {[
+            {key:"settings", href:"/settings/#site-institut", label:"Mon site web", sub:"Adresse et site", icon:Globe},
+            {key:"agenda", href:"/agenda/", label:"Rendez-vous", sub:"Agenda et planning", icon:CalendarDays},
+            {key:"staff", href:"/staff/", label:"Mon équipe", sub:"Personnel et horaires", icon:Users},
+            {key:"reviews", href:"/reviews/#avis-google", label:"Avis Google", sub:"Fiche et lien d’avis", icon:Star},
+            {key:"customers", href:"/customers/", label:"Clientes", sub:"Fiches et historique", icon:UserRound},
+            {key:"loyalty", href:"/loyalty/", label:"Fidélité", sub:"Cartes et récompenses", icon:Heart},
+          ].filter(tool => allowed(tool.key)).map(({key,href,label,sub,icon:Icon}) => (
+            <Link className="rb-native-tool" key={key} href={href}>
+              <span className="rb-native-tool-icon"><Icon size={22} aria-hidden /></span>
+              <span className="rb-native-tool-copy"><strong>{label}</strong><small>{sub}</small></span>
+              <ChevronRight size={15} className="rb-native-tool-arrow" aria-hidden />
+            </Link>
           ))}
         </div>
       </section>
-
-      <section className="rb-mobile-summary" aria-label="Résumé de la période">
-        <h2 className="rb-summary-heading">{period === "today" ? "Votre journée" : PERIODS.find((p) => p.key === period)?.label}</h2>
-        <div className="rb-summary-metrics">
-          <div className="rb-summary-revenue">
-            <p className="rb-summary-label"><Coins size={19} className="rb-summary-coins" aria-hidden /> Chiffre d&apos;affaires</p>
-            <p className="rb-summary-value">{loading || !overview && !revenueTotals ? "—" : formatMad(periodRevenue).replace("MAD", "DH")}</p>
-          </div>
-          <div className="rb-summary-stat"><CalendarDays size={20} aria-hidden /><strong>{loading || !appointmentsAnalytics && !overview ? "—" : periodAppointments}</strong><span>Rendez-vous</span></div>
-          <div className="rb-summary-stat"><Users size={20} aria-hidden /><strong>{loading || !customers && !overview ? "—" : periodCustomers}</strong><span>Clientes actives</span></div>
-        </div>
-        {!loading && daily.length > 1 ? (
-          <div className="rb-summary-trend">
-            <RevenueTrend values={daily.map((d) => d.revenue)} />
-            {pct != null && Number.isFinite(pct) ? <span className={cn("rb-summary-change", pct < 0 && "rb-summary-change-negative")}>{formatPct(pct)}</span> : null}
-          </div>
-        ) : !loading && pct != null && Number.isFinite(pct) ? (
-          <div className="rb-summary-comparison"><span className={cn("rb-summary-change", pct < 0 && "rb-summary-change-negative")}>{formatPct(pct)}</span><span>vs période précédente</span></div>
-        ) : null}
-      </section>
-
       <section className="rb-upcoming-section" aria-label="Prochains rendez-vous">
         <div className="rb-mobile-section-heading">
           <h2>Prochains rendez-vous</h2>
@@ -196,7 +198,7 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
           <div className="rb-appointment-empty"><CalendarDays size={22} aria-hidden /><span>Aucun rendez-vous prévu aujourd&apos;hui.</span></div>
         ) : (
           <div className="rb-upcoming-list">
-            {appointments.map((apt) => {
+            {appointments.slice(0, 3).map((apt) => {
               const time = new Date(apt.startAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Casablanca" });
               const color = staffColor(apt.staffId, palette);
               const status = apt.status;
@@ -218,37 +220,14 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
         {canCreateAppointment ? <Link href="/agenda/?action=new" className="rb-mobile-create"><CalendarPlus size={22} aria-hidden /><span>Nouveau rendez-vous</span><ChevronRight size={20} aria-hidden /></Link> : null}
       </section>
 
-      <PwaInstallCard />
-      <section className="flex flex-col gap-3">
-        <div className="flex items-center justify-between rounded-xl bg-[#FFF1F6] p-3 shadow-sm">
-          <div className="flex min-w-0 items-center gap-2">
-            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white text-primary">
-              <Store size={14} />
-            </div>
-            <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-ink">
-                {resourceCount > 0
-                  ? `${resourceCount} ressource${resourceCount > 1 ? "s" : ""} active${resourceCount > 1 ? "s" : ""}`
-                  : orgName}
-              </p>
-              <p className="truncate text-[11px] text-ink/50">
-                {loading ? "Chargement de l’équipe…" : activeStaff + " praticienne" + (activeStaff > 1 ? "s actives" : " active")}
-              </p>
-            </div>
-          </div>
-          <Star size={14} className="shrink-0 fill-gold text-gold" />
-        </div>
-
-        {tutorialAction}
-      </section>
       <section className="flex flex-col gap-2">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-ink">À faire aujourd&apos;hui</h2>
+          <h2 className="text-lg font-semibold text-ink">Raccourcis</h2>
           <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-bold text-primary">
             {loading ? "…" : `${actionCount} action${actionCount > 1 ? "s" : ""}`}
           </span>
         </div>
-        <div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="rb-native-action-list">
           <MobileActionCard
             href="/agenda/"
             kicker="Planning"
@@ -260,7 +239,6 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
           <MobileActionCard
             href="/agenda/"
             kicker="< 2h"
-            kickerAccent
             title={loading ? "…" : `${imminent.length} soin${imminent.length > 1 ? "s" : ""}`}
             subtitle="Cabines à préparer"
             cta="Préparer"
@@ -273,7 +251,6 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
             subtitle="En attente paiement"
             cta="Encaisser"
             icon={Wallet}
-            primaryCta
           />
           <MobileActionCard
             href="/inventory/"
@@ -287,13 +264,57 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
           <MobileActionCard
             href="/support/"
             kicker="VIP"
-            dark
             title={loading ? "…" : `${openTickets} message${openTickets > 1 ? "s" : ""}`}
             subtitle={platformReplyTickets > 0 ? "Réponse reçue" : "Support"}
             cta={platformReplyTickets > 0 ? "Répondre" : "Ouvrir"}
             icon={Headphones}
           />
         </div>
+      </section>
+
+      <PwaInstallCard />
+      {allowed("analytics") ? (
+        <MobileDashboardCharts period={period} onPeriodChange={onPeriodChange} loading={loading} error={error} daily={daily} revenuePeriod={overview?.period} appointments={appointmentsAnalytics} staffRows={staffRows} />
+      ) : null}
+      </div> : null}
+      {view === "activity" ? <div className="rb-native-panel" role="region" aria-label="Activité">
+        <div role="group" aria-label="Période des statistiques" className="rb-mobile-segment grid grid-cols-4 gap-1 p-1">
+          {PERIODS.map((p) => (
+            <button
+              key={p.key}
+              type="button"
+              onClick={() => onPeriodChange(p.key)}
+              aria-pressed={period === p.key}
+              aria-label={p.label}
+              className={cn(
+                "rb-mobile-segment-button min-h-11 min-w-0 rounded-xl px-1 py-2 text-xs font-semibold transition",
+                period === p.key
+                  ? "rb-mobile-segment-active text-white shadow-sm"
+                  : "text-ink/65 hover:text-primary",
+              )}
+            >
+              {{today:"Jour",week:"Semaine",month:"Mois",year:"Année"}[p.key]}
+            </button>
+          ))}
+        </div>
+      <section className="rb-mobile-summary" aria-label="Résumé de la période">
+        <h2 className="rb-summary-heading">{period === "today" ? "Votre journée" : PERIODS.find((p) => p.key === period)?.label}</h2>
+        <div className="rb-summary-metrics">
+          <div className="rb-summary-revenue">
+            <p className="rb-summary-label"><Coins size={19} className="rb-summary-coins" aria-hidden /> Chiffre d&apos;affaires</p>
+            <p className="rb-summary-value">{loading || !overview && !revenueTotals ? "—" : formatMad(periodRevenue).replace("MAD", "DH")}</p>
+          </div>
+          <div className="rb-summary-stat"><CalendarDays size={20} aria-hidden /><strong>{loading || !appointmentsAnalytics && !overview ? "—" : periodAppointments}</strong><span>Rendez-vous</span></div>
+          <div className="rb-summary-stat"><Users size={20} aria-hidden /><strong>{loading || !customers && !overview ? "—" : periodCustomers}</strong><span>Clientes actives</span></div>
+        </div>
+        {!loading && daily.length > 1 ? (
+          <div className="rb-summary-trend">
+            <RevenueTrend values={daily.map((d) => d.revenue)} />
+            {pct != null && Number.isFinite(pct) ? <span className={cn("rb-summary-change", pct < 0 && "rb-summary-change-negative")}>{formatPct(pct)}</span> : null}
+          </div>
+        ) : !loading && pct != null && Number.isFinite(pct) ? (
+          <div className="rb-summary-comparison"><span className={cn("rb-summary-change", pct < 0 && "rb-summary-change-negative")}>{formatPct(pct)}</span><span>vs période précédente</span></div>
+        ) : null}
       </section>
 
       <section className="flex flex-col gap-2">
@@ -309,26 +330,12 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
                   : "Mois en cours"}
           </span>
         </div>
-        <div className="grid grid-cols-2 gap-3 rb-metric-row">
+        <div className="rb-metric-row rb-native-metrics">
           <MobileKpi
-            label="CA"
-            value={loading ? "…" : periodRevenue.toLocaleString("fr-MA")}
-            unit="MAD"
-            change={formatPct(overview?.revenue.changePercent ?? null)}
-          />
-          <MobileKpi
-            label="Soins réalisés"
-            value={loading ? "…" : String(periodAppointments)}
-            unit="soins"
-            change={formatPct(overview?.appointments.changePercent ?? null)}
-          />
-          <MobileKpi
-            label="Clientes actives"
-            value={loading ? "…" : String(periodCustomers)}
+            label="Nouvelles clientes"
+            value={loading || !customers ? "—" : String(customers.kpis.newInPeriod)}
             unit="profils"
-            change={
-              customers ? `+${customers.kpis.newInPeriod} nouv.` : formatPct(overview?.customers.changePercent ?? null)
-            }
+            change={formatPct(overview?.customers.changePercent ?? null)}
           />
           <MobileKpi
             label="Panier moyen"
@@ -337,43 +344,6 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
             change={formatPct(overview?.averageTicket.changePercent ?? null)}
           />
         </div>
-      </section>
-
-      <section className="flex flex-col gap-3 rounded-xl bg-[#FFF1F6] p-4 shadow-sm">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white text-primary shadow-sm">
-              <Wallet size={16} />
-            </div>
-            <div>
-              <h2 className="text-lg font-semibold text-ink">Caisse du jour</h2>
-              <p className="text-[11px] text-ink/45">
-                {session?.status === "OPEN" ? "Session ouverte" : "Aucune session ouverte"}
-              </p>
-            </div>
-          </div>
-          <div className="text-right">
-            <p className="text-xl font-bold text-primary">{formatMad(payments?.total ?? 0)}</p>
-            <p className="text-[11px] text-ink/45">Total encaissé</p>
-          </div>
-        </div>
-        <div className="grid grid-cols-3 gap-2">
-          <PayChip label="Espèces" value={formatMad(payments?.cash ?? 0)} />
-          <PayChip label="Carte" value={formatMad(payments?.card ?? 0)} />
-          <PayChip label="Virement" value={formatMad(payments?.transfer ?? 0)} />
-        </div>
-        <div className="flex items-center justify-between rounded-lg bg-white/80 px-2.5 py-2 text-[13px]">
-          <span className="text-red-600">Dépenses : −{formatMad(session?.cashOut ?? 0)}</span>
-          <span className="font-semibold text-ink">
-            Tiroir : <span className="font-bold text-primary">{formatMad(session?.theoreticalBalance ?? 0)}</span>
-          </span>
-        </div>
-        <Link
-          href="/cash-register/"
-          className="flex items-center justify-center rounded-lg bg-white py-2.5 text-sm font-semibold text-ink"
-        >
-          Gérer la caisse / Clôture
-        </Link>
       </section>
 
       <section className="flex flex-col gap-2">
@@ -464,32 +434,6 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
       </section>
 
       <section className="flex flex-col gap-3">
-        <div className="flex flex-col gap-3 rounded-xl bg-white p-4 shadow-sm">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold text-ink">Santé du stock</h2>
-            <span className="text-[11px] text-ink/45">{stock ? `${stock.productCount} références` : "—"}</span>
-          </div>
-          <div className="grid grid-cols-3 gap-2 text-center">
-            <div className="rounded-lg bg-[#FBF4F6] p-2">
-              <p className="text-xl font-bold text-ink">{normalStock}</p>
-              <p className="mt-0.5 text-[11px] text-ink/50">Normaux</p>
-            </div>
-            <div className="rounded-lg bg-[#FFF1D6]/70 p-2">
-              <p className="text-xl font-bold text-gold">{stock?.lowStockCount ?? 0}</p>
-              <p className="mt-0.5 text-[11px] text-gold">Faibles</p>
-            </div>
-            <div className="rounded-lg bg-red-50 p-2">
-              <p className="text-xl font-bold text-red-600">{stock?.outOfStockCount ?? 0}</p>
-              <p className="mt-0.5 text-[11px] text-red-600">Critiques</p>
-            </div>
-          </div>
-          <div className="flex h-2 overflow-hidden rounded-full bg-[#FBF4F6]">
-            <div className="h-full bg-[#E4BDC2]" style={{ width: `${(normalStock / totalStock) * 100}%` }} />
-            <div className="h-full bg-gold" style={{ width: `${((stock?.lowStockCount ?? 0) / totalStock) * 100}%` }} />
-            <div className="h-full bg-primary" style={{ width: `${((stock?.outOfStockCount ?? 0) / totalStock) * 100}%` }} />
-          </div>
-        </div>
-
         <div className="flex flex-col gap-3 rounded-xl bg-[#FFF1F6] p-4 shadow-sm">
           <div className="flex items-center justify-between">
             <div>
@@ -520,6 +464,98 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
         </div>
       </section>
       <CustomerReviews kpis={props.reviewKpis} analytics={props.reviewsAnalytics} loading={loading} />
+      </div> : null}
+      {view === "manage" ? <div className="rb-native-panel" role="region" aria-label="Gestion">
+        <h2 className="rb-native-heading">Gérer mon institut</h2>
+      <section className="flex flex-col gap-3 rounded-xl bg-[#FFF1F6] p-4 shadow-sm">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white text-primary shadow-sm">
+              <Wallet size={16} />
+            </div>
+            <div>
+              <h2 className="text-lg font-semibold text-ink">Caisse du jour</h2>
+              <p className="text-[11px] text-ink/45">
+                {session?.status === "OPEN" ? "Session ouverte" : "Aucune session ouverte"}
+              </p>
+            </div>
+          </div>
+          <div className="text-right">
+            <p className="text-xl font-bold text-primary">{formatMad(payments?.total ?? 0)}</p>
+            <p className="text-[11px] text-ink/45">Total encaissé</p>
+          </div>
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          <PayChip label="Espèces" value={formatMad(payments?.cash ?? 0)} />
+          <PayChip label="Carte" value={formatMad(payments?.card ?? 0)} />
+          <PayChip label="Virement" value={formatMad(payments?.transfer ?? 0)} />
+        </div>
+        <div className="flex items-center justify-between rounded-lg bg-white/80 px-2.5 py-2 text-[13px]">
+          <span className="text-red-600">Dépenses : −{formatMad(session?.cashOut ?? 0)}</span>
+          <span className="font-semibold text-ink">
+            Tiroir : <span className="font-bold text-primary">{formatMad(session?.theoreticalBalance ?? 0)}</span>
+          </span>
+        </div>
+        <Link
+          href="/cash-register/"
+          className="flex items-center justify-center rounded-lg bg-white py-2.5 text-sm font-semibold text-ink"
+        >
+          Gérer la caisse / Clôture
+        </Link>
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <div className="flex flex-col gap-3 rounded-xl bg-white p-4 shadow-sm">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-semibold text-ink">Santé du stock</h2>
+            <span className="text-[11px] text-ink/45">{stock ? `${stock.productCount} références` : "—"}</span>
+          </div>
+          <div className="grid grid-cols-3 gap-2 text-center">
+            <div className="rounded-lg bg-[#FBF4F6] p-2">
+              <p className="text-xl font-bold text-ink">{normalStock}</p>
+              <p className="mt-0.5 text-[11px] text-ink/50">Normaux</p>
+            </div>
+            <div className="rounded-lg bg-[#FFF1D6]/70 p-2">
+              <p className="text-xl font-bold text-gold">{stock?.lowStockCount ?? 0}</p>
+              <p className="mt-0.5 text-[11px] text-gold">Faibles</p>
+            </div>
+            <div className="rounded-lg bg-red-50 p-2">
+              <p className="text-xl font-bold text-red-600">{stock?.outOfStockCount ?? 0}</p>
+              <p className="mt-0.5 text-[11px] text-red-600">Critiques</p>
+            </div>
+          </div>
+          <div className="flex h-2 overflow-hidden rounded-full bg-[#FBF4F6]">
+            <div className="h-full bg-[#E4BDC2]" style={{ width: `${(normalStock / totalStock) * 100}%` }} />
+            <div className="h-full bg-gold" style={{ width: `${((stock?.lowStockCount ?? 0) / totalStock) * 100}%` }} />
+            <div className="h-full bg-primary" style={{ width: `${((stock?.outOfStockCount ?? 0) / totalStock) * 100}%` }} />
+          </div>
+        </div>
+
+      </section>
+      <section className="flex flex-col gap-3">
+        <div className="flex items-center justify-between rounded-xl bg-[#FFF1F6] p-3 shadow-sm">
+          <div className="flex min-w-0 items-center gap-2">
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white text-primary">
+              <Store size={14} />
+            </div>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold text-ink">
+                {resourceCount > 0
+                  ? `${resourceCount} ressource${resourceCount > 1 ? "s" : ""} active${resourceCount > 1 ? "s" : ""}`
+                  : orgName}
+              </p>
+              <p className="truncate text-[11px] text-ink/50">
+                {loading ? "Chargement de l’équipe…" : activeStaff + " praticienne" + (activeStaff > 1 ? "s actives" : " active")}
+              </p>
+            </div>
+          </div>
+          <Star size={14} className="shrink-0 fill-gold text-gold" />
+        </div>
+
+        {tutorialAction}
+      </section>
+
+      </div> : null}
     </div>
   );
 }
@@ -564,10 +600,7 @@ function MobileActionCard({
   subtitle,
   cta,
   icon: Icon,
-  kickerAccent,
   kickerDanger,
-  primaryCta,
-  dark,
 }: {
   href: string;
   kicker: string;
@@ -575,57 +608,15 @@ function MobileActionCard({
   subtitle: string;
   cta: string;
   icon: typeof CalendarCheck;
-  kickerAccent?: boolean;
   kickerDanger?: boolean;
-  primaryCta?: boolean;
-  dark?: boolean;
 }) {
   return (
-    <div
-      className={cn(
-        "flex w-44 shrink-0 flex-col justify-between gap-3 rounded-2xl border border-[#e9e0e3] p-3.5",
-        dark ? "bg-institut text-white" : "bg-white",
-      )}
-    >
-      <div className="flex items-start justify-between">
-        <div
-          className={cn(
-            "flex h-8 w-8 items-center justify-center rounded-lg",
-            dark ? "bg-gold text-institut" : "bg-[#FBF4F6] text-primary",
-          )}
-        >
-          <Icon size={16} />
-        </div>
-        <span
-          className={cn(
-            "rounded px-1.5 py-0.5 text-[11px] font-semibold",
-            dark
-              ? "text-gold"
-              : kickerDanger
-                ? "bg-red-50 text-red-600"
-                : kickerAccent
-                  ? "bg-[#FFF1D6] text-gold"
-                  : "text-ink/45",
-          )}
-        >
-          {kicker}
-        </span>
-      </div>
-      <div>
-        <p className={cn("text-[22px] font-semibold leading-7", dark ? "text-white" : "text-ink")}>{title}</p>
-        <p className={cn("text-[13px]", dark ? "text-white/60" : "text-ink/50")}>{subtitle}</p>
-      </div>
-      <Link
-        href={href}
-        className={cn(
-          "flex min-h-11 items-center justify-center gap-1 rounded-lg py-1.5 text-xs font-semibold",
-          dark ? "bg-gold text-institut" : primaryCta ? "bg-primary text-white" : "bg-[#FBF4F6] text-primary",
-        )}
-      >
-        {cta}
-        <ArrowRight size={12} />
-      </Link>
-    </div>
+    <Link href={href} className={cn("rb-native-action", kickerDanger && "rb-native-action-alert")}>
+      <span className="rb-native-action-icon"><Icon size={20} aria-hidden /></span>
+      <span className="rb-native-action-copy"><strong>{cta}</strong><small>{subtitle}</small></span>
+      <span className="rb-native-action-value"><strong>{title}</strong><small>{kicker}</small></span>
+      <ChevronRight size={17} aria-hidden />
+    </Link>
   );
 }
 

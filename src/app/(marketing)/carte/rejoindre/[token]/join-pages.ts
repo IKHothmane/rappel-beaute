@@ -4,6 +4,8 @@
  * Aucun texte venant de la requête n'est injecté dans le HTML (seul un nombre de minutes est calculé).
  */
 
+import { walletLabel, type LoyaltyWallet } from "@/lib/loyalty/wallet-choice";
+
 const STYLE = `
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
@@ -253,6 +255,11 @@ button:focus-visible,input:focus-visible{outline:3px solid #A83E70;outline-offse
 .subtle{display:inline-block;margin-top:14px;padding:10px;color:#883258;font-size:.9375rem}
 #known{margin-top:14px;text-align:left}
 #known .btn{margin-top:10px}
+.wallet-option{background:#30232D;box-shadow:none;gap:9px;margin-top:10px!important}
+.wallet-option svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8}
+.btn-secondary{background:#fff!important;color:#693249!important;border:1.5px solid #D9B7C7!important;box-shadow:none;margin-top:10px!important}
+#created{margin-top:24px;text-align:center}
+#created .btn{margin-top:10px}
 `;
 
 /**
@@ -260,14 +267,15 @@ button:focus-visible,input:focus-visible{outline:3px solid #A83E70;outline-offse
  * téléphone), la carte est créée aussitôt et s'ouvre, sans code ni passage par l'équipe. Un numéro déjà connu de
  * l'institut n'est jamais rattaché ici : la page renvoie alors vers « Retrouver ma carte » (validation par l'équipe).
  */
-export function directEnrollPage({ token, organizationName }: { token: string; organizationName: string }) {
+export function directEnrollPage({ token, organizationName, wallets = [] }: { token: string; organizationName: string; wallets?: LoyaltyWallet[] }) {
+  const walletButtons = wallets.map((wallet) => `<button class="btn wallet-option" type="submit" data-wallet="${wallet}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS.card}</svg>Créer et ajouter à ${walletLabel(wallet)}</button>`).join("");
   return htmlDocument({
     head: `<style>${DIRECT_STYLE}</style>`,
     body: `<main>
 <div class="badge" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false">${ICONS.card}</svg></div>
 <p class="eyebrow">${escapeHtml(organizationName)}</p>
 <h1>Créez votre carte de fidélité</h1>
-<p class="lead">Renseignez vos informations : votre carte s’ouvre aussitôt.</p>
+<p class="lead">Renseignez vos informations pour obtenir votre carte personnelle. Aucune application supplémentaire à installer.</p>
 <noscript><p>Activez JavaScript pour créer votre carte, ou demandez de l’aide à l’équipe de l’institut.</p></noscript>
 <form id="request" data-token="${escapeHtml(token)}" hidden>
   <div class="row">
@@ -275,15 +283,25 @@ export function directEnrollPage({ token, organizationName }: { token: string; o
     <label class="field">Nom <input name="lastName" autocomplete="family-name" maxlength="40" minlength="2" data-kind="name" placeholder="Alami" required></label>
   </div>
   <label class="field">Téléphone (WhatsApp) <input name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="10" minlength="8" pattern="[0-9]{8,10}" title="8 à 10 chiffres, sans espace" placeholder="0612345678" required><span class="help">10 chiffres maximum, sans espace.</span></label>
-  <button class="btn" type="submit">Créer ma carte</button>
+  ${walletButtons}
+  <button class="btn${wallets.length ? " btn-secondary" : ""}" type="submit">${wallets.length ? "Créer ma carte sur le web" : "Créer ma carte"}</button>
 </form>
+<section id="created" hidden>
+  <h2 tabindex="-1" id="created-title">Votre carte est prête !</h2>
+  <p>Confirmez l’ajout dans votre Wallet. Votre carte web reste disponible.</p>
+  <a class="btn wallet-option" id="wallet-link" hidden>Ajouter au Wallet</a>
+  <a class="btn btn-secondary" id="card-link">Ouvrir ma carte web</a>
+</section>
 <p id="notice" role="status" aria-live="polite"></p>
-<p class="hint">Déjà cliente ? Utilisez « Retrouver ma carte » sur la page de votre carte, ou demandez-la à l’équipe du salon.</p>
+<p class="hint">Déjà cliente ? <a class="subtle" href="?mode=recover">Retrouver ma carte</a></p>
 <script>
 (function () {
   var form = document.getElementById("request");
-  var button = form.querySelector("button");
+  var buttons = Array.prototype.slice.call(form.querySelectorAll("button"));
   var notice = document.getElementById("notice");
+  var created = document.getElementById("created");
+  var cardLink = document.getElementById("card-link");
+  var walletLink = document.getElementById("wallet-link");
   var busy = false;
   form.hidden = false;
   var phone = form.elements.phone;
@@ -309,7 +327,8 @@ export function directEnrollPage({ token, organizationName }: { token: string; o
     event.preventDefault();
     if (busy) return;
     busy = true;
-    button.disabled = true;
+    var wallet = event.submitter && event.submitter.dataset.wallet;
+    buttons.forEach(function (button) { button.disabled = true; });
     notice.textContent = "";
     try {
       var fields = Object.fromEntries(new FormData(form));
@@ -319,13 +338,28 @@ export function directEnrollPage({ token, organizationName }: { token: string; o
       });
       var data = await response.json();
       if (!response.ok) throw new Error(data.error || "Impossible de créer votre carte.");
-      if (/^\\/carte\\/RBLOY_[A-Z2-9]{8,32}\\/$/.test(data.cardPath)) { location.replace(data.cardPath); return; }
+      if (/^\\/carte\\/RBLOY_[A-Z2-9]{8,32}\\/$/.test(data.cardPath)) {
+        if (wallet === "apple" || wallet === "google") {
+          var destination = data.cardPath + "google/?wallet=" + wallet;
+          cardLink.href = data.cardPath;
+          walletLink.href = destination;
+          walletLink.textContent = wallet === "apple" ? "Ajouter à Apple Wallet" : "Ajouter à Google Wallet";
+          walletLink.hidden = false;
+          form.hidden = true;
+          created.hidden = false;
+          document.getElementById("created-title").focus();
+          // L’utilisateur a choisi explicitement le Wallet ; la confirmation native reste nécessaire.
+          location.assign(destination);
+          return;
+        }
+        location.replace(data.cardPath); return;
+      }
       throw new Error("Impossible de créer votre carte.");
     } catch (error) {
       notice.textContent = error.message || "Réessayez dans un instant.";
     } finally {
       busy = false;
-      button.disabled = false;
+      buttons.forEach(function (button) { button.disabled = false; });
     }
   });
 })();

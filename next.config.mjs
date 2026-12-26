@@ -109,7 +109,8 @@ const nextConfig = {
     // le snapshot webpack (next/dist/pages/_app.js). Linux/Railway n'est pas concerné.
     if (process.platform === "win32") {
       config.resolve.symlinks = false;
-      config.cache = false;
+      // Cache coupé seulement sur D: (FAT32). Ailleurs, le couper oblige à tout recompiler.
+      if (/^d:/i.test(process.cwd())) config.cache = false;
     }
     return config;
   },

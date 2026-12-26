@@ -8,11 +8,12 @@ function environment() {
   const events = new Map<string, (event: any) => void>();
   const fetch = vi.fn();
   const openWindow = vi.fn();
+  const showNotification = vi.fn().mockResolvedValue(undefined);
   vm.runInNewContext(worker, {
-    self: { location: { origin: "https://app.example.test" }, addEventListener: (type: string, fn: (event: any) => void) => events.set(type, fn), clients: { openWindow } },
+    self: { location: { origin: "https://app.example.test" }, addEventListener: (type: string, fn: (event: any) => void) => events.set(type, fn), clients: { openWindow }, registration: { showNotification } },
     fetch, URL, Response,
   });
-  return { events, fetch, openWindow };
+  return { events, fetch, openWindow, showNotification };
 }
 describe("PWA sans stockage privé", () => {
   it("fournit un manifeste installable et des PNG réellement aux bonnes tailles", async () => {
@@ -63,6 +64,13 @@ describe("PWA sans stockage privé", () => {
     const { events, openWindow } = environment();
     events.get("notificationclick")!({ notification: { close: vi.fn(), data: { url } }, waitUntil: vi.fn() });
     expect(openWindow).toHaveBeenCalledWith("/");
+  });
+  it("affiche une notification système quand aucune page n’est ouverte", async () => {
+    const { events, showNotification } = environment();
+    const waitUntil = vi.fn();
+    events.get("push")!({ data: { json: () => ({title:"Rappel Beauty",body:"Nouvelle alerte",url:"/notifications/",tag:"rb-staff-notification"}) },waitUntil });
+    await waitUntil.mock.calls[0][0];
+    expect(showNotification).toHaveBeenCalledWith("Rappel Beauty", {body:"Nouvelle alerte",icon:"/pwa/icon-192.png",tag:"rb-staff-notification",data:{url:"/notifications/"}});
   });
   it("conserve les liens internes de notification", () => {
     const { events, openWindow } = environment();

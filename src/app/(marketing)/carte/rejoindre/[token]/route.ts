@@ -2,7 +2,9 @@ import { NextResponse, type NextRequest } from "next/server";
 import { isPlaceholderPhone, previewJoinQr } from "@/lib/loyalty/join-qr";
 import { applyLoyaltySession, resolveLoyaltyJoinSession } from "@/lib/loyalty/customer-session";
 import { publicRoute } from "@/lib/http/route-scope";
-import { directEnrollPage, INVALID_QR_PAGE, PROGRAM_DISABLED_PAGE, TECHNICAL_ERROR_PAGE } from "./join-pages";
+import { appleWalletConfigured, googleWalletConfigured } from "@/lib/loyalty/wallet-config";
+import { availableWallets } from "@/lib/loyalty/wallet-choice";
+import { directEnrollPage, enrollmentPage, INVALID_QR_PAGE, PROGRAM_DISABLED_PAGE, TECHNICAL_ERROR_PAGE } from "./join-pages";
 
 function page(body: string, status: number) {
   return new NextResponse(body, {
@@ -39,9 +41,14 @@ export const GET = publicRoute(async function GET(
       return response;
     }
     if (!institute.active) return page(PROGRAM_DISABLED_PAGE, 400);
-    // Profil rempli d'abord, puis la carte s'ouvre aussitôt (numéro nouveau : carte créée ; numéro connu : carte
-    // retrouvée). Plus de code à faire valider par l'équipe.
-    return page(directEnrollPage({ token, organizationName: institute.organizationName }), 200);
+    // Récupération d’une carte existante : toujours validée par l’équipe, jamais par le numéro seul.
+    if (request.nextUrl.searchParams.get("mode") === "recover") {
+      return page(enrollmentPage({ token, organizationName: institute.organizationName }), 200);
+    }
+    const wallets = availableWallets(request.headers.get("user-agent") || "", {
+      apple: appleWalletConfigured(), google: googleWalletConfigured(),
+    });
+    return page(directEnrollPage({ token, organizationName: institute.organizationName, wallets }), 200);
   } catch (error) {
     console.error("[GET /carte/rejoindre]", error);
     return page(TECHNICAL_ERROR_PAGE, 500);

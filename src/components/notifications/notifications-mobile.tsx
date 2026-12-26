@@ -22,19 +22,13 @@ import { cn } from "@/lib/utils";
 
 export function NotificationsMobile({ vm }: { vm: NotificationsViewModel }) {
   return (
-    <div className="rb-mobile-module flex flex-col gap-6 pb-4 lg:hidden">
+    <div className="rb-mobile-module rb-notifications-mobile flex flex-col gap-4 pb-4 lg:hidden">
       <section className="flex flex-col gap-3">
-        <h1 className="text-[22px] font-semibold tracking-tight text-on-surface">
-          Centre de Notifications
-        </h1>
-        <p className="text-[13px] text-on-surface-variant">
-          Gérez les urgences cabines, paiements et opportunités métier en direct.
-        </p>
         <button
           type="button"
           onClick={vm.onReadAll}
           disabled={vm.counters.unread === 0}
-          className="flex items-center gap-1.5 text-[11px] font-bold text-primary transition-transform active:scale-95 disabled:opacity-50"
+          className="btn-ghost flex min-h-11 items-center justify-center gap-2 text-sm font-semibold text-primary disabled:opacity-50"
         >
           <CheckCheck className="h-[18px] w-[18px]" />
           Tout marquer comme lu
@@ -42,18 +36,18 @@ export function NotificationsMobile({ vm }: { vm: NotificationsViewModel }) {
       </section>
 
       {/* Metrics 2x2 */}
-      <section className="grid grid-cols-2 gap-3 rb-metric-row">
+      <section className="grid grid-cols-2 gap-3 rb-notification-metrics">
         <MetricTile
           value={vm.counters.urgent}
           label="Urgentes"
-          hint="SLA requise"
+          hint="À traiter"
           icon={<AlertTriangle className="h-5 w-5" />}
           tone="urgent"
         />
         <MetricTile
           value={vm.counters.important}
           label="Du jour"
-          hint="Attention active"
+          hint="À surveiller"
           icon={<AlertTriangle className="h-5 w-5" />}
           tone="warn"
         />
@@ -74,7 +68,7 @@ export function NotificationsMobile({ vm }: { vm: NotificationsViewModel }) {
       </section>
 
       {/* Filters */}
-      <section className="-mx-1 flex items-center gap-2 overflow-x-auto px-1 py-0.5">
+      <section className="grid grid-cols-2 gap-2">
         {STATUS_FILTERS.filter((f) => f.value !== "week").map((f) => {
           const active = vm.status === f.value && !vm.category;
           const count =
@@ -94,7 +88,7 @@ export function NotificationsMobile({ vm }: { vm: NotificationsViewModel }) {
                 vm.onStatus(f.value);
               }}
               className={cn(
-                "shrink-0 rounded-full px-3.5 py-1.5 text-[11px] font-bold shadow-sm",
+                "shrink-0 min-h-11 rounded-full px-4 py-2 text-xs font-semibold shadow-sm",
                 active
                   ? "bg-primary-container text-on-primary"
                   : "bg-surface-container-lowest font-semibold text-on-surface",
@@ -143,7 +137,7 @@ export function NotificationsMobile({ vm }: { vm: NotificationsViewModel }) {
                     {formatRelativeTime(item.createdAt)}
                   </span>
                 </div>
-                <h4 className="flex items-center gap-2 text-lg font-bold text-on-surface">
+                <h4 className="flex min-w-0 items-center gap-2 break-words text-base font-semibold text-on-surface">
                   <Icon className="h-5 w-5 shrink-0 text-primary" />
                   {item.title}
                 </h4>
@@ -219,8 +213,8 @@ export function NotificationsMobile({ vm }: { vm: NotificationsViewModel }) {
                       <Icon className="h-5 w-5" />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="truncate text-lg font-bold text-on-surface">{item.title}</span>
+                      <div className="flex min-w-0 items-start justify-between gap-2">
+                        <span className="min-w-0 break-words text-sm font-semibold text-on-surface">{item.title}</span>
                         <span className="shrink-0 text-[11px] font-medium text-on-surface-variant">
                           {formatClock(item.createdAt)}
                         </span>
@@ -251,5 +245,5 @@ function MetricTile({
   icon: ReactNode;
   tone: "urgent" | "warn" | "info" | "done";
 }) {
-  return <MetricCard title={label} value={value} icon={icon} hint={hint} alert={tone === "urgent" && value > 0}></MetricCard>;
+  return <MetricCard title={label} value={value} icon={icon} hint={hint} featured={tone === "urgent" && value > 0} alert={tone === "urgent" && value > 0}></MetricCard>;
 }

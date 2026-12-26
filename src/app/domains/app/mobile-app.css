@@ -214,3 +214,185 @@
 @media (max-width: 1023px) {
   .rb-app-main h1 { font-family:inherit; font-size:clamp(27px,7.8vw,35px); line-height:1.16; font-weight:750; letter-spacing:-.045em; overflow-wrap:break-word; }
 }
+@media (max-width: 1023px) {
+  .rb-staff-push-card { background: rgba(255,255,255,.92); border-radius: 20px; }
+  .rb-notifications-mobile section { min-width: 0; }
+  .rb-notifications-mobile h3 { font-size: 18px; }
+  .rb-notifications-mobile button { white-space: normal; }
+  .rb-notification-drawer { padding-bottom: env(safe-area-inset-bottom, 0px); max-height: 85dvh; }
+  .rb-notification-popups { top: max(12px, env(safe-area-inset-top, 0px)); }
+}
+
+@media (max-width: 1023px) {
+  .rb-notification-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .rb-notification-metrics .rb-metric-card { min-height: 96px; padding: 10px; border-radius: 16px; }
+  .rb-notification-metrics .rb-metric-heading { gap: 6px; }
+  .rb-notification-metrics .rb-metric-icon { width: 30px; height: 30px; }
+  .rb-notification-metrics .rb-metric-icon svg { width: 17px; height: 17px; }
+  .rb-notification-metrics .rb-metric-title { font-size: 12px; overflow-wrap: anywhere; }
+  .rb-notification-metrics .rb-metric-value { font-size: 23px; }
+}/* Native mobile home: one active workspace, no desktop KPI wall or horizontal action carousel. */
+@media (max-width: 1023px) {
+  .rb-mobile-dashboard.rb-native-home { gap: 16px; }
+  .rb-native-home .rb-native-tabs {
+    display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4px;
+    background: #f2eaed; border: 1px solid #e9dce1; border-radius: 16px; padding: 4px;
+  }
+  .rb-native-tabs button {
+    display: flex; min-height: 48px; min-width: 0; align-items: center; justify-content: center;
+    gap: 6px; padding: 8px 4px; color: #68525f; font-size: 12px; font-weight: 650; border-radius: 12px;
+  }
+  .rb-native-tabs button[aria-pressed="true"] { background: #fff; color: #b60050; box-shadow: 0 1px 5px #44283e15; }
+  .rb-native-tabs button:focus-visible, .rb-native-action:focus-visible { outline: 2px solid #b60050; outline-offset: 2px; }
+  .rb-native-panel { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+  .rb-native-glance { background: #fff; border: 1px solid #eee2e6; border-radius: 20px; display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); padding: 15px; box-shadow: 0 2px 10px #44283e0a; }
+  .rb-native-glance > div { min-width: 0; display: flex; flex-direction: column; gap: 4px; padding: 2px 7px; }
+  .rb-native-glance > div + div { border-left: 1px solid #eee2e6; padding-left: 12px; }
+  .rb-native-glance span { font-size: 12px; color: #6b5260; font-weight: 600; }
+  .rb-native-glance strong { color: #30202c; font-size: clamp(22px,6vw,29px); line-height: 1.2; font-weight: 750; overflow-wrap: anywhere; }
+  .rb-native-glance small { font-size: 11px; color: #765d6a; }
+  .rb-native-action-list { display: grid; border: 1px solid #eee2e6; border-radius: 19px; overflow: hidden; background: #fff; }
+  .rb-native-action { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 68px; min-width: 0; padding: 10px 12px; text-decoration: none; color: #30202c; }
+  .rb-native-action + .rb-native-action { border-top: 1px solid #f0e7eb; }
+  .rb-native-action-icon { display: grid; place-items: center; width: 38px; height: 38px; flex-shrink: 0; border-radius: 12px; background: #f9edf2; color: #b60050; }
+  .rb-native-action-copy { flex: 1; min-width: 0; display: grid; gap: 3px; }
+  .rb-native-action-copy strong { font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+  .rb-native-action-copy small, .rb-native-action-value small { color: #725d69; font-size: 11px; overflow-wrap: anywhere; }
+  .rb-native-action-value { display: grid; gap: 2px; text-align: right; max-width: 40%; min-width: 0; }
+  .rb-native-action-value strong { font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+  .rb-native-action-alert .rb-native-action-icon, .rb-native-action-alert .rb-native-action-value strong { color: #a82035; }
+  .rb-native-action > svg { flex-shrink: 0; color: #826977; }
+  .rb-native-heading { font-size: 20px; line-height: 1.3; font-weight: 750; color: #30202c; }
+  .rb-native-home .rb-summary-metrics { grid-template-columns: minmax(0,1.4fr) repeat(2,minmax(0,1fr)); }
+  .rb-native-home .rb-mobile-create { background: #c40049; box-shadow: 0 3px 9px #b6005025; }
+  .rb-native-home .rb-mobile-summary { background: #44283e; box-shadow: 0 3px 12px #44283e17; }
+}
+@media (max-width: 360px) {
+  .rb-native-tabs button { gap: 4px; font-size: 11px; }
+  .rb-native-tabs button svg { width: 16px; }
+  .rb-native-action { gap: 7px; padding: 9px; }
+  .rb-native-action-icon { width: 33px; height: 33px; }
+}
+@media (max-width: 1023px) {
+  .rb-native-home .rb-native-metrics {
+    grid-template-columns: repeat(2,minmax(0,1fr)) !important;
+    grid-template-rows: auto !important;
+    grid-auto-flow: row !important;
+    grid-auto-columns: auto !important;
+    overflow: visible; gap: 9px !important; padding-bottom: 0;
+  }
+  .rb-native-metrics .rb-metric-card { min-height: 104px; padding: 11px; }
+  .rb-native-metrics .rb-metric-heading { gap: 5px; }
+  .rb-native-metrics .rb-metric-icon { width: 29px; height: 29px; border-radius: 9px; }
+  .rb-native-metrics .rb-metric-icon svg { width: 17px; height: 17px; }
+  .rb-native-metrics .rb-metric-title { overflow-wrap: anywhere; font-size: 12px; }
+}
+@media(max-width:1023px) {
+  .rb-native-tools,.rb-native-charts { display:grid; gap:12px; min-width:0; }
+  .rb-native-tool-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;}
+  .rb-native-tool {display:flex;align-items:center;gap:8px;min-width:0;min-height:72px;padding:10px;border:1px solid #eadfe5;border-radius:17px;background:#fff;box-shadow:0 2px 8px #44283e0a;color:#30202c;text-decoration:none;}
+  .rb-native-tool-icon {display:grid;place-items:center;flex:0 0 32px;width:32px;height:36px;color:#b60050;background:#faedf3;border-radius:11px;}
+  .rb-native-tool-copy {display:grid;min-width:0;flex:1;gap:4px;}
+  .rb-native-tool-copy strong {font-size:13px;font-weight:750;line-height:1.25;overflow-wrap:anywhere;}
+  .rb-native-tool-copy small {font-size:10px;color:#725d69;line-height:1.25;overflow-wrap:anywhere;}
+  .rb-native-tool-arrow {color:#8c7481;flex-shrink:0;}
+  .rb-native-tool:focus-visible,.rb-chart-link:focus-visible,.rb-native-chart-period button:focus-visible {outline:2px solid #b60050;outline-offset:2px;}
+  .rb-native-chart-period {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;padding:4px;background:#f1e7ec;border-radius:14px;}
+  .rb-native-chart-period button {min-height:44px;padding:4px;font-size:12px;color:#6b5260;font-weight:650;border-radius:11px;}
+  .rb-native-chart-period button[aria-pressed="true"] {background:#fff;color:#b60050;box-shadow:0 2px 6px #44283e13;}
+  .rb-chart-link {font-size:13px;color:#b60050;font-weight:700;display:flex;align-items:center;min-height:44px;}
+  .rb-native-chart-card {display:grid;gap:12px;background:#fff;border:1px solid #eee2e6;border-radius:20px;padding:15px;min-width:0;box-shadow:0 2px 10px #44283e0a;}
+  .rb-chart-title {display:flex;align-items:center;gap:8px;color:#b60050;}
+  .rb-chart-title h3 {color:#30202c;font-size:15px;font-weight:750;}
+  .rb-chart-value {font-size:26px;line-height:1.2;color:#44283e;overflow-wrap:anywhere;font-weight:750;}
+  .rb-chart-value small {font-size:12px;}
+  .rb-chart-bars {display:flex;gap:4px;min-width:0;align-items:stretch;}
+  .rb-chart-column {display:grid;flex:1;min-width:0;gap:6px;}
+  .rb-chart-track {position:relative;height:100px;background:#faf4f6;border-radius:6px;overflow:hidden;}
+  .rb-chart-zero {position:absolute;left:0;right:0;height:1px;background:#d9c6cf;}
+  .rb-chart-bar {position:absolute;left:12%;right:12%;background:#b60050;border-radius:4px;}
+  .rb-chart-bar[data-negative] {background:#a33a47;}
+  .rb-chart-column small {font-size:9px;color:#715b68;line-height:1.2;text-align:center;overflow-wrap:anywhere;}
+  .rb-chart-list-row {display:grid;gap:6px;min-width:0;}
+  .rb-chart-list-row>div:first-child {display:flex;justify-content:space-between;align-items:center;gap:10px;min-width:0;font-size:12px;color:#594150;}
+  .rb-chart-list-row>div:first-child span {overflow-wrap:anywhere;}
+  .rb-chart-list-row strong {text-align:right;flex-shrink:0;color:#30202c;}
+  .rb-chart-meter {height:8px;background:#f3e8ed;border-radius:99px;overflow:hidden;}
+  .rb-chart-meter span {display:block;height:100%;background:#b60050;border-radius:99px;}
+  .rb-chart-empty,.rb-chart-note {color:#725d69;font-size:12px;line-height:1.45;}
+  .rb-chart-detail {display:flex;justify-content:center;align-items:center;gap:9px;border-radius:14px;min-height:48px;background:#fff;border:1px solid #e9dce2;font-size:13px;font-weight:700;color:#a00043;}
+}
+@media(max-width:360px) {
+  .rb-native-tool {gap:6px;padding:9px 7px;}
+  .rb-native-tool-icon {flex-basis:27px;width:27px;height:32px;}
+  .rb-native-tool-icon svg {width:18px;}
+  .rb-native-tool-arrow {display:none;}
+  .rb-native-tool-copy strong {font-size:12px;}
+  .rb-chart-bars {gap:3px;}
+}
+@media(max-width:1023px) {
+ .rb-glass-dock-four {min-height:65px;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);padding:5px;gap:4px;}
+ .rb-glass-dock-four .rb-dock-link-active {background:#f8eaf0;border-radius:17px;}
+ .rb-native-agenda {gap:18px;}
+ .rb-agenda-create {display:flex;gap:9px;align-items:center;justify-content:center;min-height:49px;background:#c40049;border-radius:15px;color:white;font-size:15px;font-weight:750;box-shadow:0 3px 10px #b6005026;}
+ .rb-agenda-today {min-height:44px;padding:8px 11px;border:1px solid #e9dce1;border-radius:13px;background:#fff;font-weight:700;color:#b60050;font-size:12px;white-space:nowrap;}
+ .rb-agenda-date-picker {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 11px;background:#fff;border:1px solid #e9dce1;border-radius:14px;min-width:0;}
+ .rb-agenda-date-picker label {font-size:13px;font-weight:700;color:#463040;}
+ .rb-agenda-date-picker input {min-width:0;max-width:58%;min-height:42px;border:none;color:#a00043;background:transparent;}
+ .rb-native-agenda .rb-agenda-ribbon {background:#fff;box-shadow:none;border-radius:16px;}
+ .rb-native-agenda .rb-ribbon-day {min-height:62px;padding:3px 0;}
+ .rb-native-agenda .rb-date-arrow {min-height:44px;}
+ .rb-agenda-staff-filter {display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #e9dce1;border-radius:15px;padding:9px 12px;color:#b60050;}
+ .rb-agenda-staff-filter>div {display:grid;gap:1px;flex:1;min-width:0;}
+ .rb-agenda-staff-filter label {font-size:11px;font-weight:700;color:#725d69;}
+ .rb-agenda-staff-filter select {width:100%;min-width:0;min-height:39px;background:#fff;color:#30202c;font-size:16px;font-weight:650;}
+ .rb-agenda-overview {display:grid;gap:10px;}
+ .rb-agenda-day-group {min-width:0;border:1px solid #e9dce1;border-radius:17px;background:#fff;overflow:hidden;box-shadow:0 2px 8px #44283e08;}
+ .rb-agenda-day-group-header {width:100%;display:flex;align-items:center;gap:10px;text-align:left;min-height:62px;padding:9px 12px;}
+ .rb-agenda-day-number {display:grid;place-items:center;flex-shrink:0;width:43px;height:43px;border-radius:12px;background:#f6eef2;color:#513748;}
+ .rb-agenda-day-number strong {font-size:19px;line-height:1;font-weight:800;}
+ .rb-agenda-day-number small {font-size:10px;}
+ .rb-agenda-day-today {background:#b60050;color:#fff;}
+ .rb-agenda-day-label {display:grid;gap:3px;min-width:0;flex:1;color:#30202c;}
+ .rb-agenda-day-label strong {font-size:14px;text-transform:capitalize;}
+ .rb-agenda-day-label small {font-size:11px;color:#725d69;}
+ .rb-agenda-open-day {display:flex;align-items:center;gap:2px;flex-shrink:0;font-size:11px;font-weight:650;color:#b60050;}
+ .rb-agenda-day-rows {padding:0 11px 7px;display:grid;}
+ .rb-agenda-mini-row {display:flex;align-items:center;gap:7px;text-align:left;min-height:54px;padding:9px 0;border-top:1px solid #f1e7eb;color:#30202c;min-width:0;}
+ .rb-agenda-mini-line {height:34px;width:4px;border-radius:4px;flex-shrink:0;}
+ .rb-agenda-mini-row time {font-size:13px;font-weight:750;flex-shrink:0;}
+ .rb-agenda-mini-copy {display:grid;gap:3px;flex:1;min-width:0;}
+ .rb-agenda-mini-copy strong {font-size:13px;overflow-wrap:anywhere;}
+ .rb-agenda-mini-copy small {color:#725d69;font-size:11px;overflow-wrap:anywhere;}
+ .rb-agenda-mini-status {font-size:10px;text-align:right;max-width:72px;font-weight:700;overflow-wrap:anywhere;}
+ .rb-agenda-day-empty {font-size:12px;color:#725d69;padding:0 12px 12px 65px;}
+ .rb-agenda-more {min-height:44px;color:#b60050;font-size:12px;font-weight:700;text-align:center;}
+ .rb-agenda-empty {display:grid;justify-items:center;text-align:center;gap:6px;padding:24px 14px;background:white;border:1px dashed #eadce1;border-radius:19px;color:#725d69;}
+ .rb-agenda-empty>svg {color:#b60050;}
+ .rb-agenda-empty strong {font-size:15px;color:#30202c;}
+ .rb-agenda-empty span {font-size:12px;}
+ .rb-agenda-empty-action {min-height:44px;color:#b60050;font-size:13px;font-weight:700;padding:6px 13px;border-radius:11px;background:#f9edf3;margin-top:4px;}
+ .rb-native-agenda .rb-timeline-row {gap:7px;}
+ .rb-native-agenda .rb-timeline-time {width:43px;}
+ .rb-native-agenda .rb-timeline-card {border-radius:16px;padding:10px 10px 9px 13px;}
+ .rb-agenda-appointment-button {display:flex;align-items:flex-start;justify-content:space-between;gap:7px;text-align:left;min-height:44px;min-width:0;}
+ .rb-agenda-appointment-button>div:first-child {min-width:0;flex:1;overflow-wrap:anywhere;}
+ .rb-agenda-appointment-price {text-align:right;max-width:44%;min-width:0;overflow-wrap:anywhere;}
+ .rb-agenda-appointment-price p {font-size:12px;}
+ .rb-agenda-appointment-footer {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px;font-size:11px;color:#725d69;}
+ .rb-native-agenda button:focus-visible,.rb-native-agenda select:focus-visible,.rb-native-agenda input:focus-visible{outline:2px solid #b60050;outline-offset:2px;}
+}
+@media(max-width:360px) {
+ .rb-agenda-open-day {font-size:10px;}
+ .rb-agenda-mini-status {max-width:55px;font-size:9px;}
+ .rb-agenda-mini-row {gap:5px;}
+ .rb-agenda-mini-copy small {font-size:10px;}
+ .rb-native-agenda .rb-timeline-time {width:39px;}
+}
+@media(max-width:1023px) {
+ .rb-agenda-day-group-empty .rb-agenda-day-group-header {min-height:56px;padding-block:6px;}
+ .rb-agenda-day-group-empty .rb-agenda-day-number {width:38px;height:38px;}
+ .rb-native-agenda .rb-timeline-card {background:#fff;border-color:#e9dce1;box-shadow:0 2px 8px #44283e08;}
+ .rb-native-agenda .rb-timeline-card .rb-agenda-appointment-button>div:first-child .text-ink\/50 {color:#725d69;}
+ .rb-native-agenda .rb-agenda-date-picker {padding-block:3px;}
+}

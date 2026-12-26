@@ -112,7 +112,7 @@ export function NotificationPopupHost() {
 
   return (
     <div
-      className="pointer-events-none fixed inset-x-0 top-3 z-[120] flex flex-col items-center gap-2 px-3 sm:top-4"
+      className="rb-notification-popups pointer-events-none fixed inset-x-0 top-3 z-[120] flex flex-col items-center gap-2 px-3 sm:top-4"
       aria-live="polite"
     >
       <AnimatePresence initial={false}>
@@ -132,7 +132,7 @@ export function NotificationPopupHost() {
               <button
                 type="button"
                 onClick={() => void handleOpen(item)}
-                className="flex w-full items-start gap-3 px-3.5 py-3 text-left transition hover:bg-[#FFEFF8]/50"
+                className="flex w-full items-start gap-3 py-3 pl-3.5 pr-10 text-left transition hover:bg-[#FFEFF8]/50"
               >
                 <span
                   className={cn(
@@ -144,7 +144,7 @@ export function NotificationPopupHost() {
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-center gap-1.5">
-                    <span className="truncate text-[14px] font-bold text-ink">{item.title}</span>
+                    <span className="min-w-0 break-words text-[14px] font-bold text-ink">{item.title}</span>
                     <span
                       className={cn(
                         "rounded-full px-1.5 py-0.5 text-[10px] font-semibold",

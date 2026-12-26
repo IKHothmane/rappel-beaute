@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { notFound } from "next/navigation";
 import QRCode from "qrcode";
 import { RememberCard } from "@/components/loyalty/remember-card";
@@ -10,6 +10,7 @@ import { getLoyaltyCardSession } from "@/lib/loyalty/customer-session";
 import { getLoyaltyCardReviewStaff } from "@/lib/loyalty/card-review";
 import { appleWalletConfigured, googleWalletConfigured } from "@/lib/loyalty/wallet-config";
 import { scopedPage } from "@/lib/http/route-scope";
+import { availableWallets } from "@/lib/loyalty/wallet-choice";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +21,7 @@ export const metadata: Metadata = {
 
 export default scopedPage(
   "public",
-  async function LoyaltyCardPage({ params }: { params: { token: string } }) {
+  async function LoyaltyCardPage({ params, searchParams }: { params: { token: string }; searchParams?: { wallet?: string | string[] } }) {
     const token = params.token.trim().toUpperCase();
     if (!/^RBLOY_[A-Z2-9]{8,32}$/.test(token)) notFound();
     const session = await getLoyaltyCardSession({ cookies: cookies() }, token);
@@ -62,7 +63,8 @@ export default scopedPage(
           anonymous={anonymous}
           generatedName={Boolean(generatedName)}
           reviewStaff={reviewStaff}
-          walletEnabled={appleWalletConfigured() || googleWalletConfigured()}
+          wallets={availableWallets(headers().get("user-agent") || "", { apple: appleWalletConfigured(), google: googleWalletConfigured() })}
+          walletUnavailable={searchParams?.wallet === "unavailable"}
         />
       </>
     );

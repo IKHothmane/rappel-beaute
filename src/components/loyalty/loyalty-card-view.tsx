@@ -2,6 +2,7 @@ import { LoyaltyCardFeedback } from "@/components/loyalty/loyalty-card-feedback"
 import { LoyaltyStampCard } from "@/components/loyalty/loyalty-stamp-card";
 import { LoyaltyWalletCta } from "@/components/loyalty/loyalty-wallet-cta";
 import type { CardProgress } from "@/lib/loyalty/cards";
+import type { LoyaltyWallet } from "@/lib/loyalty/wallet-choice";
 
 type Props = {
   card: CardProgress;
@@ -11,7 +12,8 @@ type Props = {
   anonymous: boolean;
   generatedName: boolean;
   reviewStaff: { id: string; name: string }[];
-  walletEnabled: boolean;
+  wallets: LoyaltyWallet[];
+  walletUnavailable?: boolean;
 };
 
 function day(iso: string) {
@@ -26,7 +28,7 @@ const CARD = "rounded-2xl border border-[#F0DDE7] bg-white";
 const H2 = "!font-extrabold !tracking-normal text-[length:var(--vt-text-1p125rem)]/[var(--vt-line-1p75rem)] text-vt-ink";
 
 /** Page publique de la carte de fidélité (hors récupération des données) : un écran de téléphone, de haut en bas. */
-export function LoyaltyCardView({ card, token, qr, code, anonymous, generatedName, reviewStaff, walletEnabled }: Props) {
+export function LoyaltyCardView({ card, token, qr, code, anonymous, generatedName, reviewStaff, wallets, walletUnavailable }: Props) {
   // Une carte ancienne, créée sans profil, porte un nom et un numéro provisoires : on ne les affiche pas.
   const infoRows = [
     { label: "Prénom", value: generatedName ? "" : card.firstName },
@@ -59,7 +61,7 @@ export function LoyaltyCardView({ card, token, qr, code, anonymous, generatedNam
           sessions={card.sessions}
         />
 
-        {walletEnabled ? <LoyaltyWalletCta token={token} /> : null}
+        <LoyaltyWalletCta token={token} wallets={wallets} unavailable={walletUnavailable} />
 
         {card.history.length > 0 ? (
           <section aria-labelledby="loyalty-history-title">

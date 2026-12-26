@@ -10,7 +10,7 @@ describe("page de scan : carte directe", () => {
     expect(html).not.toContain("Compléter mon profil");
     expect(html).toContain('action: "enroll"');
     expect(html).toContain("Maison &lt;Belle&gt;");
-    expect(html).not.toContain("mode=recover");
+    expect(html).toContain('href="?mode=recover"');
     // Aucune case marketing sur cette page : aucun consentement n'est envoyé (l'API retient « non »).
     expect(html).not.toContain("marketingWhatsappConsent");
     expect(html).not.toContain("recevoir les offres");

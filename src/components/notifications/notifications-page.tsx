@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ROLE_LABEL, useCurrentUser } from "@/components/auth/session-provider";
@@ -23,6 +22,7 @@ import {
   type StatusFilter,
 } from "@/components/notifications/notifications-helpers";
 import { NotificationsMobile } from "@/components/notifications/notifications-mobile";
+import { StaffPushCard } from "@/components/notifications/staff-push-card";
 import { useToast } from "@/components/ui/toast";
 import type { NotificationFilterCategory } from "@/lib/notifications/permissions";
 import {
@@ -224,6 +224,11 @@ export function NotificationsPageView() {
 
   return (
     <>
+      <div className="mb-4 lg:hidden">
+        <h1 className="font-semibold text-on-surface">Notifications</h1>
+        <p className="mt-1 text-sm text-on-surface-variant">Retrouvez les alertes et les nouvelles de votre institut.</p>
+      </div>
+      <StaffPushCard />
       <NotificationsMobile vm={vm} />
       <NotificationsDesktop vm={vm} />
     </>
@@ -303,12 +308,12 @@ export function NotificationPreviewList({
         </ul>
       )}
       <div className="border-t border-outline-variant/40 p-3">
-        <Link
-          href="/notifications/"
+        <button
+          type="button" onClick={onViewAll}
           className="block w-full rounded-lg bg-surface-container py-2 text-center text-xs font-bold text-on-surface"
         >
           Centre de notifications
-        </Link>
+        </button>
       </div>
     </div>
   );

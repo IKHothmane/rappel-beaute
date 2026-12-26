@@ -1,8 +1,9 @@
 import Image from "next/image";
 import Link from "next/link";
-import PerspectiveTunnelHero from "@/components/ui/perspective-tunnel-hero";
+import PanoramicSpreadHero from "@/components/ui/panoramic-spread-hero";
 import { marketingPageMetadata } from "@/lib/seo";
 import { SeoCloser } from "@/components/www/SeoCloser";
+import "../home.css";
 import "./fonctionnalites.css";
 
 export const dynamic = "force-static";
@@ -107,16 +108,38 @@ const MODULES = [
   },
 ] as const;
 
-const TUNNEL_IMAGES = [
-  { src: "/site/rappelbeauty-agenda-pc-complet-2200x1270.webp", title: "Agenda" },
-  { src: "/site/rappelbeauty-clientes-pc-reel.webp", title: "Clientes" },
-  { src: "/site/rappelbeauty-caisse-pc-reel.webp", title: "Caisse" },
-  { src: "/site/rappelbeauty-produits-stock-pc-reel.webp", title: "Stock" },
-  { src: "/site/rappelbeauty-planning-pc-reel.webp", title: "Équipe" },
-  { src: "/site/rappelbeauty-analytics-pc-reel.webp", title: "Analyses" },
-  { src: "/site/rappelbeauty-dashboard-pc-reel.webp", title: "Tableau de bord" },
-  { src: "/site/rappelbeauty-fidelite-pc-reel.webp", title: "Fidélité" },
-  { src: "/site/rappelbeauty-services-pc-reel.webp", title: "Services" },
+// L’entrée centrale (Services) reste au sommet de la pile au chargement.
+const HERO_IMAGES = [
+  { src: "/site/rappelbeauty-clientes-pc-reel.webp", alt: "Fiches clientes dans Rappel Beauty" },
+  {
+    src: "/site/rappelbeauty-produits-stock-pc-reel.webp",
+    alt: "Produits et stock dans Rappel Beauty",
+  },
+  { src: "/site/rappelbeauty-caisse-pc-reel.webp", alt: "Caisse et paiements dans Rappel Beauty" },
+  {
+    src: "/site/rappelbeauty-agenda-pc-complet-2200x1270.webp",
+    alt: "Agenda de la semaine dans Rappel Beauty",
+  },
+  {
+    src: "/site/rappelbeauty-services-pc-reel.webp",
+    alt: "Services et prestations dans Rappel Beauty",
+  },
+  {
+    src: "/site/rappelbeauty-dashboard-pc-reel.webp",
+    alt: "Tableau de bord Rappel Beauty : chiffre d’affaires, rendez-vous et caisse",
+  },
+  {
+    src: "/site/rappelbeauty-fidelite-pc-reel.webp",
+    alt: "Programme de fidélité dans Rappel Beauty",
+  },
+  {
+    src: "/site/rappelbeauty-analytics-pc-reel.webp",
+    alt: "Analyses et statistiques dans Rappel Beauty",
+  },
+  {
+    src: "/site/rappelbeauty-planning-pc-reel.webp",
+    alt: "Planning de l’équipe dans Rappel Beauty",
+  },
 ] as const;
 
 const FAQ = [
@@ -167,90 +190,95 @@ function Glyph({ name }: { name: (typeof MODULES)[number]["icon"] | "check" }) {
 
 export default function FonctionnalitesPage() {
   return (
-    <div className="fn">
-      <PerspectiveTunnelHero
-        images={TUNNEL_IMAGES}
-        eyebrow="Fonctionnalités"
-        title={
-          <>
-            Toutes les fonctions pour gérer <span>votre institut</span>
-          </>
-        }
-        description="Une solution complète et simple pour les instituts de beauté : réservations, clientes, caisse, stock, équipe, fidélité, promotions et bien plus encore."
-      />
-
-      <section className="vt-wrap fn-wrap fn-modules">
-        <div className="fn-modules-head">
-          <p className="fn-kicker">Les modules principaux</p>
-          <h2>
-            Des fonctionnalités complètes pour un institut <span>plus performant</span>
-          </h2>
-        </div>
-
-        {MODULES.map((item, index) => (
-          <article
-            key={item.id}
-            id={item.id}
-            className={index % 2 === 1 ? "fn-module is-reverse" : "fn-module"}
-          >
-            <div className="fn-copy">
-              <span className="fn-icon">
-                <Glyph name={item.icon} />
-              </span>
-              <h3>{item.title}</h3>
-              <p>{item.text}</p>
-              <ul className="fn-points">
-                {item.points.map((point) => (
-                  <li key={point}>
-                    <span className="fn-mark">
-                      <Glyph name="check" />
-                    </span>
-                    {point}
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <div className="fn-shot">
-              <Image
-                src={item.src}
-                alt={item.alt}
-                width={item.width}
-                height={item.height}
-                sizes="(max-width: 767px) 100vw, 600px"
-              />
-            </div>
-          </article>
-        ))}
-      </section>
-
-      <div className="fn-context">
-        <SeoCloser
-          problem="L'agenda est dans un cahier, les clientes dans WhatsApp, le stock dans un fichier et la caisse dans un autre outil. Le soir, personne ne retrouve la même journée."
-          solution="Rappel Beauty réunit rendez-vous, clientes, équipe, stock, caisse, fidélité et réservation en ligne. C'est le logiciel de l'institut, pas une place de marché."
-          useCase="Une patronne à Casablanca ouvre le planning du matin, voit la cabine déjà prise, encaisse le soin à la fin et retrouve la fiche de la cliente sans changer d'application."
+    <>
+      <div className="hm">
+        <PanoramicSpreadHero
+          className="hm-pano"
+          stageClassName="hm-pano-stage"
+          images={HERO_IMAGES}
+          eyebrow="Fonctionnalités"
+          title={
+            <>
+              Toutes les fonctions pour gérer <em>votre institut</em>
+            </>
+          }
+          description="Une solution complète et simple pour les instituts de beauté : réservations, clientes, caisse, stock, équipe, fidélité, promotions et bien plus encore."
         />
       </div>
-
-      <section className="vt-wrap fn-wrap fn-faq">
-        <div className="fn-faq-inner">
-          <h2>Questions fréquentes</h2>
-          <div className="fn-faq-list">
-            {FAQ.map((item) => (
-              <details key={item.q} className="fn-faq-item">
-                <summary>{item.q}</summary>
-                <p>{item.a}</p>
-              </details>
-            ))}
+      <div className="fn">
+        <section className="vt-wrap fn-wrap fn-modules">
+          <div className="fn-modules-head">
+            <p className="fn-kicker">Les modules principaux</p>
+            <h2>
+              Des fonctionnalités complètes pour un institut <span>plus performant</span>
+            </h2>
           </div>
-          <p className="mt-[var(--vt-space-1p5rem)] text-center text-[length:var(--vt-text-0p875rem)]/[var(--vt-line-1p25rem)] text-vt-muted">
-            Le détail des prix est sur la{" "}
-            <Link href="/tarifs/" className="font-semibold text-vt-primary">
-              page tarifs
-            </Link>
-            .
-          </p>
+
+          {MODULES.map((item, index) => (
+            <article
+              key={item.id}
+              id={item.id}
+              className={index % 2 === 1 ? "fn-module is-reverse" : "fn-module"}
+            >
+              <div className="fn-copy">
+                <span className="fn-icon">
+                  <Glyph name={item.icon} />
+                </span>
+                <h3>{item.title}</h3>
+                <p>{item.text}</p>
+                <ul className="fn-points">
+                  {item.points.map((point) => (
+                    <li key={point}>
+                      <span className="fn-mark">
+                        <Glyph name="check" />
+                      </span>
+                      {point}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div className="fn-shot">
+                <Image
+                  src={item.src}
+                  alt={item.alt}
+                  width={item.width}
+                  height={item.height}
+                  sizes="(max-width: 767px) 100vw, 600px"
+                />
+              </div>
+            </article>
+          ))}
+        </section>
+
+        <div className="fn-context">
+          <SeoCloser
+            problem="L'agenda est dans un cahier, les clientes dans WhatsApp, le stock dans un fichier et la caisse dans un autre outil. Le soir, personne ne retrouve la même journée."
+            solution="Rappel Beauty réunit rendez-vous, clientes, équipe, stock, caisse, fidélité et réservation en ligne. C'est le logiciel de l'institut, pas une place de marché."
+            useCase="Une patronne à Casablanca ouvre le planning du matin, voit la cabine déjà prise, encaisse le soin à la fin et retrouve la fiche de la cliente sans changer d'application."
+          />
         </div>
-      </section>
-    </div>
+
+        <section className="vt-wrap fn-wrap fn-faq">
+          <div className="fn-faq-inner">
+            <h2>Questions fréquentes</h2>
+            <div className="fn-faq-list">
+              {FAQ.map((item) => (
+                <details key={item.q} className="fn-faq-item">
+                  <summary>{item.q}</summary>
+                  <p>{item.a}</p>
+                </details>
+              ))}
+            </div>
+            <p className="mt-[var(--vt-space-1p5rem)] text-center text-[length:var(--vt-text-0p875rem)]/[var(--vt-line-1p25rem)] text-vt-muted">
+              Le détail des prix est sur la{" "}
+              <Link href="/tarifs/" className="font-semibold text-vt-primary">
+                page tarifs
+              </Link>
+              .
+            </p>
+          </div>
+        </section>
+      </div>
+    </>
   );
 }

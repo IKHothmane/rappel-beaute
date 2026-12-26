@@ -46,6 +46,18 @@ type Grant = { select?: boolean; delete?: boolean; insert?: Columns; update?: Co
  * (colonnes comprises). Tout autre privilège, sur une table ou une colonne, est excédentaire.
  */
 const STRICT_TABLES: Array<{ table: string; grants: Partial<Record<RoleName, Grant>> }> = [
+  // 20261225204500 : seul le traitement en arrière-plan accède aux livraisons.
+  {
+    table: "StaffPushDelivery",
+    grants: { rappel_job: { select: true, insert: "all", update: "all", delete: true } },
+  },
+  {
+    table: "StaffPushSubscription",
+    grants: {
+      rappel_app: { select: true, insert: "all", update: "all" },
+      rappel_job: { select: true, update: "all", delete: true },
+    },
+  },
   {
     table: "PlatformAuditLog",
     grants: { rappel_platform: { select: true, insert: "all" }, rappel_public: { insert: "all" } },
@@ -434,7 +446,11 @@ async function verify(db: Client): Promise<string[]> {
   const expected = [...direct, ...CHILD_TABLES];
   const rows = (await db.query<{ t: string; rls: boolean; pol: number; owner: string }>(
     `SELECT c.relname t, c.relrowsecurity rls, pg_get_userbyid(c.relowner) owner,
-            (SELECT count(*)::int FROM pg_policies p WHERE p.schemaname = 'public' AND p.tablename = c.relname AND p.policyname = 'tenant_isolation' AND p.cmd = 'ALL') pol
+            (SELECT count(*)::int FROM pg_policies p
+             WHERE p.schemaname = 'public' AND p.tablename = c.relname AND p.cmd = 'ALL'
+               AND CASE WHEN c.relname = 'StaffPushDelivery'
+                        THEN p.policyname = 'job_scope' AND p.roles = ARRAY['rappel_job']::name[]
+                        ELSE p.policyname = 'tenant_isolation' END) pol
      FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r'`,
   )).rows;
   const byName = new Map(rows.map((r) => [r.t, r]));

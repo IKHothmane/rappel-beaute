@@ -233,6 +233,8 @@ describe.skipIf(!adminUrl)("D-03 et D-12 : scripts RLS sur une copie jetable de 
     // Excédents injectés : colonne (SessionRevocation), table (Plan, Payment), fonction (PUBLIC).
     await withClone(async (db) => {
       await db.query(`GRANT UPDATE ON "SessionRevocation" TO rappel_app`);
+      await db.query(`GRANT SELECT ON "StaffPushDelivery" TO rappel_app`);
+      await db.query(`GRANT DELETE ON "StaffPushSubscription" TO rappel_app`);
       await db.query(`GRANT INSERT ON "Plan" TO rappel_app`);
       await db.query(`GRANT SELECT ON "Payment" TO rappel_public`);
       await db.query(`GRANT EXECUTE ON FUNCTION app_public_customer_by_phone(text[]) TO PUBLIC`);
@@ -240,6 +242,8 @@ describe.skipIf(!adminUrl)("D-03 et D-12 : scripts RLS sur une copie jetable de 
     const dirty = run("rls-restore-grants.ts", ["--verify"]);
     expect(dirty.status).toBe(1);
     expect(dirty.out).toMatch(/SessionRevocation/);
+    expect(dirty.out).toContain("StaffPushDelivery");
+    expect(dirty.out).toContain("StaffPushSubscription");
     expect(dirty.out).toMatch(/Plan/);
     expect(dirty.out).toMatch(/Payment/);
     expect(dirty.out).toMatch(/app_public_customer_by_phone/);

@@ -142,7 +142,7 @@ export function AppLoginForm() {
           Mot de passe oublié ?
         </Link>
       </p>
-      <button type="submit" disabled={loading} aria-busy={loading} className="btn-primary mt-4 w-full">
+      <button type="submit" disabled={loading} aria-busy={loading} className="rb-btn-accent btn-primary mt-4 w-full">
         {loading ? "Connexion…" : "Se connecter"}
       </button>
       {error ? (

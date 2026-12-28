@@ -670,7 +670,7 @@ export function AgendaPage() {
               <p>Impossible de charger les rendez-vous.</p>
               <button
                 type="button"
-                className="min-h-11 rounded-xl bg-[#641331] px-4 font-semibold text-white"
+                className="rb-btn-accent min-h-11 rounded-xl bg-[#641331] px-4 font-semibold text-white"
                 onClick={() => {
                   setLoading(true);
                   void refresh().finally(() => setLoading(false));

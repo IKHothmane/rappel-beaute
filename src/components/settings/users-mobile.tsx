@@ -102,7 +102,7 @@ export function UsersMobile({ orgName, users, loading, error, canReset, resettin
                 type="button"
                 disabled={resettingId === u.id}
                 onClick={() => onReset(u)}
-                className={`${action} mt-3 w-full [overflow-wrap:normal] disabled:opacity-50`}
+                className={`rb-btn-accent ${action} mt-3 w-full [overflow-wrap:normal] disabled:opacity-50`}
               >
                 <KeyRound size={16} aria-hidden />
                 {resettingId === u.id ? "Réinitialisation…" : "Réinitialiser le mot de passe"}

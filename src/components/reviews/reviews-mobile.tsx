@@ -262,7 +262,7 @@ export function ReviewsMobile({
                 {canWrite && reportingId !== item.id && (
                   <div className="mt-2 flex gap-2 [overflow-wrap:normal]">
                     {item.status !== "PUBLISHED" && (
-                      <button type="button" disabled={busy} onClick={() => void onModerate(item.id, "publish")} className={cn(action, "bg-[#641331] text-white")}>
+                      <button type="button" disabled={busy} onClick={() => void onModerate(item.id, "publish")} className={cn(action, "rb-btn-accent bg-[#641331] text-white")}>
                         Publier
                       </button>
                     )}
@@ -306,7 +306,7 @@ export function ReviewsMobile({
                       <button type="button" onClick={() => setReportingId(null)} className={action}>
                         Annuler
                       </button>
-                      <button type="submit" disabled={busy || reason.trim().length < 3} className={cn(action, "bg-[#641331] text-white disabled:opacity-50")}>
+                      <button type="submit" disabled={busy || reason.trim().length < 3} className={cn(action, "rb-btn-accent bg-[#641331] text-white disabled:opacity-50")}>
                         Envoyer le signalement
                       </button>
                     </div>

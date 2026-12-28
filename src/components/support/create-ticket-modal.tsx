@@ -162,7 +162,7 @@ export function CreateTicketModal({
             type="button"
             onClick={onClose}
             disabled={creating}
-            className="rounded-lg px-4 py-2.5 text-sm font-bold text-on-surface-variant hover:bg-surface-container disabled:opacity-50 max-lg:min-h-11"
+            className="rb-btn-secondary rounded-lg px-4 py-2.5 text-sm font-bold text-on-surface-variant hover:bg-surface-container disabled:opacity-50 max-lg:min-h-11"
           >
             Annuler
           </button>
@@ -170,7 +170,7 @@ export function CreateTicketModal({
             type="submit"
             form={formId}
             disabled={creating || !valid}
-            className="flex items-center gap-2 rounded-lg bg-primary-container px-6 py-2.5 text-sm font-bold text-on-primary-container shadow-sm hover:bg-primary disabled:opacity-50 max-lg:min-h-11 max-lg:px-4"
+            className="rb-btn-accent flex items-center gap-2 rounded-lg bg-primary-container px-6 py-2.5 text-sm font-bold text-on-primary-container shadow-sm hover:bg-primary disabled:opacity-50 max-lg:min-h-11 max-lg:px-4"
           >
             <Send className="h-[18px] w-[18px]" aria-hidden="true" />
             {creating ? "Envoi…" : isBug ? "Envoyer le signalement" : "Créer le ticket"}

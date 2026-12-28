@@ -571,7 +571,7 @@ export function LoyaltyBoard({
                         href={loyaltyPreviewUrl(joinUrl, previewOrigin)}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#981C52] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#7d1643]"
+                        className="rb-btn-accent inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#981C52] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#7d1643]"
                       >
                         <ExternalLink size={17} aria-hidden />
                         Ouvrir la page d’inscription
@@ -610,7 +610,7 @@ export function LoyaltyBoard({
                                   "flex items-center justify-center rounded-full border font-bold",
                                   compact ? "h-7 w-7 text-[10px]" : "h-9 w-9 text-xs",
                                   done
-                                    ? "border-[#981C52] bg-[#981C52] text-white"
+                                    ? "rb-btn-selected border-[#981C52] bg-[#981C52] text-white"
                                     : "border-[#E7B9CD] bg-white text-[#C88BA6]",
                                 )}
                               >
@@ -751,11 +751,11 @@ export function LoyaltyBoard({
                           </label>
                         </div>
                         <div className="flex flex-col-reverse gap-2 border-t border-[#F0DDE6] pt-4 sm:flex-row sm:justify-end">
-                        <button type="button" disabled={cfgBusy} onClick={() => setCfgOpen(false)} className="h-11 rounded-xl border border-[#E7B9CD] bg-white px-5 text-sm font-semibold text-[#765E6B] hover:bg-[#FFF1F7] disabled:opacity-50">Fermer</button>
+                        <button type="button" disabled={cfgBusy} onClick={() => setCfgOpen(false)} className="rb-btn-secondary h-11 rounded-xl border border-[#E7B9CD] bg-white px-5 text-sm font-semibold text-[#765E6B] hover:bg-[#FFF1F7] disabled:opacity-50">Fermer</button>
                         <button
                           type="submit"
                           disabled={cfgBusy}
-                          className="h-11 w-full rounded-xl bg-[#981C52] text-sm font-semibold text-white transition hover:bg-[#7d1643] disabled:opacity-50 sm:w-auto sm:px-5"
+                          className="rb-btn-accent h-11 w-full rounded-xl bg-[#981C52] text-sm font-semibold text-white transition hover:bg-[#7d1643] disabled:opacity-50 sm:w-auto sm:px-5"
                         >
                           {cfgBusy ? "Enregistrement…" : "Enregistrer la récompense"}
                         </button>

@@ -22,7 +22,7 @@ export function TutorialNotice({ message, tone, actions = [], onDismiss }: Tutor
     <div data-rb-tutorial className="rb-fullscreen-overlay pointer-events-none fixed z-[10001]">
       <div
         role={tone === "warning" ? "alert" : "status"}
-        className="pointer-events-auto absolute inset-x-3 bottom-24 mx-auto flex max-w-md flex-col gap-3 rounded-2xl border border-[#F0D9E3] bg-white p-4 pr-12 text-[#261524] shadow-2xl motion-safe:animate-[app-tour-in_180ms_ease-out_both] lg:bottom-6"
+        className="pointer-events-auto absolute inset-x-3 bottom-[calc(96px+env(safe-area-inset-bottom,0px))] mx-auto flex max-w-md flex-col gap-3 rounded-2xl border border-[#F0D9E3] bg-white p-4 pr-12 text-[#261524] shadow-2xl motion-safe:animate-[app-tour-in_180ms_ease-out_both] lg:bottom-6"
       >
         <p className="text-sm leading-6 text-[#654254]">{message}</p>
         {actions.length > 0 ? (
@@ -34,7 +34,7 @@ export function TutorialNotice({ message, tone, actions = [], onDismiss }: Tutor
                 onClick={action.onClick}
                 className={
                   action.primary
-                    ? "inline-flex min-h-11 items-center rounded-xl bg-[#AC0E4C] px-4 text-sm font-bold text-white hover:bg-[#820D39] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#AC0E4C]"
+                    ? "rb-btn-accent inline-flex min-h-11 items-center rounded-xl bg-[#AC0E4C] px-4 text-sm font-bold text-white hover:bg-[#820D39] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#AC0E4C]"
                     : "inline-flex min-h-11 items-center rounded-xl border border-[#F0D9E3] bg-white px-4 text-sm font-semibold text-[#7D3152] hover:bg-[#FFF1F6] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#AC0E4C]"
                 }
               >

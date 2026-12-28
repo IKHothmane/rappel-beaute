@@ -33,8 +33,9 @@ describe("Menu mobile de l’institut", () => {
     const hrefs = groups.flatMap((group) => group.links.map((link) => link.href));
     expect(new Set(hrefs).size).toBe(hrefs.length);
     expect(hrefs).toContain("/onboarding/");
-    expect(hrefs).toContain("/settings/subscription/");
-    expect(links("MANAGER", "test").map((link) => link.href)).not.toContain("/settings/subscription/");
+    // Pas de page Abonnement sur mobile : la formule est dans l’onglet Abonnement des paramètres.
+    expect(hrefs).not.toContain("/settings/subscription/");
+    expect(hrefs).toContain("/settings/");
   });
   it("ne propose pas les modules indisponibles de l’institut", () => {
     const hrefs = links("OWNER", "test", false, false).map((link) => link.href);

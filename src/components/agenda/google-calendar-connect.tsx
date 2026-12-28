@@ -259,7 +259,7 @@ export function GoogleCalendarConnect({
             type="button"
             disabled={busy || !selectedId}
             onClick={() => void saveCalendar()}
-            className="h-10 rounded-lg bg-primary text-sm font-semibold text-white disabled:opacity-50"
+            className="rb-btn-accent h-10 rounded-lg bg-primary text-sm font-semibold text-white disabled:opacity-50"
           >
             Utiliser ce calendrier
           </button>

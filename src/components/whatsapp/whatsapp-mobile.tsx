@@ -171,7 +171,7 @@ export function WhatsappMobile({
               </span>
               <strong className="mt-1 block text-base leading-snug">{tpl.name}</strong>
               <p className="mt-2 whitespace-pre-wrap rounded-xl bg-[#FFF0F6] p-3 text-sm text-[#594650]">{tpl.body}</p>
-              <button type="button" onClick={() => onEditTemplate(tpl)} aria-haspopup="dialog" className={cn(action, "mt-2 w-full flex-none")}>
+              <button type="button" onClick={() => onEditTemplate(tpl)} aria-haspopup="dialog" className={cn(action, "rb-btn-accent mt-2 w-full flex-none")}>
                 Modifier
               </button>
             </article>

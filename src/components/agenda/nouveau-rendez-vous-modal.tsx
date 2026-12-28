@@ -672,10 +672,11 @@ export default function NouveauRendezVousModal({
                     <button
                       type="button"
                       onClick={() => setCustomerMode("search")}
+                      aria-pressed={customerMode === "search"}
                       className={cn(
                         "rounded-lg px-3.5 py-2 text-sm font-semibold transition",
                         customerMode === "search"
-                          ? "bg-[#75133D] text-white shadow-sm"
+                          ? "rb-btn-selected bg-[#75133D] text-white shadow-sm"
                           : "text-[#887787] hover:text-[#261524]",
                       )}
                     >
@@ -687,10 +688,11 @@ export default function NouveauRendezVousModal({
                         setCustomerMode("new");
                         setCustomerId("");
                       }}
+                      aria-pressed={customerMode === "new"}
                       className={cn(
                         "rounded-lg px-3.5 py-2 text-sm font-semibold transition",
                         customerMode === "new"
-                          ? "bg-[#75133D] text-white shadow-sm"
+                          ? "rb-btn-selected bg-[#75133D] text-white shadow-sm"
                           : "text-[#887787] hover:text-[#261524]",
                       )}
                     >
@@ -763,7 +765,7 @@ export default function NouveauRendezVousModal({
                             setCustomerMode("new");
                             setCustomerId("");
                           }}
-                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#E8D4DE] text-[#75133D] transition hover:bg-[#FCE7F1]"
+                          className="rb-icon-accent flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#E8D4DE] text-[#75133D] transition hover:bg-[#FCE7F1]"
                           aria-label="Nouvelle cliente"
                         >
                           <Plus size={18} />
@@ -1495,7 +1497,7 @@ export default function NouveauRendezVousModal({
                     type="button"
                     onClick={onClose}
                     disabled={busy}
-                    className="h-11 rounded-xl border border-[#E8D4DE] px-5 text-sm font-semibold text-[#654254] transition hover:bg-[#F8F0F4] disabled:opacity-60"
+                    className="rb-btn-secondary h-11 rounded-xl border border-[#E8D4DE] px-5 text-sm font-semibold text-[#654254] transition hover:bg-[#F8F0F4] disabled:opacity-60"
                   >
                     Annuler
                   </button>
@@ -1503,7 +1505,7 @@ export default function NouveauRendezVousModal({
                     type="submit"
                     data-agenda-tour="save"
                     disabled={busy || tutorialMode}
-                    className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#75133D] px-5 text-sm font-semibold text-white shadow-md transition hover:bg-[#5c0f30] disabled:opacity-60"
+                    className="rb-btn-accent inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#75133D] px-5 text-sm font-semibold text-white shadow-md transition hover:bg-[#5c0f30] disabled:opacity-60"
                   >
                     <CalendarPlus size={18} aria-hidden />
                     {busy ? "Création…" : "Créer le rendez-vous"}
@@ -1547,7 +1549,7 @@ export default function NouveauRendezVousModal({
               <button
                 type="button"
                 onClick={() => setClosedPopup(null)}
-                className="inline-flex h-11 items-center justify-center rounded-xl bg-[#75133D] px-5 text-sm font-semibold text-white shadow-md transition hover:bg-[#5c0f30]"
+                className="rb-btn-accent inline-flex h-11 items-center justify-center rounded-xl bg-[#75133D] px-5 text-sm font-semibold text-white shadow-md transition hover:bg-[#5c0f30]"
               >
                 Compris
               </button>

@@ -227,7 +227,7 @@ export function PurchaseFocusPanel({
           type="button"
           disabled={submitting || !detail}
           onClick={() => void handleReceive()}
-          className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#AC0E4C] text-[14px] font-semibold text-white shadow-sm disabled:opacity-50"
+          className="rb-btn-accent flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#AC0E4C] text-[14px] font-semibold text-white shadow-sm disabled:opacity-50"
         >
           <CheckCircle2 className="h-4 w-4" />
           {submitting ? "Réception…" : "Valider la réception"}
@@ -238,7 +238,7 @@ export function PurchaseFocusPanel({
         <button
           type="button"
           onClick={onEdit}
-          className="flex h-11 w-full items-center justify-center rounded-xl border border-[#EAD4DE] bg-white text-[14px] font-semibold text-[#54112F]"
+          className="rb-btn-accent flex h-11 w-full items-center justify-center rounded-xl border border-[#EAD4DE] bg-white text-[14px] font-semibold text-[#54112F]"
         >
           Modifier le brouillon
         </button>

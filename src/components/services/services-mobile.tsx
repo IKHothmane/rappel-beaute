@@ -231,7 +231,7 @@ export function ServicesMobile({
         </label>
         <button
           type="button"
-          className="min-h-11 w-full rounded-xl bg-[#641331] font-semibold text-white"
+          className="rb-btn-accent min-h-11 w-full rounded-xl bg-[#641331] font-semibold text-white"
           onClick={() => setShowFilters(false)}
         >
           Voir les résultats ({rows.length})
@@ -344,7 +344,7 @@ export function ServicesMobile({
                       data-services-tour={tour("svc-card-edit")}
                       disabled={busy}
                       onClick={() => onEdit(s.id)}
-                      className={action}
+                      className={cn(action, "rb-btn-accent")}
                     >
                       <Pencil size={16} />
                       Modifier
@@ -397,7 +397,7 @@ export function ServicesMobile({
             </div>
             {canWrite && (
               <div className="grid gap-2">
-                <button type="button" disabled={busy} onClick={() => onEdit(selected.id)} className={action}>
+                <button type="button" disabled={busy} onClick={() => onEdit(selected.id)} className={cn(action, "rb-btn-accent")}>
                   <Pencil size={16} />
                   Modifier
                 </button>

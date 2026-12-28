@@ -114,9 +114,15 @@ export function normalizeAppPath(pathname: string): string {
   return stripped.endsWith("/") ? stripped : `${stripped}/`;
 }
 
-/** Une boîte de dialogue modale (panneau latéral, tiroir) recouvre la page, hors tutoriel lui-même. */
+/**
+ * Une saisie est en cours, hors tutoriel lui-même : boîte de dialogue modale (panneau latéral, tiroir) ou éditeur
+ * intégré à la page (`data-tutorial-pause`). La couche du tutoriel doit alors s'effacer.
+ */
 export function isModalOpen(): boolean {
-  return Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal]')).some(
+  return [
+    ...Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal]')),
+    ...Array.from(document.querySelectorAll<HTMLElement>("[data-tutorial-pause]")),
+  ].some(
     (node) => !node.closest(".driver-popover") && !node.closest("[data-rb-tutorial]") && node.getClientRects().length > 0,
   );
 }

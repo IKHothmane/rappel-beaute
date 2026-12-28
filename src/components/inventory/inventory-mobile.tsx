@@ -283,17 +283,17 @@ function LevelsMobile({
                 {canWrite && (
                   <div className="mt-3 flex gap-2 [overflow-wrap:normal]">
                     {p.stock > 0 && (
-                      <button type="button" onClick={() => onOut(p.id)} className={action}>
+                      <button type="button" onClick={() => onOut(p.id)} className={cn(action, "rb-btn-accent")}>
                         <Minus size={16} aria-hidden />
                         Sortie
                       </button>
                     )}
-                    <button type="button" onClick={() => onIn(p.id)} className={action}>
+                    <button type="button" onClick={() => onIn(p.id)} className={cn(action, "rb-btn-accent")}>
                       <Plus size={16} aria-hidden />
                       Entrée
                     </button>
                     {p.stock <= 0 && showPurchases && (
-                      <Link href="/purchases/" className={cn(action, "bg-[#641331] text-white")}>
+                      <Link href="/purchases/" className={cn(action, "rb-btn-accent bg-[#641331] text-white")}>
                         <ShoppingCart size={15} className="shrink-0 max-[359px]:hidden" aria-hidden />
                         Commander
                       </Link>
@@ -719,7 +719,7 @@ function SearchFilters({
         {children}
         <button
           type="button"
-          className="min-h-11 w-full rounded-xl bg-[#641331] font-semibold text-white"
+          className="rb-btn-accent min-h-11 w-full rounded-xl bg-[#641331] font-semibold text-white"
           onClick={() => setOpen(false)}
         >
           Voir les résultats ({results})

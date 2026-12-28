@@ -57,7 +57,7 @@ export default function ForgotPasswordPage() {
                 className="w-full rounded-lg border border-line px-3 py-2.5 text-sm outline-none focus:border-primary"
               />
             </label>
-            <button type="submit" className="btn-primary mt-6 w-full" disabled={loading}>
+            <button type="submit" className="rb-btn-accent btn-primary mt-6 w-full" disabled={loading}>
               {loading ? "Envoi…" : "Recevoir le lien"}
             </button>
           </>

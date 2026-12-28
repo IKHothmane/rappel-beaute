@@ -120,7 +120,7 @@ export function SupplierForm({ initial, submitting, onSubmit, onCancel }: Props)
         Activer immédiatement ce partenaire
       </label>
       <div className="flex flex-col gap-2 border-t border-line pt-4 sm:flex-row">
-        <Button type="button" variant="ghost" className="w-full sm:flex-1" onClick={onCancel}>
+        <Button type="button" variant="ghost" className="rb-btn-secondary w-full sm:flex-1" onClick={onCancel}>
           Annuler
         </Button>
         <Button type="submit" variant="primary" className="w-full sm:flex-1" disabled={submitting}>

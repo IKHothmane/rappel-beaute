@@ -486,7 +486,7 @@ export function PurchaseDetailView({
                 </li>
               ))}
           </ul>
-          <Button type="button" variant="primary" className="max-lg:w-full max-lg:bg-[#641331] max-lg:hover:bg-[#641331]" disabled={submitting} onClick={handleReceive}>
+          <Button type="button" variant="primary" className="max-lg:w-full" disabled={submitting} onClick={handleReceive}>
             {submitting ? "Réception…" : "Valider la réception"}
           </Button>
         </div>

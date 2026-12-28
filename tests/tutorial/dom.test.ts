@@ -316,4 +316,11 @@ describe("isModalOpen", () => {
     withDialogs();
     expect(isModalOpen()).toBe(false);
   });
+
+  it("se met aussi en retrait devant un éditeur intégré à la page, seulement s'il est affiché", () => {
+    registry["[data-tutorial-pause]"] = [el(inView)];
+    expect(isModalOpen()).toBe(true);
+    registry["[data-tutorial-pause]"] = [el(inView, { rendered: false })];
+    expect(isModalOpen()).toBe(false);
+  });
 });

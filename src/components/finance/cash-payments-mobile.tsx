@@ -323,7 +323,7 @@ export function CashPaymentsMobile({
                     type="button"
                     disabled={paying}
                     onClick={() => onCollect(p)}
-                    className={cn(action, "bg-[#641331] text-white disabled:opacity-50")}
+                    className={cn(action, "rb-btn-accent bg-[#641331] text-white disabled:opacity-50")}
                   >
                     Encaisser
                   </button>

@@ -69,7 +69,7 @@ async function createQrDetector() {
   return new mod.BarcodeDetector({ formats: ["qr_code"] });
 }
 
-const primaryButton = "inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#981C52] px-3 py-2 text-sm font-semibold text-white transition hover:bg-[#7d1643] disabled:opacity-50";
+const primaryButton = "rb-btn-accent inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#981C52] px-3 py-2 text-sm font-semibold text-white transition hover:bg-[#7d1643] disabled:opacity-50";
 
 export function LoyaltyScanPage({
   onIdentified,
@@ -200,7 +200,7 @@ export function LoyaltyScanPage({
         <div className="mt-4 space-y-3">
           <p role="status" className="text-sm text-[#765E6B]">Placez le QR de la carte devant la caméra.</p>
           <video ref={videoRef} className="aspect-video w-full rounded-xl bg-black object-cover" muted playsInline autoPlay />
-          <button type="button" onClick={() => setCameraOn(false)} className="min-h-11 w-full rounded-xl border border-[#E7B9CD] text-sm font-semibold text-[#981C52]">
+          <button type="button" onClick={() => setCameraOn(false)} className="rb-btn-secondary min-h-11 w-full rounded-xl border border-[#E7B9CD] text-sm font-semibold text-[#981C52]">
             Fermer la caméra
           </button>
         </div>
@@ -243,7 +243,7 @@ export function LoyaltyScanPage({
             <Plus size={18} aria-hidden />
             {state.kind === "confirming" ? "Confirmation…" : "Confirmer +1 passage"}
           </button>
-          <button type="button" disabled={state.kind === "confirming"} onClick={() => setState({ kind: "idle" })} className="min-h-11 w-full rounded-xl border border-[#E7B9CD] text-sm font-semibold text-[#981C52] disabled:opacity-50">
+          <button type="button" disabled={state.kind === "confirming"} onClick={() => setState({ kind: "idle" })} className="rb-btn-secondary min-h-11 w-full rounded-xl border border-[#E7B9CD] text-sm font-semibold text-[#981C52] disabled:opacity-50">
             Annuler
           </button>
         </div>

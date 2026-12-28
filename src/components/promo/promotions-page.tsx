@@ -820,7 +820,7 @@ function PromoForm({
             onClick={() => setUsageOnce(true)}
             className={cn(
               "rounded-xl px-3 py-2.5 text-[14px] font-semibold transition-all duration-200",
-              usageOnce ? "bg-[#981C52] text-white shadow-sm" : "bg-[#FAF4F7] text-[#765E6B] hover:bg-[#F4E5EC]",
+              usageOnce ? "rb-btn-selected bg-[#981C52] text-white shadow-sm" : "bg-[#FAF4F7] text-[#765E6B] hover:bg-[#F4E5EC]",
             )}
           >
             Une seule fois
@@ -830,7 +830,7 @@ function PromoForm({
             onClick={() => setUsageOnce(false)}
             className={cn(
               "rounded-xl px-3 py-2.5 text-[14px] font-semibold transition-all duration-200",
-              !usageOnce ? "bg-[#981C52] text-white shadow-sm" : "bg-[#FAF4F7] text-[#765E6B] hover:bg-[#F4E5EC]",
+              !usageOnce ? "rb-btn-selected bg-[#981C52] text-white shadow-sm" : "bg-[#FAF4F7] text-[#765E6B] hover:bg-[#F4E5EC]",
             )}
           >
             Plusieurs fois
@@ -846,7 +846,7 @@ function PromoForm({
         <button
           type="button"
           onClick={onCancel}
-          className="h-12 rounded-xl border border-[#EADDE4] bg-white px-4 text-[14px] font-semibold text-[#69515E] transition hover:bg-[#FAF0F5]"
+          className="rb-btn-secondary h-12 rounded-xl border border-[#EADDE4] bg-white px-4 text-[14px] font-semibold text-[#69515E] transition hover:bg-[#FAF0F5]"
         >
           Annuler
         </button>

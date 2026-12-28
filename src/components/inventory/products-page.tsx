@@ -921,7 +921,7 @@ function StockMoveForm({
         {[1,5,10].map(n=><button key={n} type="button" disabled={submitting || (mode==="OUT" && n>stock)} aria-pressed={Number(quantity)===n} onClick={()=>setQuantity(String(n))} className="h-11 flex-1 rounded-xl border border-[#eadde4] font-semibold text-[#641331] aria-pressed:bg-[#641331] aria-pressed:text-white disabled:opacity-40">{n}</button>)}
       </div>
       <div className="flex gap-2">
-        <Button type="button" variant="ghost" className="flex-1" onClick={onCancel}>
+        <Button type="button" variant="ghost" className="rb-btn-secondary flex-1" onClick={onCancel}>
           Annuler
         </Button>
         <Button type="submit" variant="primary" className="flex-1" disabled={submitting || (mobile && invalid)}>
@@ -944,6 +944,7 @@ function FilterPill({
   return (
     <button
       type="button"
+      aria-pressed={active}
       onClick={onClick}
       className={cn(
         "inline-flex shrink-0 whitespace-nowrap rounded-full px-4 py-1.5 text-[13px] font-semibold",

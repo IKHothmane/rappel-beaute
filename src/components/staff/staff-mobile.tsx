@@ -241,7 +241,7 @@ export function StaffMobile({
               </button>
               <div className="mt-3 flex gap-2">
                 {canWrite && (
-                  <button type="button" onClick={() => onEdit(s.id)} className={action}>
+                  <button type="button" onClick={() => onEdit(s.id)} className={cn(action, "rb-btn-accent")}>
                     <Pencil size={16} aria-hidden />
                     Modifier
                   </button>
@@ -316,7 +316,7 @@ export function StaffMobile({
                   setOpenId(null);
                   onEdit(open.id);
                 }}
-                className={cn(action, "w-full bg-[#641331] text-white")}
+                className={cn(action, "rb-btn-accent w-full bg-[#641331] text-white")}
               >
                 <Pencil size={16} aria-hidden />
                 Modifier

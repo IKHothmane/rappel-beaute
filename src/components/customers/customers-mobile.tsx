@@ -243,7 +243,7 @@ export function CustomersMobile(props: CustomersMobileProps) {
         {!loading && loadFailed && (
           <div role="alert" className="rb-mobile-card flex flex-col items-center gap-2 p-5 text-center text-sm">
             <p>Impossible de charger les clientes.</p>
-            <button type="button" className="min-h-11 rounded-xl bg-[#641331] px-4 font-semibold text-white" onClick={onRetry}>
+            <button type="button" className="rb-btn-accent min-h-11 rounded-xl bg-[#641331] px-4 font-semibold text-white" onClick={onRetry}>
               Réessayer
             </button>
           </div>
@@ -301,7 +301,7 @@ export function CustomersMobile(props: CustomersMobileProps) {
                       type="button"
                       onClick={() => onEdit(c.id)}
                       aria-label={"Modifier " + name}
-                      className="grid size-11 shrink-0 place-items-center rounded-full text-[#79183f] active:bg-[#f9ebf1]"
+                      className="rb-icon-accent grid size-11 shrink-0 place-items-center rounded-full text-[#79183f] active:bg-[#f9ebf1]"
                     >
                       <Pencil size={17} aria-hidden />
                     </button>
@@ -326,7 +326,7 @@ export function CustomersMobile(props: CustomersMobileProps) {
                     <Link
                       prefetch={false}
                       href={"/agenda/?action=new&customerId=" + id}
-                      className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#641331] px-2 text-sm font-semibold text-white active:bg-[#470e26]"
+                      className="rb-btn-accent inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#641331] px-2 text-sm font-semibold text-white active:bg-[#470e26]"
                     >
                       <CalendarPlus size={17} aria-hidden />
                       RDV

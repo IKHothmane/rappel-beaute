@@ -6,7 +6,7 @@ type MoreLink = { href: string; label: string; planKey?: string };
 // Les modules masqués (commissions, campagnes, réactivation, cartes cadeaux) renvoient vers l’accueil : ils ne
 // sont pas proposés ici, comme dans la barre latérale.
 /** Entrée réservée au propriétaire : sa progression n'existe pas pour les autres rôles. */
-const OWNER_ONLY_HREFS = new Set(["/onboarding/", "/settings/subscription/"]);
+const OWNER_ONLY_HREFS = new Set(["/onboarding/"]);
 
 const GROUPS: { title: string; links: MoreLink[] }[] = [
   {
@@ -48,7 +48,6 @@ const GROUPS: { title: string; links: MoreLink[] }[] = [
       { href: "/ai/", label: "Assistant" },
       { href: "/notifications/", label: "Notifications" },
       { href: "/support/", label: "Aide & Support" },
-      { href: "/settings/subscription/", label: "Abonnement" },
       { href: "/settings/", label: "Paramètres" },
       { href: "/settings/users/", label: "Utilisateurs" },
       { href: "/onboarding/", label: "Configuration de l’institut" },
@@ -75,7 +74,7 @@ export function tenantMenuGroups(role: AppRole, orgSlug: string, salon3dOk: bool
   })).filter((g) => g.links.length > 0);
   const ordered = permitted.flatMap((group) => group.links);
   const dailyKeys = ["/agenda/", "/customers/", "/cash-register/", "/inventory/", "/services/", "/staff/"];
-  const pilotKeys = ["/loyalty/", "/analytics/", "/settings/subscription/", "/settings/"];
+  const pilotKeys = ["/loyalty/", "/analytics/", "/settings/"];
   const select = (keys: string[]) => keys.flatMap((href) => ordered.filter((link) => link.href === href));
   const top = [
     { title: "Gestion quotidienne", links: select(dailyKeys) },

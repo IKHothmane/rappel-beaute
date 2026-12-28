@@ -317,7 +317,7 @@ export function AppointmentDetails({
           <button
             type="button"
             onClick={() => onStatusChange("ARRIVED")}
-            className="flex items-center justify-center gap-1 rounded-lg bg-[#FBF4F6] py-2.5 text-sm font-semibold text-ink hover:bg-[#F0DDE9]"
+            className="rb-btn-accent flex items-center justify-center gap-1 rounded-lg bg-[#FBF4F6] py-2.5 text-sm font-semibold text-ink hover:bg-[#F0DDE9]"
           >
             <CheckCheck size={16} />
             Marquer présente
@@ -326,7 +326,7 @@ export function AppointmentDetails({
           <button
             type="button"
             onClick={() => onStatusChange("IN_PROGRESS")}
-            className="flex items-center justify-center gap-1 rounded-lg bg-[#FBF4F6] py-2.5 text-sm font-semibold text-ink hover:bg-[#F0DDE9]"
+            className="rb-btn-accent flex items-center justify-center gap-1 rounded-lg bg-[#FBF4F6] py-2.5 text-sm font-semibold text-ink hover:bg-[#F0DDE9]"
           >
             <CheckCheck size={16} />
             Commencer
@@ -335,7 +335,7 @@ export function AppointmentDetails({
           <button
             type="button"
             onClick={() => onStatusChange("CONFIRMED")}
-            className="flex items-center justify-center gap-1 rounded-lg bg-[#FBF4F6] py-2.5 text-sm font-semibold text-primary disabled:opacity-50"
+            className="rb-btn-accent flex items-center justify-center gap-1 rounded-lg bg-[#FBF4F6] py-2.5 text-sm font-semibold text-primary disabled:opacity-50"
           >
             Confirmer
           </button>
@@ -349,7 +349,7 @@ export function AppointmentDetails({
         ) : (
           <Link
             href={`/cash-register/?appointmentId=${appointment.id}`}
-            className={cn("flex items-center justify-center gap-1 rounded-lg bg-[#FBF4F6] py-2.5 text-sm font-semibold text-ink hover:bg-[#F0DDE9]", !canAccessNav(user.role, "cash-register") && "max-lg:hidden")}
+            className={cn("rb-btn-accent flex items-center justify-center gap-1 rounded-lg bg-[#FBF4F6] py-2.5 text-sm font-semibold text-ink hover:bg-[#F0DDE9]", !canAccessNav(user.role, "cash-register") && "max-lg:hidden")}
           >
             <Wallet size={16} />
             {appointment.paymentState === "partial"
@@ -361,7 +361,7 @@ export function AppointmentDetails({
           <button
             type="button"
             onClick={() => onStatusChange("COMPLETED")}
-            className="col-span-2 flex items-center justify-center gap-1 rounded-lg bg-primary py-3 text-sm font-semibold text-white shadow-sm hover:bg-primary-dark"
+            className="rb-btn-accent col-span-2 flex items-center justify-center gap-1 rounded-lg bg-primary py-3 text-sm font-semibold text-white shadow-sm hover:bg-primary-dark"
           >
             <CheckCheck size={16} />
             Terminer la prestation
@@ -371,7 +371,7 @@ export function AppointmentDetails({
           type="button"
           onClick={onEdit}
           className={cn(
-            "flex items-center justify-center gap-1 rounded-lg bg-[#FBF4F6] py-2 text-sm font-semibold text-ink/70 hover:text-ink max-lg:min-h-11",
+            "rb-btn-accent flex items-center justify-center gap-1 rounded-lg bg-[#FBF4F6] py-2 text-sm font-semibold text-ink/70 hover:text-ink max-lg:min-h-11",
             splitCancel && "max-lg:col-span-2",
           )}
         >
@@ -566,7 +566,7 @@ export function AppointmentDetails({
               selectedProductIds.size >= productOptions.length
             }
             onClick={() => setConsoLines((prev) => [...prev, { productId: "", quantity: 1 }])}
-            className="h-10 rounded-xl border border-dashed border-primary/40 bg-white text-sm font-semibold text-primary disabled:opacity-40"
+            className="rb-btn-accent h-10 rounded-xl border border-dashed border-primary/40 bg-white text-sm font-semibold text-primary disabled:opacity-40"
           >
             + Ajouter un produit
           </button>
@@ -574,7 +574,7 @@ export function AppointmentDetails({
             type="button"
             disabled={busy || stockBusy || !canDeductStock}
             onClick={() => void deductStock()}
-            className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[#FFF1F6] text-sm font-semibold text-primary disabled:opacity-40"
+            className="rb-btn-accent flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[#FFF1F6] text-sm font-semibold text-primary disabled:opacity-40"
           >
             <PackageMinus size={15} />
             {stockBusy ? "Déduction…" : "Déduire du stock"}
@@ -683,7 +683,7 @@ export function AppointmentDetails({
               <button
                 type="submit"
                 disabled={busy || !promoCode.trim()}
-                className="h-10 shrink-0 rounded-xl bg-primary px-4 text-sm font-semibold text-white disabled:opacity-50 max-lg:h-11"
+                className="rb-btn-accent h-10 shrink-0 rounded-xl bg-primary px-4 text-sm font-semibold text-white disabled:opacity-50 max-lg:h-11"
               >
                 Appliquer
               </button>

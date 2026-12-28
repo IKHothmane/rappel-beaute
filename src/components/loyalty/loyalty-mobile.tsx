@@ -241,7 +241,7 @@ export function LoyaltyMobileClients({
 
               <div className="mt-3 flex gap-2">
                 {canAddVisit && (
-                  <button type="button" onClick={() => onAddVisit(row.customerId)} className={`${action} !flex-[1.6]`}>
+                  <button type="button" onClick={() => onAddVisit(row.customerId)} className={`rb-btn-accent ${action} !flex-[1.6]`}>
                     <Plus size={16} aria-hidden />
                     Passage
                     <span className="sr-only"> pour {row.name}</span>

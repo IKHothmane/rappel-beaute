@@ -432,7 +432,7 @@ export function AgendaMobile({
               <div className="flex gap-2">
                 <button
                   type="button"
-                  className="min-h-11 rounded-lg bg-primary px-3 py-1 text-xs font-semibold text-white"
+                  className="rb-btn-accent min-h-11 rounded-lg bg-primary px-3 py-1 text-xs font-semibold text-white"
                   onClick={() => {
                     const [h, m] = lateSlot.split(":").map(Number);
                     const start = atHour(date, h, m);
@@ -674,7 +674,7 @@ function MobileAptRow({
               ) : canCash ? (
                 <Link
                   href={`/cash-register/?appointmentId=${apt.id}`}
-                  className="flex h-11 items-center justify-center gap-1.5 rounded-lg bg-primary text-[11px] font-bold text-white"
+                  className="rb-btn-accent flex h-11 items-center justify-center gap-1.5 rounded-lg bg-primary text-[11px] font-bold text-white"
                 >
                   <Wallet size={16} />
                   {apt.paymentState === "partial" ? "Encaisser le reste" : "Encaisser"}

@@ -139,7 +139,7 @@ export function NotificationsMobile({ vm }: { vm: NotificationsViewModel }) {
                     </h3>
                     <p className="mt-1 text-[13px] text-[#725d68]">{item.message}</p>
                     <div className="mt-3 flex gap-2 [overflow-wrap:normal]">
-                      <button type="button" onClick={() => vm.onOpen(item)} className={cn(action, "bg-[#641331] text-white")}>
+                      <button type="button" onClick={() => vm.onOpen(item)} className={cn(action, "rb-btn-accent bg-[#641331] text-white")}>
                         {primaryActionLabel(item)}
                       </button>
                       <button type="button" onClick={() => vm.onMarkRead(item)} className={action}>

@@ -92,6 +92,7 @@ import {
   type PlanningView,
 } from "@/components/planning/planning-helpers";
 import { PlanningMobile } from "@/components/planning/planning-mobile";
+import { PlanningMobileEditor } from "@/components/planning/planning-mobile-editor";
 
 const TUTORIAL_PANEL_NOTE = "Mode tutoriel : aucune donnée ne sera enregistrée.";
 
@@ -185,6 +186,8 @@ export function PlanningPageView({ demo = null }: { demo?: TourDemo | null } = {
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [hoursOpen, setHoursOpen] = useState(false);
   const [weekDraft, setWeekDraft] = useState<StaffScheduleSlot[]>([]);
+  // Sur mobile, « Gérer » ouvre l’édition dans la carte de l’employée.
+  const [mobileEditId, setMobileEditId] = useState<string | null>(null);
   const [hoursDraft, setHoursDraft] = useState<
     { day: number; open: boolean; start: string; end: string }[]
   >([]);
@@ -456,14 +459,46 @@ export function PlanningPageView({ demo = null }: { demo?: TourDemo | null } = {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [demo]);
 
-  async function saveSchedule() {
-    if (tutorialMode || !selected) return;
+  function toggleMobileEditor(person: StaffAgendaContext, date: Date) {
+    if (mobileEditId === person.id) {
+      setMobileEditId(null);
+      return;
+    }
+    selectStaffDay(person.id, date);
+    setWeekDraft(schedulesForEditor(person));
+    setMobileEditId(person.id);
+  }
+
+  function newLeave(staffId: string) {
+    setLeaveStaff(staffId);
+    setEditingLeaveId(null);
+    setLeaveReason("");
+    setLeaveOpen(true);
+  }
+
+  function newOvertime(staffId: string) {
+    setOtStaff(staffId);
+    setEditingOtId(null);
+    setOtReason("");
+    setExtraOpen("overtime");
+  }
+
+  function newReplacement(staffId: string) {
+    setRepAbsent(staffId);
+    setEditingRepId(null);
+    setRepReason("");
+    setExtraOpen("replacement");
+  }
+
+  // `person` est explicite pour la carte mobile : le filtre peut changer l’employée sélectionnée pendant la saisie.
+  async function saveSchedule(person: StaffAgendaContext | null = selected) {
+    if (tutorialMode || !person) return;
     if (weekDraft.some((d) => d.active && d.startTime >= d.endTime)) {
       toast("L’heure de fin doit être après l’heure de début.", "error");
       return;
     }
     setSavingSchedule(true);
-    const result = await updateStaffSchedule(selected.id, {
+    const result = await updateStaffSchedule(person.id, {
       schedules: weekDraft
         .filter((item) => item.active)
         .map((item) => ({
@@ -472,7 +507,7 @@ export function PlanningPageView({ demo = null }: { demo?: TourDemo | null } = {
           endTime: toHHMM(item.endTime),
           active: true,
         })),
-      breaks: breaksForEditor(selected),
+      breaks: breaksForEditor(person),
     });
     setSavingSchedule(false);
     if (!result.ok) {
@@ -482,6 +517,7 @@ export function PlanningPageView({ demo = null }: { demo?: TourDemo | null } = {
     toast("Horaires enregistrés.", "success");
     notifyTutorialRefresh();
     setScheduleOpen(false);
+    setMobileEditId((current) => (current === person.id ? null : current));
     await refresh();
   }
 
@@ -699,10 +735,33 @@ export function PlanningPageView({ demo = null }: { demo?: TourDemo | null } = {
         weekDates={weekDates}
         anchor={anchor}
         onDayChange={setAnchor}
-        onOpenStaff={(id, date) => {
-          selectStaffDay(id, date);
-          document.getElementById("planning-staff")?.scrollIntoView({ behavior: "smooth", block: "start" });
-        }}
+        editingId={mobileEditId}
+        onToggleEdit={toggleMobileEditor}
+        renderEditor={(person) => (
+          <PlanningMobileEditor
+            personId={person.id}
+            draft={weekDraft}
+            setDraft={setWeekDraft}
+            saving={savingSchedule}
+            readOnly={tutorialMode}
+            onSave={() => void saveSchedule(person)}
+            onCancel={() => setMobileEditId(null)}
+            leaves={upcomingLeaves.filter((leave) => leave.staff.id === person.id)}
+            onAddLeave={() => newLeave(person.id)}
+            onEditLeave={(leave) => beginEditLeave({ ...leave, staffId: person.id })}
+            onRemoveLeave={(leaveId) => void removeLeave(person.id, leaveId)}
+            overtimes={overtimes.filter((item) => item.staffId === person.id)}
+            onAddOvertime={() => newOvertime(person.id)}
+            onEditOvertime={beginEditOvertime}
+            onRemoveOvertime={(id) => void removeOvertime(id)}
+            replacements={replacements.filter(
+              (item) => item.active && (item.absentStaffId === person.id || item.substituteStaffId === person.id),
+            )}
+            onAddReplacement={() => newReplacement(person.id)}
+            onEditReplacement={beginEditReplacement}
+            onRemoveReplacement={(id) => void removeReplacement(id)}
+          />
+        )}
       />
 
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4 rb-metric-row max-lg:!hidden lg:!mt-0" data-staff-tour="pl-kpis">
@@ -1217,7 +1276,8 @@ export function PlanningPageView({ demo = null }: { demo?: TourDemo | null } = {
         <div className="space-y-6 xl:col-span-4">
           {selected ? (
             <>
-              <Card id="planning-staff" className="scroll-mt-20 space-y-4">
+              {/* Sur mobile, cette fiche est la carte de l’employée en cours de modification (voir PlanningMobile). */}
+              <Card id="planning-staff" className="scroll-mt-20 space-y-4 max-lg:hidden">
                 <div className="flex items-center justify-between gap-3 border-b border-[#f0dce5] pb-4">
                   <div className="flex min-w-0 items-center gap-3">
                     <div
@@ -1324,7 +1384,7 @@ export function PlanningPageView({ demo = null }: { demo?: TourDemo | null } = {
                     onClick={openScheduleEditor}
                     data-tour="staff-schedule-edit"
                     data-staff-tour="pl-edit"
-                    className="mt-3 w-full rounded-xl bg-[#a9004e] px-3 py-2.5 text-xs font-bold text-white shadow-sm"
+                    className="rb-btn-accent mt-3 w-full rounded-xl bg-[#a9004e] px-3 py-2.5 text-xs font-bold text-white shadow-sm"
                   >
                     Modifier les horaires
                   </button>
@@ -1335,12 +1395,7 @@ export function PlanningPageView({ demo = null }: { demo?: TourDemo | null } = {
                     <h4 className="font-serif text-sm font-bold text-[#54112f]">Congés &amp; absences</h4>
                     <button
                       type="button"
-                      onClick={() => {
-                        setLeaveStaff(selected.id);
-                        setEditingLeaveId(null);
-                        setLeaveReason("");
-                        setLeaveOpen(true);
-                      }}
+                      onClick={() => newLeave(selected.id)}
                       className="text-[11px] font-bold text-[#a7084b] hover:underline"
                     >
                       + Ajouter
@@ -1378,24 +1433,14 @@ export function PlanningPageView({ demo = null }: { demo?: TourDemo | null } = {
                     <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
-                        onClick={() => {
-                          setOtStaff(selected.id);
-                          setEditingOtId(null);
-                          setOtReason("");
-                          setExtraOpen("overtime");
-                        }}
+                        onClick={() => newOvertime(selected.id)}
                         className="text-[11px] font-bold text-[#a7084b] hover:underline"
                       >
                         + HS
                       </button>
                       <button
                         type="button"
-                        onClick={() => {
-                          setRepAbsent(selected.id);
-                          setEditingRepId(null);
-                          setRepReason("");
-                          setExtraOpen("replacement");
-                        }}
+                        onClick={() => newReplacement(selected.id)}
                         className="text-[11px] font-bold text-[#a7084b] hover:underline"
                       >
                         + Remplacement
@@ -1449,7 +1494,7 @@ export function PlanningPageView({ demo = null }: { demo?: TourDemo | null } = {
                                     type="button"
                                     aria-label="Modifier les heures supplémentaires"
                                     onClick={() => beginEditOvertime(item)}
-                                    className="rounded-lg p-1.5 text-[#947c89] hover:bg-white"
+                                    className="rb-icon-accent rounded-lg p-1.5 text-[#947c89] hover:bg-white"
                                   >
                                     <Pencil size={13} />
                                   </button>
@@ -1501,7 +1546,7 @@ export function PlanningPageView({ demo = null }: { demo?: TourDemo | null } = {
                                     type="button"
                                     aria-label="Modifier le remplacement"
                                     onClick={() => beginEditReplacement(item)}
-                                    className="rounded-lg p-1.5 text-[#947c89] hover:bg-white"
+                                    className="rb-icon-accent rounded-lg p-1.5 text-[#947c89] hover:bg-white"
                                   >
                                     <Pencil size={13} />
                                   </button>
@@ -1526,7 +1571,7 @@ export function PlanningPageView({ demo = null }: { demo?: TourDemo | null } = {
             </>
           ) : null}
 
-          <Card className="space-y-4">
+          <Card className="space-y-4 max-lg:!mt-0">
             <div className="flex items-center justify-between gap-3 border-b border-[#f0dce5] pb-3" data-tour="staff-opening-hours" data-staff-tour="pl-opening">
               <div className="flex items-center gap-3">
                 <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#fce7f1] text-[#a7084b]">
@@ -1542,7 +1587,7 @@ export function PlanningPageView({ demo = null }: { demo?: TourDemo | null } = {
               <button
                 type="button"
                 onClick={openHoursEditor}
-                className="rounded-xl border border-[#edcfdb] bg-white px-3 py-2 text-[11px] font-bold text-[#831d4a] hover:bg-[#fff7fa] max-lg:shrink-0"
+                className="rb-btn-accent rounded-xl border border-[#edcfdb] bg-white px-3 py-2 text-[11px] font-bold text-[#831d4a] hover:bg-[#fff7fa] max-lg:shrink-0"
               >
                 Modifier
               </button>
@@ -1619,7 +1664,7 @@ export function PlanningPageView({ demo = null }: { demo?: TourDemo | null } = {
                           </div>
                           {leave.status !== "CANCELLED" ? (
                             <span className="flex shrink-0 gap-1">
-                              <button type="button" aria-label="Modifier l’absence" onClick={() => beginEditLeave(leave)} className="rounded-lg p-1.5 text-[#947c89] hover:bg-[#fff0f5]">
+                              <button type="button" aria-label="Modifier l’absence" onClick={() => beginEditLeave(leave)} className="rb-icon-accent rounded-lg p-1.5 text-[#947c89] hover:bg-[#fff0f5]">
                                 <Pencil size={13} />
                               </button>
                               <button type="button" aria-label="Supprimer l’absence" onClick={() => void removeLeave(leave.staffId, leave.id)} className="rounded-lg p-1.5 text-[#947c89] hover:bg-rose-50 hover:text-rose-600">
@@ -1655,7 +1700,7 @@ export function PlanningPageView({ demo = null }: { demo?: TourDemo | null } = {
                           {item.reason ? <p className="mt-1 text-[11px] text-[#947c89]">{item.reason}</p> : null}
                         </div>
                         <span className="flex shrink-0 gap-1">
-                          <button type="button" aria-label="Modifier les heures supplémentaires" onClick={() => beginEditOvertime(item)} className="rounded-lg p-1.5 text-[#947c89] hover:bg-white">
+                          <button type="button" aria-label="Modifier les heures supplémentaires" onClick={() => beginEditOvertime(item)} className="rb-icon-accent rounded-lg p-1.5 text-[#947c89] hover:bg-white">
                             <Pencil size={13} />
                           </button>
                           <button type="button" aria-label="Supprimer les heures supplémentaires" onClick={() => void removeOvertime(item.id)} className="rounded-lg p-1.5 text-[#947c89] hover:bg-rose-50 hover:text-rose-600">
@@ -1688,7 +1733,7 @@ export function PlanningPageView({ demo = null }: { demo?: TourDemo | null } = {
                         </div>
                         {item.active ? (
                           <span className="flex shrink-0 gap-1">
-                            <button type="button" aria-label="Modifier le remplacement" onClick={() => beginEditReplacement(item)} className="rounded-lg p-1.5 text-[#947c89] hover:bg-white">
+                            <button type="button" aria-label="Modifier le remplacement" onClick={() => beginEditReplacement(item)} className="rb-icon-accent rounded-lg p-1.5 text-[#947c89] hover:bg-white">
                               <Pencil size={13} />
                             </button>
                             <button type="button" aria-label="Supprimer le remplacement" onClick={() => void removeReplacement(item.id)} className="rounded-lg p-1.5 text-[#947c89] hover:bg-rose-50 hover:text-rose-600">
@@ -1755,7 +1800,7 @@ export function PlanningPageView({ demo = null }: { demo?: TourDemo | null } = {
                 setLeaveOpen(false);
                 setEditingLeaveId(null);
               }}
-              className="h-11 rounded-xl border border-[#E8D4DE] px-5 text-sm font-semibold text-[#654254] transition hover:bg-[#F8F0F4]"
+              className="rb-btn-secondary h-11 rounded-xl border border-[#E8D4DE] px-5 text-sm font-semibold text-[#654254] transition hover:bg-[#F8F0F4]"
             >
               Annuler
             </button>
@@ -1764,7 +1809,7 @@ export function PlanningPageView({ demo = null }: { demo?: TourDemo | null } = {
               disabled={tutorialMode || !leaveStaff || !leaveStart || !leaveEnd}
               data-staff-tour="lv-save"
               onClick={() => void addLeave()}
-              className="inline-flex h-11 items-center justify-center rounded-xl bg-[#75133D] px-5 text-sm font-semibold text-white shadow-md transition hover:bg-[#5c0f30] disabled:opacity-60"
+              className="rb-btn-accent inline-flex h-11 items-center justify-center rounded-xl bg-[#75133D] px-5 text-sm font-semibold text-white shadow-md transition hover:bg-[#5c0f30] disabled:opacity-60"
             >
               Enregistrer
             </button>
@@ -1820,7 +1865,7 @@ export function PlanningPageView({ demo = null }: { demo?: TourDemo | null } = {
                 setExtraOpen(null);
                 setEditingOtId(null);
               }}
-              className="h-11 rounded-xl border border-[#E8D4DE] px-5 text-sm font-semibold text-[#654254] transition hover:bg-[#F8F0F4]"
+              className="rb-btn-secondary h-11 rounded-xl border border-[#E8D4DE] px-5 text-sm font-semibold text-[#654254] transition hover:bg-[#F8F0F4]"
             >
               Annuler
             </button>
@@ -1829,7 +1874,7 @@ export function PlanningPageView({ demo = null }: { demo?: TourDemo | null } = {
               disabled={tutorialMode || !otStaff || !otStart || !otEnd}
               data-staff-tour="ot-save"
               onClick={() => void addOt()}
-              className="inline-flex h-11 items-center justify-center rounded-xl bg-[#75133D] px-5 text-sm font-semibold text-white shadow-md transition hover:bg-[#5c0f30] disabled:opacity-60"
+              className="rb-btn-accent inline-flex h-11 items-center justify-center rounded-xl bg-[#75133D] px-5 text-sm font-semibold text-white shadow-md transition hover:bg-[#5c0f30] disabled:opacity-60"
             >
               {editingOtId ? "Enregistrer" : "Ajouter"}
             </button>
@@ -1876,7 +1921,7 @@ export function PlanningPageView({ demo = null }: { demo?: TourDemo | null } = {
                 setExtraOpen(null);
                 setEditingRepId(null);
               }}
-              className="h-11 rounded-xl border border-[#E8D4DE] px-5 text-sm font-semibold text-[#654254] transition hover:bg-[#F8F0F4]"
+              className="rb-btn-secondary h-11 rounded-xl border border-[#E8D4DE] px-5 text-sm font-semibold text-[#654254] transition hover:bg-[#F8F0F4]"
             >
               Annuler
             </button>
@@ -1885,7 +1930,7 @@ export function PlanningPageView({ demo = null }: { demo?: TourDemo | null } = {
               disabled={tutorialMode || !repAbsent || !repSub || !repStart || !repEnd}
               data-staff-tour="rp-save"
               onClick={() => void addRep()}
-              className="inline-flex h-11 items-center justify-center rounded-xl bg-[#75133D] px-5 text-sm font-semibold text-white shadow-md transition hover:bg-[#5c0f30] disabled:opacity-60"
+              className="rb-btn-accent inline-flex h-11 items-center justify-center rounded-xl bg-[#75133D] px-5 text-sm font-semibold text-white shadow-md transition hover:bg-[#5c0f30] disabled:opacity-60"
             >
               {editingRepId ? "Enregistrer" : "Ajouter"}
             </button>
@@ -1933,7 +1978,7 @@ export function PlanningPageView({ demo = null }: { demo?: TourDemo | null } = {
             <button
               type="button"
               onClick={() => setScheduleOpen(false)}
-              className="h-11 rounded-xl border border-[#E8D4DE] px-5 text-sm font-semibold text-[#654254] transition hover:bg-[#F8F0F4]"
+              className="rb-btn-secondary h-11 rounded-xl border border-[#E8D4DE] px-5 text-sm font-semibold text-[#654254] transition hover:bg-[#F8F0F4]"
             >
               Annuler
             </button>
@@ -1942,7 +1987,7 @@ export function PlanningPageView({ demo = null }: { demo?: TourDemo | null } = {
               disabled={savingSchedule || tutorialMode}
               data-staff-tour="sch-save"
               onClick={() => void saveSchedule()}
-              className="inline-flex h-11 items-center justify-center rounded-xl bg-[#75133D] px-5 text-sm font-semibold text-white shadow-md transition hover:bg-[#5c0f30] disabled:opacity-60"
+              className="rb-btn-accent inline-flex h-11 items-center justify-center rounded-xl bg-[#75133D] px-5 text-sm font-semibold text-white shadow-md transition hover:bg-[#5c0f30] disabled:opacity-60"
             >
               {savingSchedule ? "Enregistrement…" : "Enregistrer"}
             </button>
@@ -2021,7 +2066,7 @@ export function PlanningPageView({ demo = null }: { demo?: TourDemo | null } = {
             <button
               type="button"
               onClick={() => setHoursOpen(false)}
-              className="h-11 rounded-xl border border-[#E8D4DE] px-5 text-sm font-semibold text-[#654254] transition hover:bg-[#F8F0F4]"
+              className="rb-btn-secondary h-11 rounded-xl border border-[#E8D4DE] px-5 text-sm font-semibold text-[#654254] transition hover:bg-[#F8F0F4]"
             >
               Annuler
             </button>
@@ -2030,7 +2075,7 @@ export function PlanningPageView({ demo = null }: { demo?: TourDemo | null } = {
               disabled={savingSchedule || tutorialMode}
               data-staff-tour="oh-save"
               onClick={() => void saveOpeningHours()}
-              className="inline-flex h-11 items-center justify-center rounded-xl bg-[#75133D] px-5 text-sm font-semibold text-white shadow-md transition hover:bg-[#5c0f30] disabled:opacity-60"
+              className="rb-btn-accent inline-flex h-11 items-center justify-center rounded-xl bg-[#75133D] px-5 text-sm font-semibold text-white shadow-md transition hover:bg-[#5c0f30] disabled:opacity-60"
             >
               {savingSchedule ? "Enregistrement…" : "Enregistrer"}
             </button>

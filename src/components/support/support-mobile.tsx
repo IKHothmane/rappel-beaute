@@ -96,7 +96,7 @@ export function SupportMobile({ vm }: { vm: SupportViewModel }) {
       </section>
 
       {vm.canWrite && (
-        <button type="button" onClick={() => vm.onOpenModal("bug")} aria-haspopup="dialog" className={cn(action, "w-full flex-none")}>
+        <button type="button" onClick={() => vm.onOpenModal("bug")} aria-haspopup="dialog" className={cn(action, "rb-btn-accent w-full flex-none")}>
           <Bug size={16} aria-hidden />
           Signaler un bug
         </button>
@@ -213,7 +213,7 @@ export function SupportMobile({ vm }: { vm: SupportViewModel }) {
                 type="submit"
                 disabled={vm.sending || !vm.reply.trim()}
                 aria-label="Envoyer"
-                className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#641331] text-white disabled:opacity-40"
+                className="rb-btn-accent grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#641331] text-white disabled:opacity-40"
               >
                 <Send size={18} aria-hidden />
               </button>

@@ -50,7 +50,7 @@ export function AiAssistantMobile(props: AiAssistantMobileProps) {
           <h1 className="font-semibold">Assistant IA</h1>
           <p className="mt-1 text-sm text-[#725d68] [overflow-wrap:anywhere]">{orgName || "Votre institut"}</p>
         </div>
-        <button type="button" onClick={onNewChat} disabled={busy} className={cn(action, "flex-none px-3 disabled:opacity-50")}>
+        <button type="button" onClick={onNewChat} disabled={busy} className={cn(action, "rb-btn-accent flex-none px-3 disabled:opacity-50")}>
           <Plus size={16} aria-hidden />
           Nouveau<span className="sr-only"> : nouvelle conversation</span>
         </button>
@@ -59,7 +59,7 @@ export function AiAssistantMobile(props: AiAssistantMobileProps) {
       {quotaBlocked ? (
         <div className="rounded-2xl border border-[#efdee6] bg-white p-3 text-sm">
           <p>L’assistant n’est pas inclus dans le forfait STARTER. Passez à Institut ou Premium.</p>
-          <Link href="/settings/subscription/" className={cn(action, "mt-2 w-full")}>
+          <Link href="/settings/#abonnement" className={cn(action, "mt-2 w-full")}>
             Voir l’abonnement
           </Link>
         </div>
@@ -142,9 +142,9 @@ export function AiAssistantMobile(props: AiAssistantMobileProps) {
           ) : null}
         </section>
       )}
-      <div ref={endRef} className="scroll-mb-[220px]" />
+      <div ref={endRef} className="scroll-mb-[240px]" />
 
-      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(72px+env(safe-area-inset-bottom,0px))] z-40 px-3 lg:hidden">
+      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--rb-nav-space,96px)-6px)] z-40 px-3 lg:hidden">
         <div className="pointer-events-auto mx-auto max-w-[420px] rounded-2xl border border-[#efdee6] bg-white/95 p-2 shadow-[0_8px_30px_rgba(34,24,32,0.12)] backdrop-blur-md">
           {quickOpen ? (
             <div id="ai-quick-actions" className="mb-2 grid max-h-[40dvh] grid-cols-2 gap-1.5 overflow-y-auto overscroll-contain">
@@ -189,7 +189,7 @@ export function AiAssistantMobile(props: AiAssistantMobileProps) {
             <button
               type="submit"
               disabled={busy || !message.trim()}
-              className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#641331] text-white disabled:opacity-40"
+              className="rb-btn-accent grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#641331] text-white disabled:opacity-40"
               aria-label="Envoyer"
             >
               <ArrowUp size={18} aria-hidden />

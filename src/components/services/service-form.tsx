@@ -317,7 +317,7 @@ export function ServiceForm({
           disabled={submitting}
           type="button"
           variant="ghost"
-          className="w-full sm:flex-1"
+          className="rb-btn-secondary w-full sm:flex-1"
           onClick={onCancel}
         >
           Annuler

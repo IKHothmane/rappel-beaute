@@ -506,6 +506,7 @@ export function ProductSalePanel({
                   key={promo.id}
                   type="button"
                   disabled={disabled}
+                  aria-pressed={active}
                   onClick={() => applyPromo(promo)}
                   className={cn(
                     "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] transition",

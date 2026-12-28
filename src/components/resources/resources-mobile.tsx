@@ -283,7 +283,7 @@ export function ResourcesMobile({
         <button
           type="button"
           onClick={() => setShowFilters(false)}
-          className="min-h-11 w-full rounded-xl bg-[#641331] font-semibold text-white"
+          className="rb-btn-accent min-h-11 w-full rounded-xl bg-[#641331] font-semibold text-white"
         >
           Voir les résultats ({shown.length})
         </button>
@@ -369,7 +369,7 @@ export function ResourcesMobile({
                         type="button"
                         data-resources-tour={tour("res-card-edit")}
                         onClick={() => onEdit(r.id)}
-                        className={action}
+                        className={cn(action, "rb-btn-accent")}
                       >
                         <Pencil size={15} className={actionIcon} aria-hidden />
                         Modifier
@@ -379,7 +379,7 @@ export function ResourcesMobile({
                         data-resources-tour={tour("res-maintenance")}
                         aria-haspopup="dialog"
                         onClick={() => onMaintenance(r)}
-                        className={action}
+                        className={cn(action, "rb-btn-accent")}
                       >
                         <Wrench size={15} className={actionIcon} aria-hidden />
                         Maintenance
@@ -519,11 +519,11 @@ function ResourceSheet({
 
       {canWrite && (
         <div className="flex gap-2">
-          <button type="button" onClick={onEdit} className={action}>
+          <button type="button" onClick={onEdit} className={cn(action, "rb-btn-accent")}>
             <Pencil size={16} aria-hidden />
             Modifier
           </button>
-          <button type="button" onClick={onMaintenance} className={action}>
+          <button type="button" onClick={onMaintenance} className={cn(action, "rb-btn-accent")}>
             <Wrench size={16} aria-hidden />
             Maintenance
           </button>

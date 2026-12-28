@@ -309,6 +309,7 @@ export function AppointmentForm({
         <div className="mb-2 flex gap-2 text-[12px]">
           <button
             type="button"
+            aria-pressed={customerMode === "search"}
             className={`rounded-lg px-2.5 py-1 font-semibold ${customerMode === "search" ? "bg-primary text-white" : "bg-[#FCE9F4]"}`}
             onClick={() => setCustomerMode("search")}
           >
@@ -316,6 +317,7 @@ export function AppointmentForm({
           </button>
           <button
             type="button"
+            aria-pressed={customerMode === "new"}
             className={`rounded-lg px-2.5 py-1 font-semibold ${customerMode === "new" ? "bg-primary text-white" : "bg-[#FCE9F4]"}`}
             onClick={() => {
               setCustomerMode("new");
@@ -600,7 +602,7 @@ export function AppointmentForm({
           </p>
         ) : null}
         <div className="flex flex-col gap-2 sm:flex-row">
-          <Button type="button" variant="ghost" className="w-full sm:flex-1" onClick={onCancel}>
+          <Button type="button" variant="ghost" className="rb-btn-secondary w-full sm:flex-1" onClick={onCancel}>
             Annuler
           </Button>
           <Button type="submit" variant="primary" className="w-full sm:flex-1" disabled={submitting || creating}>

@@ -60,7 +60,7 @@ export function LoyaltyAddPhone({ name, onOpen }: { name: string; onOpen: () => 
       <button
         type="button"
         onClick={onOpen}
-        className="inline-flex min-h-[55px] w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-[#981C52] px-5 py-2 text-sm font-semibold text-white transition hover:bg-[#7d1643] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#981C52] lg:min-h-11 sm:w-auto"
+        className="rb-btn-accent inline-flex min-h-[55px] w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-[#981C52] px-5 py-2 text-sm font-semibold text-white transition hover:bg-[#7d1643] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#981C52] lg:min-h-11 sm:w-auto"
       >
         <PhoneForwarded size={17} aria-hidden />
         Ajouter le numéro

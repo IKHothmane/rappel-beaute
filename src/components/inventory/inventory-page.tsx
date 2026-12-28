@@ -635,7 +635,7 @@ function StockTable({
                       {canWrite && p.alert === "OUT" && showPurchases ? (
                         <Link
                           href="/purchases/"
-                          className="inline-flex items-center rounded-xl bg-primary px-3 py-1.5 text-[11px] font-bold text-white"
+                          className="rb-btn-accent inline-flex items-center rounded-xl bg-primary px-3 py-1.5 text-[11px] font-bold text-white"
                         >
                           Commander
                         </Link>
@@ -892,7 +892,7 @@ function InventoryCountForm({
           variant="primary"
           disabled={submitting || (compact && !pending.length)}
           onClick={onSubmit}
-          className={cn("w-full", compact && "max-lg:bg-[#641331] max-lg:hover:bg-[#641331]")}
+          className="w-full"
         >
           {submitting
             ? "Validation…"
@@ -977,10 +977,10 @@ function AdjustForm({
       </label>
       <Input aria-label="Motif du mouvement" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Motif (optionnel)" />
       <div className="flex gap-2">
-        <Button type="button" variant="ghost" className="flex-1" onClick={onCancel}>
+        <Button type="button" variant="ghost" className="rb-btn-secondary flex-1" onClick={onCancel}>
           Annuler
         </Button>
-        <Button type="submit" variant="primary" className="flex-1 max-lg:bg-[#641331] max-lg:hover:bg-[#641331]" disabled={submitting || !productId}>
+        <Button type="submit" variant="primary" className="flex-1" disabled={submitting || !productId}>
           {submitting ? "Enregistrement…" : "Enregistrer"}
         </Button>
       </div>

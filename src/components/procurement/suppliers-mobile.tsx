@@ -235,7 +235,7 @@ export function SuppliersMobile({
                       </a>
                     )}
                     {showPurchases && (
-                      <Link href="/purchases/" className={cn(action, "bg-[#641331] text-white")}>
+                      <Link href="/purchases/" className={cn(action, "rb-btn-accent bg-[#641331] text-white")}>
                         <ShoppingCart size={15} className={actionIcon} aria-hidden />
                         Commander
                       </Link>

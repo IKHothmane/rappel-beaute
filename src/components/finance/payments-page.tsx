@@ -703,7 +703,7 @@ export function PaymentsPageView({
                 <button
                   type="button"
                   onClick={() => openPay()}
-                  className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-primary px-4 text-[14px] font-semibold text-white shadow-sm"
+                  className="rb-btn-accent inline-flex h-10 items-center gap-1.5 rounded-lg bg-primary px-4 text-[14px] font-semibold text-white shadow-sm"
                 >
                   <Plus size={18} />
                   Nouveau paiement
@@ -800,7 +800,7 @@ export function PaymentsPageView({
                 <button
                   type="button"
                   onClick={() => openPay()}
-                  className="inline-flex h-11 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-primary px-4 text-[14px] font-semibold text-white shadow-sm"
+                  className="rb-btn-accent inline-flex h-11 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-primary px-4 text-[14px] font-semibold text-white shadow-sm"
                 >
                   <Plus size={18} />
                   Nouveau paiement
@@ -1434,7 +1434,7 @@ function PaymentInspect({
         <button
           type="button"
           onClick={onCollect}
-          className="flex h-11 w-full items-center justify-center rounded-lg bg-primary text-[14px] font-semibold text-white max-lg:bg-[#641331]"
+          className="rb-btn-accent flex h-11 w-full items-center justify-center rounded-lg bg-primary text-[14px] font-semibold text-white"
         >
           Encaisser {format(payment.amount)}
         </button>

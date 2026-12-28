@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import {
   cellForStaffDay,
@@ -28,8 +29,10 @@ type PlanningMobileProps = {
   weekDates: Date[];
   anchor: Date;
   onDayChange: (date: Date) => void;
-  /** Sélectionne l'employée et montre sa fiche (horaires, congés, remplacements). */
-  onOpenStaff: (id: string, date: Date) => void;
+  /** Carte en cours de modification : l'éditeur remplace sa liste de jours, sur place. */
+  editingId: string | null;
+  onToggleEdit: (person: StaffAgendaContext, date: Date) => void;
+  renderEditor: (person: StaffAgendaContext) => ReactNode;
 };
 
 /** Ce qui s'affiche pour une employée un jour donné, avec les mêmes règles que la vue ordinateur. */
@@ -94,8 +97,25 @@ export function PlanningMobile({
   weekDates,
   anchor,
   onDayChange,
-  onOpenStaff,
+  editingId,
+  onToggleEdit,
+  renderEditor,
 }: PlanningMobileProps) {
+  const cards = useRef(new Map<string, HTMLElement>());
+  const previousEditingId = useRef<string | null>(null);
+
+  // En ouvrant ou en fermant une carte, la hauteur de la page change : la carte touchée reste à l'écran.
+  useEffect(() => {
+    const id = editingId ?? previousEditingId.current;
+    previousEditingId.current = editingId;
+    const card = id ? cards.current.get(id) : undefined;
+    if (!card) return;
+    // « nearest » ne bouge pas quand la carte couvre tout l'écran (autre carte repliée au-dessus) :
+    // son en-tête resterait hors champ.
+    const block = card.getBoundingClientRect().top < 80 ? "start" : "nearest";
+    card.scrollIntoView({ behavior: "smooth", block });
+  }, [editingId]);
+
   return (
     <div className="rb-mobile-module flex flex-col gap-3 text-[#321d29] lg:hidden">
       <section
@@ -187,39 +207,57 @@ export function PlanningMobile({
           {!visibleStaff.length && (
             <p className="rounded-2xl bg-white p-5 text-center text-sm">Aucune employée à afficher.</p>
           )}
-          {visibleStaff.map((person) => (
-            <article key={person.id} className="rounded-2xl border border-[#efdee6] bg-white p-3 shadow-sm">
-              <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <strong className="block truncate text-base">{person.displayName}</strong>
-                  <span className="text-xs text-[#725d68]">{positions[person.id] || "Collaboratrice"}</span>
+          {visibleStaff.map((person) => {
+            const editing = person.id === editingId;
+            return (
+              <article
+                key={person.id}
+                ref={(node) => {
+                  if (node) cards.current.set(person.id, node);
+                  else cards.current.delete(person.id);
+                }}
+                className={cn(
+                  "scroll-mt-20 rounded-2xl border bg-white p-3 shadow-sm",
+                  editing ? "border-[#641331]" : "border-[#efdee6]",
+                )}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <strong className="block truncate text-base">{person.displayName}</strong>
+                    <span className="text-xs text-[#725d68]">{positions[person.id] || "Collaboratrice"}</span>
+                  </div>
+                  <button
+                    type="button"
+                    aria-expanded={editing}
+                    // Repère du tutoriel de première connexion (« Définissez ses horaires ») sur téléphone.
+                    data-tour={editing ? undefined : "staff-schedule-edit"}
+                    onClick={() => onToggleEdit(person, view === "day" ? anchor : weekDates[0])}
+                    className={cn("min-h-11 shrink-0 rounded-xl bg-[#f8ebf1] px-4 text-sm font-semibold text-[#641331]", !editing && "rb-btn-accent")}
+                  >
+                    {editing ? "Fermer" : "Gérer"}
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => onOpenStaff(person.id, view === "day" ? anchor : weekDates[0])}
-                  className="min-h-11 shrink-0 rounded-xl bg-[#f8ebf1] px-4 text-sm font-semibold text-[#641331]"
-                >
-                  Gérer
-                </button>
-              </div>
-              {view === "day" ? (
-                <div className="mt-2 flex justify-end">
-                  <Lines person={person} date={anchor} />
-                </div>
-              ) : (
-                <ul className="mt-2 divide-y divide-[#f4e8ee]">
-                  {weekDates.map((date) => (
-                    <li key={date.toISOString()} className="flex items-center justify-between gap-2 py-1.5">
-                      <span className="text-xs font-semibold capitalize text-[#725d68]">
-                        {shortDay(date)} {date.getDate()}
-                      </span>
-                      <Lines person={person} date={date} />
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </article>
-          ))}
+                {editing ? (
+                  renderEditor(person)
+                ) : view === "day" ? (
+                  <div className="mt-2 flex justify-end">
+                    <Lines person={person} date={anchor} />
+                  </div>
+                ) : (
+                  <ul className="mt-2 divide-y divide-[#f4e8ee]">
+                    {weekDates.map((date) => (
+                      <li key={date.toISOString()} className="flex items-center justify-between gap-2 py-1.5">
+                        <span className="text-xs font-semibold capitalize text-[#725d68]">
+                          {shortDay(date)} {date.getDate()}
+                        </span>
+                        <Lines person={person} date={date} />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </article>
+            );
+          })}
         </section>
       )}
     </div>

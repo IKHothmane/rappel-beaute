@@ -9,6 +9,7 @@ import {
   Headset,
   KeyRound,
   LogOut,
+  Mail,
   MessageCircle,
   UserRound,
   type LucideIcon,
@@ -36,12 +37,16 @@ export function SettingsPageView() {
   const [sub, setSub] = useState<SubscriptionDto | null>(null);
   const [subLoading, setSubLoading] = useState(true);
   const [subError, setSubError] = useState<string | null>(null);
+  const [subAttempt, setSubAttempt] = useState(0);
   // Sur mobile une seule section à la fois ; le bureau les affiche toutes.
   const [tab, setTab] = useState<(typeof MOBILE_TABS)[number][0]>("compte");
 
   useEffect(() => {
+    if (!window.matchMedia("(max-width: 1023px)").matches) return;
+    // Sur mobile il n’y a pas de page Abonnement : on arrive ici sur son onglet.
+    if (window.location.hash === "#abonnement") setTab("formule");
     // « Mon site web » depuis l’accueil pointe vers le champ du site, rangé dans l’onglet Institut.
-    if (window.location.hash !== "#site-institut" || !window.matchMedia("(max-width: 1023px)").matches) return;
+    if (window.location.hash !== "#site-institut") return;
     setTab("institut");
     const timer = window.setTimeout(() => document.getElementById("site-institut")?.scrollIntoView(), 50);
     return () => window.clearTimeout(timer);
@@ -70,7 +75,7 @@ export function SettingsPageView() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [subAttempt]);
 
   const initials = `${user.firstName[0] ?? ""}${user.lastName[0] ?? ""}`.toUpperCase() || "U";
   const canEditInstitute = user.role === "OWNER";
@@ -85,7 +90,8 @@ export function SettingsPageView() {
         <h1 className="font-semibold">Paramètres</h1>
         <p className="mt-1 text-sm text-[#725d68] [overflow-wrap:anywhere]">{user.orgName || "Votre institut"}</p>
       </header>
-      <div role="group" aria-label="Sections des paramètres" className="grid grid-cols-2 gap-1 rounded-2xl bg-[#f2eaed] p-1 min-[360px]:grid-cols-4 lg:hidden">
+      {/* Colonnes « auto » : en quatre parts égales, « Abonnement » déborde entre 360 et 389 px. */}
+      <div role="group" aria-label="Sections des paramètres" className="grid grid-cols-2 gap-1 rounded-2xl bg-[#f2eaed] p-1 min-[360px]:grid-cols-[repeat(4,auto)] lg:hidden">
         {MOBILE_TABS.map(([value, label]) => (
           <button
             key={value}
@@ -145,7 +151,7 @@ export function SettingsPageView() {
                 </p>
                 <Link
                   href="/changer-mot-de-passe/"
-                  className="flex h-12 items-center justify-center gap-2 rounded-xl bg-[#FCE7F1] text-[14px] font-semibold text-[#75133D] transition hover:bg-[#F7D1E2]"
+                  className="rb-btn-accent flex h-12 items-center justify-center gap-2 rounded-xl bg-[#FCE7F1] text-[14px] font-semibold text-[#75133D] transition hover:bg-[#F7D1E2]"
                 >
                   <KeyRound size={16} aria-hidden />
                   Changer le mot de passe
@@ -232,6 +238,24 @@ export function SettingsPageView() {
                 </p>
               </div>
             )}
+            <div className="flex flex-col gap-2 lg:hidden">
+              {subError ? (
+                <button
+                  type="button"
+                  onClick={() => setSubAttempt((value) => value + 1)}
+                  className="flex min-h-11 items-center justify-center rounded-xl border border-[#F0E5EC] bg-white text-sm font-semibold text-[#655362]"
+                >
+                  Réessayer
+                </button>
+              ) : null}
+              <a
+                href={`mailto:${SITE.email}`}
+                className="rb-btn-accent flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#FCE7F1] text-sm font-semibold text-[#75133D]"
+              >
+                <Mail size={16} aria-hidden />
+                Contactez-nous
+              </a>
+            </div>
           </div>
         </SettingsCard>
 

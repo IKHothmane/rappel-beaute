@@ -121,7 +121,7 @@ export function ProductFocusPanel({
               onClick={onEdit}
               title="Modifier"
               data-products-tour="prd-focus-edit"
-              className="rounded-xl border border-[#EAD4DE] bg-white p-2 text-[#765164] hover:bg-[#FFF0F6] hover:text-[#AC0E4C]"
+              className="rb-icon-accent rounded-xl border border-[#EAD4DE] bg-white p-2 text-[#765164] hover:bg-[#FFF0F6] hover:text-[#AC0E4C]"
             >
               <Pencil size={16} />
             </button>
@@ -171,7 +171,7 @@ export function ProductFocusPanel({
                 type="button"
                 onClick={onIn}
                 disabled={stockBusy}
-                className="inline-flex h-9 items-center justify-center gap-1 rounded-xl border border-[#EAD4DE] bg-white text-[11px] font-semibold text-[#54112F] disabled:opacity-50"
+                className="rb-btn-accent inline-flex h-9 items-center justify-center gap-1 rounded-xl border border-[#EAD4DE] bg-white text-[11px] font-semibold text-[#54112F] disabled:opacity-50"
               >
                 <Plus size={13} />
                 Entrée
@@ -180,7 +180,7 @@ export function ProductFocusPanel({
                 type="button"
                 onClick={onOut}
                 disabled={stockBusy || (bare && stockNow <= 0)}
-                className="inline-flex h-9 items-center justify-center gap-1 rounded-xl border border-[#EAD4DE] bg-white text-[11px] font-semibold text-[#54112F] disabled:opacity-50"
+                className="rb-btn-accent inline-flex h-9 items-center justify-center gap-1 rounded-xl border border-[#EAD4DE] bg-white text-[11px] font-semibold text-[#54112F] disabled:opacity-50"
               >
                 <Minus size={13} />
                 Sortie
@@ -188,7 +188,7 @@ export function ProductFocusPanel({
               {!bare || showPurchases ? (
                 <Link
                   href="/purchases/"
-                  className="inline-flex h-9 items-center justify-center gap-1 rounded-xl bg-[#AC0E4C] text-[11px] font-bold text-white"
+                  className="rb-btn-accent inline-flex h-9 items-center justify-center gap-1 rounded-xl bg-[#AC0E4C] text-[11px] font-bold text-white"
                 >
                   <ShoppingBag size={13} />
                   Commande

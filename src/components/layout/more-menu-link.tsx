@@ -12,7 +12,7 @@ const ICONS: Record<string, LucideIcon> = {
   "cash-register": WalletCards, expenses: ReceiptText, payments: CreditCard, commissions: Banknote,
   "post-visit": MessageCircle, loyalty: Gift, promotions: Megaphone, reviews: Star,
   "messages-whatsapp": MessageCircle, marketing: Megaphone, reactivation: RotateCw, "gift-cards": Gift,
-  analytics: BarChart3, ai: Sparkles, notifications: Bell, support: MessageCircle, settings: Settings, "settings/subscription": CreditCard,
+  analytics: BarChart3, ai: Sparkles, notifications: Bell, support: MessageCircle, settings: Settings,
   "settings/users": UserCog, onboarding: ClipboardList, profile: UserRound, security: ShieldCheck, book: Globe,
 };
 

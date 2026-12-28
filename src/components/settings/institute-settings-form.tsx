@@ -196,7 +196,7 @@ export function InstituteSettingsForm({ canEdit }: { canEdit: boolean }) {
           type="button"
           disabled={loading || saving}
           onClick={() => void save()}
-          className="inline-flex h-11 items-center justify-center rounded-xl bg-[#A40E49] px-5 text-sm font-bold text-white shadow-md transition hover:bg-[#801035] disabled:opacity-50 max-lg:w-full"
+          className="rb-btn-accent inline-flex h-11 items-center justify-center rounded-xl bg-[#A40E49] px-5 text-sm font-bold text-white shadow-md transition hover:bg-[#801035] disabled:opacity-50 max-lg:w-full"
         >
           {saving ? "Enregistrement…" : "Enregistrer"}
         </button>

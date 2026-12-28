@@ -138,7 +138,7 @@ export function VerifyEmail() {
             </p>
             <button
               type="button"
-              className="btn-primary mt-6 w-full"
+              className="rb-btn-accent btn-primary mt-6 w-full"
               onClick={() => void confirm()}
               disabled={view.name === "working"}
               aria-busy={view.name === "working"}
@@ -295,7 +295,7 @@ function ResendBox() {
           {feedback.text}
         </p>
       ) : null}
-      <button type="submit" className="btn-primary w-full" disabled={busy || remaining > 0} aria-busy={busy}>
+      <button type="submit" className="rb-btn-accent btn-primary w-full" disabled={busy || remaining > 0} aria-busy={busy}>
         {busy ? "Envoi…" : remaining > 0 ? `Renvoyer un lien (${remaining} s)` : "Renvoyer un lien"}
       </button>
     </form>

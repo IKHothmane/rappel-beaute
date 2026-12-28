@@ -289,7 +289,7 @@ export function ProductForm({
           type="button"
           variant="ghost"
           disabled={submitting}
-          className={compact ? "px-3" : "w-full sm:flex-1"}
+          className={compact ? "rb-btn-secondary px-3" : "rb-btn-secondary w-full sm:flex-1"}
           onClick={onCancel}
         >
           Annuler

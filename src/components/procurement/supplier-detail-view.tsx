@@ -206,7 +206,7 @@ export function SupplierDetailView({ supplierId }: { supplierId: string }) {
                   />
                   Préféré
                 </label>
-                <Button type="submit" variant="primary" className="max-lg:min-h-11 max-lg:bg-[#641331] max-lg:hover:bg-[#641331]" disabled={submitting}>
+                <Button type="submit" variant="primary" className="max-lg:min-h-11" disabled={submitting}>
                   Lier
                 </Button>
               </form>

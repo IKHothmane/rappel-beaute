@@ -256,12 +256,12 @@ export function PurchasesMobile({
                 )}
                 <div className="mt-2 flex gap-2 [overflow-wrap:normal]">
                   {canWrite && p.status === "DRAFT" && (
-                    <button type="button" onClick={() => setOpened({ id: p.id, edit: true })} className={action}>
+                    <button type="button" onClick={() => setOpened({ id: p.id, edit: true })} className={cn(action, "rb-btn-accent")}>
                       Modifier
                     </button>
                   )}
                   {canWrite && canReceiveStatus(p.status) && (
-                    <button type="button" onClick={() => setOpened({ id: p.id, edit: false })} className={cn(action, "bg-[#641331] text-white")}>
+                    <button type="button" onClick={() => setOpened({ id: p.id, edit: false })} className={cn(action, "rb-btn-accent bg-[#641331] text-white")}>
                       Réceptionner
                     </button>
                   )}

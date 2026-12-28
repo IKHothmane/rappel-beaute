@@ -48,7 +48,7 @@ function ActivateForm() {
           onChange={(e) => setPassword(e.target.value)}
         />
       </label>
-      <button type="submit" disabled={loading || !token} className="btn-primary mt-6 w-full">
+      <button type="submit" disabled={loading || !token} className="rb-btn-accent btn-primary mt-6 w-full">
         {loading ? "Activation…" : "Activer"}
       </button>
       {error ? <p className="mt-3 text-sm text-red-600">{error}</p> : null}

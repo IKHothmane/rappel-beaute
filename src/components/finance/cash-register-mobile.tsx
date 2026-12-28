@@ -220,13 +220,13 @@ export function CashRegisterMobile({
       {isOpen && canWrite && (
         <>
           <div className="grid grid-cols-2 gap-2">
-            <button type="button" disabled={submitting || closing} className={secondary} onClick={onOut}>
+            <button type="button" disabled={submitting || closing} className={cn(secondary, "rb-btn-accent")} onClick={onOut}>
               <ArrowUpRight size={18} />
               Sortie
             </button>
             <button
               type="button"
-              className={secondary}
+              className={cn(secondary, closing ? "rb-btn-secondary" : "rb-btn-accent")}
               disabled={submitting}
               aria-expanded={closing}
               aria-controls="cash-close-mobile"
@@ -520,7 +520,7 @@ const differenceLabel = (amount: number) =>
   amount === 0 ? "Aucun écart" : (amount < 0 ? "Manque de " : "Excédent de ") + mad(Math.abs(amount));
 const validAmount = (value: string) => /^(?:\d+|\d*\.\d{1,2})$/.test(value) && Number.isFinite(Number(value));
 const primary =
-  "flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#641331] px-3 text-sm font-bold text-white disabled:opacity-50";
+  "rb-btn-accent flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#641331] px-3 text-sm font-bold text-white disabled:opacity-50";
 const secondary =
   "flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-[#eadde4] bg-white text-sm font-bold text-[#641331] shadow-sm disabled:opacity-50";
 

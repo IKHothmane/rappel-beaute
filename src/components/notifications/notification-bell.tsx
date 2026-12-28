@@ -5,10 +5,13 @@ import { createPortal } from "react-dom";
 import { Bell } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Drawer } from "@/components/ui/drawer";
+import { useToast } from "@/components/ui/toast";
+import { NotificationSheet, type NotificationLoadStatus } from "@/components/notifications/notification-sheet";
 import { NotificationPreviewList } from "@/components/notifications/notifications-page";
 import {
   getUnreadCount,
   listNotifications,
+  markAllNotificationsRead,
   markNotificationRead,
 } from "@/modules/notifications/service";
 import type { NotificationItem } from "@/types/notifications";
@@ -19,7 +22,9 @@ export function NotificationBell() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [preview, setPreview] = useState<NotificationItem[]>([]);
+  const [status, setStatus] = useState<NotificationLoadStatus>("loading");
   const panelRef = useRef<HTMLDivElement>(null);
+  const { toast } = useToast();
 
   const refresh = useCallback(async () => {
     try {
@@ -29,8 +34,10 @@ export function NotificationBell() {
       ]);
       setUnreadCount(count);
       setPreview(list.data);
+      setStatus("ready");
     } catch {
-      /* silencieux dans le header */
+      /* silencieux dans le header ; le volet mobile le dit s'il n'a jamais rien reçu */
+      setStatus((current) => (current === "ready" ? current : "failed"));
     }
   }, []);
 
@@ -78,6 +85,17 @@ export function NotificationBell() {
     setMobileOpen(false);
     if (item.href) router.push(item.href);
     else router.push("/notifications/");
+  }
+
+  async function readAll() {
+    try {
+      await markAllNotificationsRead();
+      setUnreadCount(0);
+      const readAt = new Date().toISOString();
+      setPreview((items) => items.map((n) => (n.readAt ? n : { ...n, readAt })));
+    } catch {
+      toast("Impossible de marquer les notifications comme lues.", "error");
+    }
   }
 
   function openPanel() {
@@ -130,10 +148,16 @@ export function NotificationBell() {
         side="bottom"
         className="rb-notification-drawer lg:hidden"
       >
-        <NotificationPreviewList
+        <NotificationSheet
           items={preview}
           unreadCount={unreadCount}
+          status={status}
           onOpen={handleOpen}
+          onReadAll={() => void readAll()}
+          onRetry={() => {
+            setStatus("loading");
+            void refresh();
+          }}
           onViewAll={() => {
             setMobileOpen(false);
             router.push("/notifications/");

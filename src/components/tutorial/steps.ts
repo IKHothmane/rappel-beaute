@@ -77,9 +77,9 @@ export const TOUR_STEPS: readonly TourStep[] = [
     planKeys: ["staff", "planning"],
     title: "Définissez ses horaires",
     description:
-      "Cliquez sur « Modifier les horaires » puis renseignez les jours et heures de travail de votre employée. Sans horaires, aucun créneau ne peut être proposé en réservation.",
+      "Cliquez sur « Modifier les horaires » (« Gérer » sur téléphone) puis renseignez les jours et heures de travail de votre employée. Sans horaires, aucun créneau ne peut être proposé en réservation.",
     fallbackDescription:
-      "Le bouton « Modifier les horaires » apparaît dès qu’une employée est sélectionnée dans l’onglet Planning. Ajoutez-en une si besoin, puis définissez ses jours et heures de travail : sans horaires, aucun créneau ne peut être proposé en réservation.",
+      "Le bouton « Modifier les horaires » (« Gérer » sur téléphone) apparaît dès qu’une employée est sélectionnée dans l’onglet Planning. Ajoutez-en une si besoin, puis définissez ses jours et heures de travail : sans horaires, aucun créneau ne peut être proposé en réservation.",
     navDescription: "Les horaires se règlent dans Équipe & Planning, onglet Planning.",
     successText: "Les horaires sont enregistrés : des créneaux peuvent maintenant être proposés.",
     checklist: { label: "Définir des horaires", hint: "Sans horaires, aucun créneau n’est proposé en réservation.", cta: "Ouvrir le planning" },

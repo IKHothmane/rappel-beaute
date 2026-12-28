@@ -47,8 +47,8 @@ async function post<T>(url: string, body: object): Promise<T> {
 
 const field = "min-h-11 w-full rounded-lg border border-[#CBA8BB] px-3 py-2 text-sm";
 const primary =
-  "inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#981C52] px-3 py-2 text-sm font-semibold text-white transition hover:bg-[#7d1643] disabled:opacity-50";
-const secondary = "min-h-11 w-full rounded-xl border border-[#E7B9CD] text-sm font-semibold text-[#981C52] disabled:opacity-50";
+  "rb-btn-accent inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#981C52] px-3 py-2 text-sm font-semibold text-white transition hover:bg-[#7d1643] disabled:opacity-50";
+const secondary = "rb-btn-secondary min-h-11 w-full rounded-xl border border-[#E7B9CD] text-sm font-semibold text-[#981C52] disabled:opacity-50";
 
 /**
  * Valider un passage à la main (sans caméra) : l'équipe cherche la cliente par nom ou téléphone, ou saisit le code

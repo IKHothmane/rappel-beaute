@@ -81,7 +81,7 @@ export function TutorialDialog({ onStart, onClose }: TutorialDialogProps) {
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[#F0D9E3] bg-white px-4 text-sm font-semibold text-[#7D3152] transition hover:bg-[#FFF1F6] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#AC0E4C]"
+            className="rb-btn-secondary inline-flex min-h-11 items-center justify-center rounded-xl border border-[#F0D9E3] bg-white px-4 text-sm font-semibold text-[#7D3152] transition hover:bg-[#FFF1F6] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#AC0E4C]"
           >
             Fermer
           </button>
@@ -89,7 +89,7 @@ export function TutorialDialog({ onStart, onClose }: TutorialDialogProps) {
             type="button"
             data-autofocus
             onClick={onStart}
-            className="inline-flex min-h-11 items-center justify-center rounded-xl bg-[#AC0E4C] px-5 text-sm font-bold text-white transition hover:bg-[#820D39] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#AC0E4C]"
+            className="rb-btn-accent inline-flex min-h-11 items-center justify-center rounded-xl bg-[#AC0E4C] px-5 text-sm font-bold text-white transition hover:bg-[#820D39] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#AC0E4C]"
           >
             Commencer
           </button>

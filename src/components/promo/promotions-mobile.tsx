@@ -482,7 +482,7 @@ function PromoSheet({
         <button
           type="button"
           onClick={() => onToggleStatus(p)}
-          className={cn(action, "w-full flex-none", p.status === "ACTIVE" ? "bg-red-50 text-red-800" : "bg-[#641331] text-white")}
+          className={cn(action, "w-full flex-none", p.status === "ACTIVE" ? "bg-red-50 text-red-800" : "rb-btn-accent bg-[#641331] text-white")}
         >
           {p.status === "ACTIVE" ? "Désactiver" : "Activer"}
         </button>

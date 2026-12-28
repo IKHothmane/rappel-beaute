@@ -11,6 +11,7 @@ import {
 } from "@/components/notifications/notifications-helpers";
 import { cn } from "@/lib/utils";
 import {
+  formatRelativeTime,
   listNotifications,
   markNotificationRead,
 } from "@/modules/notifications/service";
@@ -127,16 +128,16 @@ export function NotificationPopupHost() {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -12, scale: 0.96 }}
               transition={{ type: "spring", stiffness: 420, damping: 32 }}
-              className="pointer-events-auto relative w-full max-w-md overflow-hidden rounded-2xl border border-line bg-white shadow-[0_12px_40px_rgba(40,20,30,0.18)]"
+              className="pointer-events-auto relative w-full max-w-md overflow-hidden rounded-2xl border border-line bg-white shadow-[0_12px_40px_rgba(40,20,30,0.18)] max-lg:rounded-[22px] max-lg:border-[#e8b4c6] max-lg:shadow-[0_16px_44px_rgba(84,17,47,0.3)]"
             >
               <button
                 type="button"
                 onClick={() => void handleOpen(item)}
-                className="flex w-full items-start gap-3 py-3 pl-3.5 pr-10 text-left transition hover:bg-[#FFEFF8]/50"
+                className="flex w-full items-start gap-3 py-3 pl-3.5 pr-10 text-left transition hover:bg-[#FFEFF8]/50 max-lg:min-h-[76px] max-lg:pr-12"
               >
                 <span
                   className={cn(
-                    "mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl",
+                    "mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl max-lg:h-11 max-lg:w-11 max-lg:rounded-full",
                     iconTone(item.severity),
                   )}
                 >
@@ -154,17 +155,21 @@ export function NotificationPopupHost() {
                       {badge.label}
                     </span>
                   </span>
-                  <span className="mt-0.5 line-clamp-2 text-[12px] text-ink/60">{item.message}</span>
+                  <span className="mt-0.5 line-clamp-2 text-[12px] text-ink/60 max-lg:text-[13px] max-lg:text-ink/75">{item.message}</span>
+                  <span className="mt-1 block text-[11px] font-semibold text-ink/50 lg:hidden">
+                    {formatRelativeTime(item.createdAt)}
+                  </span>
                 </span>
               </button>
               <button
                 type="button"
                 aria-label="Fermer"
                 onClick={() => dismiss(item.id)}
-                className="absolute right-2 top-2 rounded-lg p-1 text-ink/35 transition hover:bg-[#F3F4F6] hover:text-ink"
+                className="absolute right-2 top-2 rounded-lg p-1 text-ink/35 transition hover:bg-[#F3F4F6] hover:text-ink max-lg:right-1 max-lg:top-1 max-lg:grid max-lg:h-11 max-lg:w-11 max-lg:place-items-center max-lg:rounded-full max-lg:text-ink/60"
               >
-                <X size={14} />
+                <X size={14} className="max-lg:h-[18px] max-lg:w-[18px]" />
               </button>
+              <span aria-hidden className="rb-popup-timer lg:hidden" style={{ animationDuration: `${AUTO_DISMISS_MS}ms` }} />
             </motion.div>
           );
         })}

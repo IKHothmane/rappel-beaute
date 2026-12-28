@@ -35,9 +35,9 @@ const touch = "min-h-[55px] lg:min-h-11";
 const fieldClass =
   "w-full min-w-0 rounded-xl border border-[#F0E4EA] bg-[#FCF8FA] px-3 text-base outline-none transition focus:border-[#C95483] focus:ring-2 focus:ring-pink-100 aria-[invalid=true]:border-red-400 aria-[invalid=true]:ring-2 aria-[invalid=true]:ring-red-100 disabled:opacity-60 min-h-[55px] lg:min-h-11";
 const primaryButton =
-  "inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#981C52] px-5 py-2 text-sm font-semibold text-white transition hover:bg-[#7d1643] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#981C52] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto";
+  "rb-btn-accent inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#981C52] px-5 py-2 text-sm font-semibold text-white transition hover:bg-[#7d1643] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#981C52] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto";
 const secondaryButton =
-  "inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#E7B9CD] bg-white px-5 py-2 text-sm font-semibold text-[#765E6B] transition hover:bg-[#FFF1F7] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#981C52] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto";
+  "rb-btn-secondary inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#E7B9CD] bg-white px-5 py-2 text-sm font-semibold text-[#765E6B] transition hover:bg-[#FFF1F7] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#981C52] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto";
 
 const PROBLEM_TEXT: Record<string, string> = {
   INVALID_INPUT: "Les informations saisies sont invalides. Vérifiez le numéro puis réessayez.",

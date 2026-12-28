@@ -136,7 +136,7 @@ export function ExpenseDetailView({ expenseId }: { expenseId: string }) {
           {canEdit && expense.status === "RECORDED" ? (
             <button
               type="button"
-              className="inline-flex h-10 items-center rounded-lg bg-primary px-4 text-[14px] font-semibold text-white"
+              className="rb-btn-accent inline-flex h-10 items-center rounded-lg bg-primary px-4 text-[14px] font-semibold text-white"
               onClick={() => setEditOpen(true)}
             >
               Modifier

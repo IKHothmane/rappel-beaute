@@ -85,7 +85,7 @@ export function WebsiteOffersSection({ canRequest }: { canRequest: boolean }) {
               </ul>
               <button
                 type="button"
-                className="swo-choose"
+                className="swo-choose rb-btn-accent"
                 data-sent={done}
                 disabled={!canRequest || sending !== null || done}
                 aria-busy={sending === id}

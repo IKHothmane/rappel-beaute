@@ -283,7 +283,7 @@ export function ProductsMobile({
         )}
         <button
           type="button"
-          className="min-h-11 w-full rounded-xl bg-[#641331] font-semibold text-white"
+          className="rb-btn-accent min-h-11 w-full rounded-xl bg-[#641331] font-semibold text-white"
           onClick={() => setFilters(false)}
         >
           Voir les résultats ({filtered.length})
@@ -392,7 +392,7 @@ export function ProductsMobile({
                       <button
                         type="button"
                         disabled={stockBusy}
-                        className={move}
+                        className={cn(move, "rb-btn-accent")}
                         onClick={() => onAdjustIn(p.id)}
                       >
                         <Plus size={17} />
@@ -401,7 +401,7 @@ export function ProductsMobile({
                       <button
                         type="button"
                         disabled={stockBusy || p.stock <= 0}
-                        className={move}
+                        className={cn(move, "rb-btn-accent")}
                         onClick={() => onAdjustOut(p.id)}
                       >
                         <Minus size={17} />
@@ -435,7 +435,7 @@ export function ProductsMobile({
                 <Package size={18} />
                 Voir la fiche
               </button>
-              <button type="button" className={action} onClick={() => run(() => onEdit(product.id))}>
+              <button type="button" className={cn(action, "rb-btn-accent")} onClick={() => run(() => onEdit(product.id))}>
                 <Pencil size={18} />
                 Modifier
               </button>

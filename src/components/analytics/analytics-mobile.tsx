@@ -119,7 +119,7 @@ export function AnalyticsMobile(vm: AnalyticsViewModel) {
           aria-label="Rafraîchir les données"
           disabled={loading}
           onClick={vm.onRefresh}
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#641331] text-white shadow-md disabled:opacity-60"
+          className="rb-btn-accent flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#641331] text-white shadow-md disabled:opacity-60"
         >
           <RefreshCw className={cn("h-5 w-5", loading && "animate-spin")} aria-hidden />
         </button>

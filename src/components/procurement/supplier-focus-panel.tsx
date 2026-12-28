@@ -176,7 +176,7 @@ export function SupplierFocusPanel({
               title="Modifier"
               aria-label="Modifier le fournisseur"
               className={cn(
-                "rounded-xl border border-[#EAD4DE] bg-white p-2 text-[#765164] hover:bg-[#FFF0F6] hover:text-[#AC0E4C]",
+                "rb-icon-accent rounded-xl border border-[#EAD4DE] bg-white p-2 text-[#765164] hover:bg-[#FFF0F6] hover:text-[#AC0E4C]",
                 bare && "grid h-11 w-11 shrink-0 place-items-center",
               )}
             >
@@ -293,7 +293,7 @@ export function SupplierFocusPanel({
                     {showPurchases ? (
                       <Link
                         href="/purchases/"
-                        className={cn("shrink-0 rounded-lg bg-primary px-2.5 py-1 text-[11px] font-bold text-white", bare && "inline-flex min-h-11 items-center bg-[#641331]")}
+                        className={cn("rb-btn-accent shrink-0 rounded-lg bg-primary px-2.5 py-1 text-[11px] font-bold text-white", bare && "inline-flex min-h-11 items-center")}
                       >
                         Commander
                       </Link>

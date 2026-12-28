@@ -7,11 +7,12 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
+        // Classes rb-btn-* : couleurs par rôle sur téléphone (mobile-app.css).
         primary:
-          "relative overflow-hidden bg-ink text-white shadow-soft hover:-translate-y-0.5 hover:bg-institut",
-        brand: "bg-primary text-white hover:bg-primary-dark",
+          "rb-btn-accent relative overflow-hidden bg-ink text-white shadow-soft hover:-translate-y-0.5 hover:bg-institut",
+        brand: "rb-btn-accent bg-primary text-white hover:bg-primary-dark",
         secondary:
-          "border border-line bg-white text-ink hover:border-primary/30 hover:bg-primary-light/40",
+          "rb-btn-secondary border border-line bg-white text-ink hover:border-primary/30 hover:bg-primary-light/40",
         ghost: "text-ink/70 hover:bg-primary-light/50 hover:text-ink",
         soft: "bg-primary-light text-primary-dark hover:bg-primary/15",
       },

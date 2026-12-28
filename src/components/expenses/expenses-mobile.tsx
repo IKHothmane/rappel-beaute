@@ -315,7 +315,7 @@ export function ExpensesMobile({
                     Détails
                   </button>
                   {canEdit && recorded && (
-                    <button type="button" onClick={() => onEdit(e)} className={action}>
+                    <button type="button" onClick={() => onEdit(e)} className={cn(action, "rb-btn-accent")}>
                       Modifier
                     </button>
                   )}
@@ -371,7 +371,7 @@ export function ExpensesMobile({
                       setOpened(null);
                       onEdit(open);
                     }}
-                    className={action}
+                    className={cn(action, "rb-btn-accent")}
                   >
                     Modifier
                   </button>

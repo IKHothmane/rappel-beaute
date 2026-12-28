@@ -169,7 +169,8 @@ for (const mode of ["Bureau", "Mobile"] as const) {
 
           const restart = page.getByRole("main").getByRole("button", { name: "Revoir le tutoriel" });
           if (mobile) {
-            await expect(page.getByRole("main")).toBeVisible();
+            // La page du tableau de bord ajoute un second <main> dans celui de l'application.
+            await expect(page.getByRole("main").first()).toBeVisible();
             await expect(restart).toHaveCount(0);
             await page.setViewportSize({ width: 1440, height: 900 });
             await restart.tap();

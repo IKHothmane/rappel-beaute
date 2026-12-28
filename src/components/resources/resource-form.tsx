@@ -52,9 +52,11 @@ export function ResourceForm({
     };
   }, []);
 
-  const previewUrl = isCreate
-    ? catalogDefaults[type] ?? null
-    : initial?.imageUrl ?? catalogDefaults[type] ?? null;
+  // La photo enregistrée ne vaut que pour le type enregistré : après un changement de type, on montre celle du nouveau.
+  const previewUrl =
+    isCreate || type !== initial?.type
+      ? catalogDefaults[type] ?? null
+      : initial?.imageUrl ?? catalogDefaults[type] ?? null;
 
   function toggleService(id: string) {
     setServiceIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -77,7 +79,7 @@ export function ResourceForm({
       {previewUrl ? (
         <div>
           <span className="mb-1.5 block text-sm font-medium">Photo du type</span>
-          <div className="relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-[20px] border border-[#EAC4D5] bg-[#FFF5F9]">
+          <div className="relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-[20px] border border-[#EAC4D5] bg-[#FFF5F9] max-lg:aspect-[5/2]">
             <ServiceResponsiveImage
               imageUrl={previewUrl}
               alt={RESOURCE_TYPE_LABEL[type]}
@@ -116,9 +118,9 @@ export function ResourceForm({
       {services && services.length > 0 ? (
         <div data-resources-tour="res-form-services">
           <p className="mb-1.5 text-sm font-medium">Prestations associées</p>
-          <div className="grid max-h-40 grid-cols-1 gap-1.5 overflow-y-auto rounded-lg bg-[#FFEFF8] p-2 sm:grid-cols-2">
+          <div className="grid max-h-40 max-lg:max-h-60 grid-cols-1 gap-1.5 overflow-y-auto rounded-lg bg-[#FFEFF8] p-2 sm:grid-cols-2">
             {services.map((s) => (
-              <label key={s.id} className="flex cursor-pointer items-center gap-2 rounded p-1.5 text-[13px] hover:bg-white">
+              <label key={s.id} className="flex cursor-pointer items-center gap-2 rounded p-1.5 text-[13px] hover:bg-white max-lg:min-h-11">
                 <input
                   type="checkbox"
                   checked={serviceIds.includes(s.id)}
@@ -132,7 +134,7 @@ export function ResourceForm({
       ) : null}
 
       {initial?.id ? (
-        <label className="flex items-center gap-2 text-sm">
+        <label className="flex items-center gap-2 text-sm max-lg:min-h-11">
           <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
           Ressource active
         </label>

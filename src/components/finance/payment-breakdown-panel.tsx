@@ -9,7 +9,13 @@ import { formatMad } from "@/modules/finance/service";
 import type { PaymentItem } from "@/types/finance";
 import type { GroupedPaymentItem } from "@/components/finance/payment-helpers";
 
-export function PaymentBreakdownPanel({ payment }: { payment: PaymentItem }) {
+export function PaymentBreakdownPanel({
+  payment,
+  format = formatMad,
+}: {
+  payment: PaymentItem;
+  format?: (amount: number) => string;
+}) {
   const [breakdown, setBreakdown] = useState<PaymentBreakdown | null>(null);
   const [loading, setLoading] = useState(true);
   const grouped = payment as GroupedPaymentItem;
@@ -45,7 +51,7 @@ export function PaymentBreakdownPanel({ payment }: { payment: PaymentItem }) {
             empty="Aucune prestation liée."
             rows={(breakdown?.services ?? []).map((line) => ({
               label: line.name,
-              value: line.price != null ? formatMad(line.price) : "—",
+              value: line.price != null ? format(line.price) : "—",
             }))}
           />
           <Block
@@ -53,7 +59,7 @@ export function PaymentBreakdownPanel({ payment }: { payment: PaymentItem }) {
             empty="Aucun produit vendu."
             rows={(breakdown?.soldProducts ?? []).map((line) => ({
               label: `${line.name} × ${line.quantity}`,
-              value: formatMad(line.lineTotal),
+              value: format(line.lineTotal),
             }))}
           />
           {grouped.groupParts && grouped.groupParts.length > 1 ? (
@@ -62,7 +68,7 @@ export function PaymentBreakdownPanel({ payment }: { payment: PaymentItem }) {
               empty=""
               rows={grouped.groupParts.map((part) => ({
                 label: part.label,
-                value: formatMad(Math.abs(part.amount)),
+                value: format(Math.abs(part.amount)),
               }))}
             />
           ) : null}

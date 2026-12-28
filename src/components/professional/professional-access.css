@@ -562,13 +562,15 @@
 }
 @media (max-width: 800px) {
   .pro-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    reading-flow: grid-rows;
+    align-items: start;
     gap: var(--vt-space-24px);
     max-width: var(--vt-size-640px);
-    padding: var(--vt-space-24px) var(--vt-space-20px);
+    padding: var(--vt-space-12px) var(--vt-space-20px) var(--vt-space-24px);
   }
   .pro-access::before {
-    background: linear-gradient(180deg, #410b25dd, #6d193cb0 24%, #efb2cbe0 50%, #f9d1e2f0);
+    background: linear-gradient(0deg, #410b25f5, #591231ed 28%, #efb2cbe0 50%, #f9d1e2f0);
   }
   .pro-story {
     padding: 0;
@@ -594,6 +596,7 @@
     display: none;
   }
   .pro-panel {
+    grid-row: 1;
     padding: 0.9rem 1rem;
     border-radius: var(--vt-size-24px);
   }

@@ -332,6 +332,21 @@ export function simulatePromo(
   return { subtotal: amount, discount, net: Math.round((amount - discount) * 100) / 100, checks, eligible };
 }
 
+/** Ticket d'exemple : la prestation liée à l'offre, sinon les deux premières prestations du catalogue. */
+export function simulationFor(
+  p: PromotionListItem,
+  services: { id: string; name: string; price: number }[],
+): { lines: { name: string; price: number }[]; sim: PromoSimulation } {
+  const linked = p.serviceId ? services.find((s) => s.id === p.serviceId) : undefined;
+  const lines = (linked ? [linked] : services.slice(0, 2)).map((s) => ({ name: s.name, price: s.price }));
+  const sum = lines.reduce((n, l) => n + l.price, 0);
+  const amount = sum > 0 ? sum : Math.max(p.minAmount ?? 0, 400);
+  return {
+    lines,
+    sim: simulatePromo(p, amount, { serviceId: p.serviceId ?? undefined, category: p.category }),
+  };
+}
+
 export function insightCopy(
   kpis: PromotionKpis | null,
   items: PromotionListItem[],

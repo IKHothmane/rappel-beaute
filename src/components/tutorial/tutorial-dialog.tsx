@@ -75,7 +75,7 @@ export function TutorialDialog({ onStart, onClose }: TutorialDialogProps) {
         </h2>
         <p id={descId} className="mt-2 text-sm leading-6 text-[#654254]">
           Configurons ensemble votre institut pour recevoir vos premiers rendez-vous. Cette carte ne s’affiche qu’une
-          fois : vous pourrez lancer le tutoriel à tout moment avec « Revoir le tutoriel ».
+          fois<span className="hidden lg:inline"> : vous pourrez lancer le tutoriel à tout moment avec « Revoir le tutoriel »</span>.
         </p>
         <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <button

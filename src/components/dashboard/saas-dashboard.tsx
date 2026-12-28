@@ -104,7 +104,7 @@ export function SaasDashboard() {
   const palette = useStaffPalette();
   const user = useCurrentUser();
   const { open: drawerOpen, setOpen: setDrawerOpen } = useQuickActions();
-  const [period, setPeriod] = useState<PeriodKey>(() => typeof window !== "undefined" && window.matchMedia("(max-width: 1023px)").matches ? "today" : "year");
+  const [period, setPeriod] = useState<PeriodKey>("year");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [overview, setOverview] = useState<AnalyticsOverview | null>(null);
@@ -120,6 +120,7 @@ export function SaasDashboard() {
   const [staffRows, setStaffRows] = useState<StaffAnalyticsRow[]>([]);
   const [reviewsAnalytics, setReviewsAnalytics] = useState<ReviewAnalytics | null>(null);
   const [todayAppts, setTodayAppts] = useState<Appointment[]>([]);
+  const [todayFailed, setTodayFailed] = useState(false);
   const [cash, setCash] = useState<CashRegisterState | null>(null);
   const [billable, setBillable] = useState({ remaining: 0, count: 0 });
   const [stock, setStock] = useState<StockKpis | null>(null);
@@ -178,7 +179,7 @@ export function SaasDashboard() {
         getAnalyticsRevenue({ preset: period, compare: true }),
         getAnalyticsAppointments({ preset: period, compare: false }).catch(() => null),
         getAnalyticsCustomers({ preset: period, compare: false }).catch(() => null),
-        listAppointments({ from: dayStart.toISOString(), to: dayEnd.toISOString() }).catch(() => []),
+        listAppointments({ from: dayStart.toISOString(), to: dayEnd.toISOString() }).catch(() => null),
       ]);
 
       if (gen !== loadGen.current) return;
@@ -190,8 +191,9 @@ export function SaasDashboard() {
       });
       setAppointmentsAnalytics(apptsAnalytics);
       setCustomers(customersData);
+      setTodayFailed(todayList === null);
       setTodayAppts(
-        todayList
+        (todayList ?? [])
           .filter((a) => a.status !== "CANCELLED")
           .sort((a, b) => new Date(a.startAt).getTime() - new Date(b.startAt).getTime()),
       );
@@ -303,7 +305,6 @@ export function SaasDashboard() {
         firstName={user.firstName}
         orgName={user.orgName}
         todayLabel={todayLabel}
-        tutorialAction={tutorialAction}
         period={period}
         onPeriodChange={setPeriod}
         loading={loading}
@@ -327,6 +328,8 @@ export function SaasDashboard() {
         daily={daily}
         reviewKpis={reviewKpis}
         reviewsAnalytics={reviewsAnalytics}
+        todayFailed={todayFailed}
+        onRetry={() => void load()}
       />
 
       <div className="hidden flex-col gap-5 lg:flex">

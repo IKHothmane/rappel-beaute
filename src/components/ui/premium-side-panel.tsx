@@ -1,5 +1,7 @@
 "use client";
 
+import { useMobileSheet } from "@/components/ui/use-mobile-sheet";
+
 import { AnimatePresence, motion } from "framer-motion";
 import { X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -30,6 +32,7 @@ export function PremiumSidePanel({
   size = "lg",
 }: PremiumSidePanelProps) {
   const [mounted, setMounted] = useState(false);
+  const { panelProps } = useMobileSheet(open && mounted);
 
   useEffect(() => {
     setMounted(true);
@@ -79,9 +82,7 @@ export function PremiumSidePanel({
               size === "lg" ? "w-[min(100vw,36rem)]" : "w-[min(100vw,28rem)]",
               className,
             )}
-            initial={{ x: "100%" }}
-            animate={{ x: 0 }}
-            exit={{ x: "100%" }}
+            {...panelProps}
             transition={{ type: "spring", stiffness: 380, damping: 34 }}
           >
             <header className="relative shrink-0 overflow-hidden border-b border-[#F0DDE6] bg-gradient-to-br from-[#FFF5F9] via-[#FCE7F1] to-[#F3E8FF] px-5 pb-4 pt-5 sm:px-7 sm:pt-6">

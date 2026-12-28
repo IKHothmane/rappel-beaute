@@ -15,6 +15,7 @@ import { ResourceForm } from "@/components/resources/resource-form";
 import { ResourcePremiumCard } from "@/components/resources/resource-premium-card";
 import { ResourcesGuide } from "@/components/resources/resources-guide";
 import {
+  isSameLocalDay,
   liveStatus,
   nextAppointment,
   overlappingNow,
@@ -66,16 +67,24 @@ export function ResourcesPageView() {
   const [typeFilter, setTypeFilter] = useState<ResourceType | "">("");
   const [catalog, setCatalog] = useState<ResourceListItem[]>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
+  // Tant que les rendez-vous ne sont pas arrivés (ou s'ils ont échoué), la version mobile n'affirme aucune disponibilité.
+  const [appointmentsState, setAppointmentsState] = useState<"loading" | "ready" | "failed">(
+    canAgenda ? "loading" : "failed",
+  );
+  const [loadError, setLoadError] = useState(false);
   const [overview, setOverview] = useState<AnalyticsOverview | null>(null);
   const [serviceOptions, setServiceOptions] = useState<{ id: string; name: string }[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [maintenanceOpen, setMaintenanceOpen] = useState(false);
   const [openMaintenances, setOpenMaintenances] = useState<ResourceMaintenanceItem[]>([]);
+  const [maintenanceState, setMaintenanceState] = useState<"loading" | "ready" | "failed">("ready");
+  const maintenanceRequest = useRef(0);
+  const maintenanceFormRef = useRef<HTMLDivElement>(null);
+  const [formVersion, setFormVersion] = useState(0);
   const [editingMaintenance, setEditingMaintenance] = useState<ResourceMaintenanceItem | null>(null);
   const [editing, setEditing] = useState<ResourceDetail | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [menuId, setMenuId] = useState<string | null>(null);
   // Formulaire de création ouvert en démonstration par le tutoriel (aucune écriture) ; piloté par ResourcesGuide.
   const [demo, setDemo] = useState(false);
   const demoRef = useRef(false);
@@ -110,11 +119,13 @@ export function ResourcesPageView() {
     try {
       const res = await listResources({ limit: 100 });
       setCatalog(res.data);
+      setLoadError(false);
       setSelectedId((current) => {
         if (current && res.data.some((row) => row.id === current)) return current;
         return res.data[0]?.id ?? null;
       });
     } catch {
+      setLoadError(true);
       toast("Impossible de charger les ressources.", "error");
     }
   }, [toast]);
@@ -123,6 +134,19 @@ export function ResourcesPageView() {
     setLoading(true);
     refresh().finally(() => setLoading(false));
   }, [refresh]);
+
+  const loadAppointments = useCallback(() => {
+    setAppointmentsState("loading");
+    return listAppointments()
+      .then((rows) => {
+        setAppointments(rows);
+        setAppointmentsState("ready");
+      })
+      .catch(() => {
+        setAppointments([]);
+        setAppointmentsState("failed");
+      });
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -138,13 +162,7 @@ export function ResourcesPageView() {
           .catch(() => setOverview(null)),
       );
     }
-    if (canAgenda) {
-      pending.push(
-        listAppointments()
-          .then(setAppointments)
-          .catch(() => setAppointments([])),
-      );
-    }
+    if (canAgenda) pending.push(loadAppointments());
     // Le tutoriel attend (au plus quelques secondes) les prestations associables, les indicateurs et les rendez-vous
     // (disponibilité en direct) avant de les mettre en avant ; chaque requête est comptée même en échec.
     void Promise.all(pending).then(() => {
@@ -153,7 +171,7 @@ export function ResourcesPageView() {
     return () => {
       cancelled = true;
     };
-  }, [financeHidden, canAgenda]);
+  }, [financeHidden, canAgenda, loadAppointments]);
 
   const currentOf = useCallback(
     (id: string) => overlappingNow(appointments, id, nowTick),
@@ -217,43 +235,43 @@ export function ResourcesPageView() {
     return actives.reduce((best, r) => (todayCountOf(r.id) < todayCountOf(best.id) ? r : best), actives[0]);
   }, [catalog, todayCountOf]);
 
+  const todayTotal = appointments.filter((a) => a.status !== "CANCELLED" && isSameLocalDay(a.startAt)).length;
   const insight =
-    busiest && todayCountOf(busiest.id) > 0
-      ? `${busiest.name} a le plus de rendez-vous aujourd’hui (${todayCountOf(busiest.id)} RDV)${
-          quietest && quietest.id !== busiest.id
-            ? ` — ${quietest.name} en a ${todayCountOf(quietest.id)}.`
-            : "."
-        }`
-      : overview && overview.appointments.value > 0
-        ? "Des rendez-vous sont prévus aujourd’hui, mais peu sont encore rattachés à une cabine."
-        : "Pas encore assez de rendez-vous pour comparer l’occupation des espaces.";
+    appointmentsState !== "ready"
+      ? ""
+      : busiest && todayCountOf(busiest.id) > 0
+        ? `${busiest.name} a le plus de rendez-vous aujourd’hui (${todayCountOf(busiest.id)} RDV)${
+            quietest && quietest.id !== busiest.id
+              ? ` — ${quietest.name} en a ${todayCountOf(quietest.id)}.`
+              : "."
+          }`
+        : todayTotal > 0
+          ? `${todayTotal} rendez-vous aujourd’hui, aucun rattaché à une ressource.`
+          : "Aucun rendez-vous aujourd’hui.";
 
   /** Vrai pendant toute la visite guidée (étapes de page comprises) : écritures, sélection et tiroirs réels refusés. */
   const tutorialBusy = () => demoRef.current || tourActiveRef.current;
 
   function handleDemoChange(open: boolean) {
     demoRef.current = open;
-    if (open) setMenuId(null);
     setDemo(open);
   }
 
   function handleActiveChange(active: boolean) {
     tourActiveRef.current = active;
-    if (active) setMenuId(null);
   }
 
   /** Sélection d'une ressource : neutralisée pendant la visite (le repère de statut est dans le bouton de la carte). */
   function selectResource(id: string) {
     if (tutorialBusy()) return;
     setSelectedId(id);
-    setMenuId(null);
+    return true as const;
   }
 
   async function openCreate() {
     if (tutorialBusy()) return;
     setEditing(null);
     setDrawerOpen(true);
-    setMenuId(null);
   }
 
   async function openEdit(id: string) {
@@ -264,7 +282,6 @@ export function ResourcesPageView() {
       if (tutorialBusy()) return;
       setEditing(detail);
       setDrawerOpen(true);
-      setMenuId(null);
     } catch {
       toast("Impossible de charger la ressource.", "error");
     }
@@ -294,50 +311,58 @@ export function ResourcesPageView() {
       return;
     }
     toast(row.active ? "Ressource désactivée." : "Ressource réactivée.", "success");
-    setMenuId(null);
     refresh();
   }
 
   async function handleDelete(row: ResourceListItem) {
     if (!canWrite || tutorialBusy()) return;
     const ok = window.confirm(`Supprimer « ${row.name} » ? Elle disparaîtra du catalogue.`);
-    if (!ok) {
-      setMenuId(null);
-      return;
-    }
+    if (!ok) return;
     const result = await deleteResource(row.id);
     if (!result.ok) {
       toast(result.error, "error");
-      setMenuId(null);
       return;
     }
     toast("Ressource supprimée.", "success");
-    setMenuId(null);
     if (selectedId === row.id) setSelectedId(null);
     refresh();
   }
 
-  function openMaintenance() {
+  function openMaintenance(target: ResourceListItem | null = selected) {
     if (tutorialBusy()) return;
-    if (!selected) {
+    if (!target) {
       toast("Sélectionnez d’abord une ressource.", "info");
       return;
     }
+    setSelectedId(target.id);
     setEditingMaintenance(null);
+    setOpenMaintenances([]);
+    setMaintenanceState("loading");
     setMaintenanceOpen(true);
-    void loadOpenMaintenances(selected.id);
+    void loadOpenMaintenances(target.id);
   }
 
   async function loadOpenMaintenances(resourceId: string) {
+    const request = ++maintenanceRequest.current;
     try {
       const detail = await getResource(resourceId);
+      if (request !== maintenanceRequest.current) return;
       setOpenMaintenances(
         detail.maintenances.filter((item) => item.status === "SCHEDULED" || item.status === "IN_PROGRESS"),
       );
+      setMaintenanceState("ready");
     } catch {
+      if (request !== maintenanceRequest.current) return;
       setOpenMaintenances([]);
+      setMaintenanceState("failed");
     }
   }
+
+  // Sur téléphone le formulaire est sous la liste : « Modifier » doit l'amener à l'écran.
+  useEffect(() => {
+    if (!editingMaintenance || !window.matchMedia("(max-width: 1023px)").matches) return;
+    maintenanceFormRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }, [editingMaintenance]);
 
   async function finishMaintenance(item: ResourceMaintenanceItem) {
     if (!selected || tutorialBusy()) return;
@@ -388,20 +413,22 @@ export function ResourcesPageView() {
         insight={insight}
         searchInput={searchInput}
         onSearchChange={setSearchInput}
-        searchRef={searchRef}
         typeFilter={typeFilter}
         onTypeFilter={setTypeFilter}
         typeCounts={typeCounts}
         filtered={filtered}
         loading={loading}
-        selectedId={selected?.id ?? null}
+        loadError={loadError}
+        onRetry={() => {
+          setLoading(true);
+          refresh().finally(() => setLoading(false));
+        }}
+        appointmentsState={appointmentsState}
+        onRetryAppointments={() => void loadAppointments()}
         onSelect={selectResource}
-        selected={selected}
         currentOf={currentOf}
         nextOf={nextOf}
         todayCountOf={todayCountOf}
-        menuId={menuId}
-        onMenu={setMenuId}
         onCreate={() => void openCreate()}
         onEdit={(id) => void openEdit(id)}
         onToggle={(row) => void handleToggle(row)}
@@ -489,7 +516,7 @@ export function ResourcesPageView() {
                 todayCount={todayCountOf(selected.id)}
                 canWrite={canWrite}
                 onEdit={() => void openEdit(selected.id)}
-                onMaintenance={openMaintenance}
+                onMaintenance={() => openMaintenance()}
               />
             ) : (
               <div className="rounded-[22px] border border-[#EFDCE4] bg-white p-8 text-center text-sm text-ink/45 shadow-lg">
@@ -555,7 +582,7 @@ export function ResourcesPageView() {
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-ink/45">
                   Ressource
                 </p>
-                <p className="truncate text-[15px] font-semibold text-ink">{selected.name}</p>
+                <p className="truncate text-[15px] font-semibold text-ink max-lg:whitespace-normal">{selected.name}</p>
                 <p className="text-[12px] text-ink/50">
                   {RESOURCE_TYPE_LABEL[selected.type]}
                   {selected.location ? ` · ${selected.location}` : ""}
@@ -567,10 +594,28 @@ export function ResourcesPageView() {
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-[13px] font-bold text-ink">En cours / planifiées</h3>
                 <span className="rounded-full bg-[#FCE9F4] px-2 py-0.5 text-[11px] font-bold text-primary">
-                  {openMaintenances.length}
+                  {maintenanceState === "ready" ? openMaintenances.length : "…"}
                 </span>
               </div>
-              {openMaintenances.length ? (
+              {maintenanceState === "loading" ? (
+                <p role="status" className="px-1 text-sm text-ink/50">
+                  Chargement…
+                </p>
+              ) : maintenanceState === "failed" ? (
+                <div role="alert" className="flex items-center justify-between gap-3 rounded-xl bg-[#FFF9FB] px-4 py-3 text-sm">
+                  <p>Impossible de charger les maintenances.</p>
+                  <button
+                    type="button"
+                    className="min-h-11 shrink-0 font-semibold text-primary underline"
+                    onClick={() => {
+                      setMaintenanceState("loading");
+                      void loadOpenMaintenances(selected.id);
+                    }}
+                  >
+                    Réessayer
+                  </button>
+                </div>
+              ) : openMaintenances.length ? (
                 <ul className="space-y-2">
                   {openMaintenances.map((item) => {
                     const active = editingMaintenance?.id === item.id;
@@ -608,7 +653,7 @@ export function ResourcesPageView() {
                         <div className="mt-3 grid grid-cols-2 gap-2">
                           <button
                             type="button"
-                            className="inline-flex items-center justify-center gap-1 rounded-lg bg-white py-2 text-[12px] font-semibold text-ink ring-1 ring-[#F0DDE6] hover:bg-[#FBF4F6]"
+                            className="inline-flex items-center justify-center gap-1 rounded-lg bg-white py-2 text-[12px] font-semibold text-ink ring-1 ring-[#F0DDE6] hover:bg-[#FBF4F6] max-lg:min-h-11"
                             onClick={() => setEditingMaintenance(item)}
                           >
                             <Pencil size={13} aria-hidden />
@@ -616,7 +661,7 @@ export function ResourcesPageView() {
                           </button>
                           <button
                             type="button"
-                            className="inline-flex items-center justify-center gap-1 rounded-lg bg-emerald-600 py-2 text-[12px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                            className="inline-flex items-center justify-center gap-1 rounded-lg bg-emerald-600 py-2 text-[12px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-50 max-lg:min-h-11"
                             disabled={submitting}
                             onClick={() => void finishMaintenance(item)}
                           >
@@ -638,12 +683,12 @@ export function ResourcesPageView() {
               )}
             </section>
 
-            <div className="border-t border-[#F0DDE6] pt-4">
+            <div ref={maintenanceFormRef} className="border-t border-[#F0DDE6] pt-4">
               <h3 className="mb-3 text-[13px] font-bold text-ink">
                 {editingMaintenance ? "Modifier l’intervention" : "Nouvelle intervention"}
               </h3>
               <MaintenanceForm
-                key={editingMaintenance?.id ?? "new"}
+                key={editingMaintenance?.id ?? `new-${formVersion}`}
                 resourceName={selected.name}
                 initial={editingMaintenance}
                 submitting={submitting}
@@ -670,6 +715,8 @@ export function ResourcesPageView() {
                     "success",
                   );
                   setEditingMaintenance(null);
+                  // Formulaire vidé : un second appui sur « Planifier » ne doit pas créer un doublon.
+                  setFormVersion((value) => value + 1);
                   await loadOpenMaintenances(selected.id);
                   refresh();
                 }}
@@ -719,13 +766,15 @@ function MaintenanceForm({
   const [endAt, setEndAt] = useState(initial ? toDatetimeLocal(initial.endAt) : "");
   const [type, setType] = useState<MaintenanceType>(initial?.type ?? "PREVENTIVE");
   const [reason, setReason] = useState(initial?.reason ?? "");
+  // Le serveur répond seulement « Données invalides » à la création et n'en vérifie pas l'ordre à la modification.
+  const invalidRange = Boolean(startAt && endAt && new Date(endAt) <= new Date(startAt));
 
   return (
     <form
       className="space-y-4"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!startAt || !endAt) return;
+        if (!startAt || !endAt || invalidRange) return;
         onSubmit({
           startAt: new Date(startAt).toISOString(),
           endAt: new Date(endAt).toISOString(),
@@ -745,7 +794,7 @@ function MaintenanceForm({
                 type="button"
                 onClick={() => setType(item)}
                 className={cn(
-                  "rounded-lg px-2 py-2.5 text-[12px] font-semibold transition-colors",
+                  "rounded-lg px-2 py-2.5 text-[12px] font-semibold transition-colors max-lg:min-h-11",
                   active ? "bg-white text-ink shadow-sm" : "text-ink/55 hover:text-ink/80",
                 )}
               >
@@ -777,6 +826,12 @@ function MaintenanceForm({
         </label>
       </div>
 
+      {invalidRange ? (
+        <p role="alert" className="text-sm font-medium text-red-700">
+          La fin doit être après le début.
+        </p>
+      ) : null}
+
       <label className="block text-sm">
         <span className="mb-1.5 block font-medium">Motif</span>
         <Input
@@ -786,11 +841,12 @@ function MaintenanceForm({
         />
       </label>
 
-      <div className="grid grid-cols-2 gap-2 pt-1">
+      {/* La bordure (téléphone seulement) garde ces boutons visibles en bas de la feuille. */}
+      <div className="grid grid-cols-2 gap-2 border-t border-[#F0DDE6] pt-1 lg:border-t-0">
         <Button type="button" variant="ghost" onClick={onCancel}>
           {initial ? "Annuler la modif." : "Fermer"}
         </Button>
-        <Button type="submit" variant="primary" disabled={submitting || !startAt || !endAt}>
+        <Button type="submit" variant="primary" disabled={submitting || !startAt || !endAt || invalidRange}>
           {submitting ? "Enregistrement…" : initial ? "Enregistrer" : "Planifier"}
         </Button>
       </div>

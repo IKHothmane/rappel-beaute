@@ -91,6 +91,7 @@ import {
   type DayCell,
   type PlanningView,
 } from "@/components/planning/planning-helpers";
+import { PlanningMobile } from "@/components/planning/planning-mobile";
 
 const TUTORIAL_PANEL_NOTE = "Mode tutoriel : aucune donnée ne sera enregistrée.";
 
@@ -673,7 +674,38 @@ export function PlanningPageView({ demo = null }: { demo?: TourDemo | null } = {
 
   return (
     <div className="space-y-6 pb-8" data-staff-tour="pl-root">
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-4 rb-metric-row" data-staff-tour="pl-kpis">
+      <PlanningMobile
+        kpis={[
+          { label: "Actives", value: String(activeCount) },
+          { label: "Heures", value: `${totalHours} h` },
+          { label: "RDV", value: String(weekApts.length) },
+          { label: "Dispo", value: `${availability} %` },
+        ]}
+        periodTitle={periodTitle}
+        jumpLabel={jumpLabel}
+        onCurrentPeriod={onCurrentPeriod}
+        onShift={shift}
+        onToday={() => setAnchor(new Date())}
+        view={view}
+        onViewChange={setView}
+        staff={staff}
+        staffFilter={staffFilter}
+        onStaffFilterChange={(id) => {
+          setStaffFilter(id);
+          if (id !== "ALL") setSelectedId(id);
+        }}
+        visibleStaff={visibleStaff}
+        positions={positions}
+        weekDates={weekDates}
+        anchor={anchor}
+        onDayChange={setAnchor}
+        onOpenStaff={(id, date) => {
+          selectStaffDay(id, date);
+          document.getElementById("planning-staff")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }}
+      />
+
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-4 rb-metric-row max-lg:!hidden lg:!mt-0" data-staff-tour="pl-kpis">
         <KpiCard
           icon={<Users size={16} />}
           label="Équipe active"
@@ -709,12 +741,13 @@ export function PlanningPageView({ demo = null }: { demo?: TourDemo | null } = {
       </div>
 
       <div
-        className="flex flex-col justify-between gap-3 rounded-2xl border border-line bg-white px-5 py-3.5 sm:flex-row sm:items-center"
+        className="flex flex-col justify-between gap-3 rounded-2xl border border-line bg-white px-5 py-3.5 sm:flex-row sm:items-center max-lg:hidden"
         data-tour="staff-planning-controls"
       >
         <div className="flex flex-wrap items-center gap-2" data-staff-tour="pl-nav">
           <button
             type="button"
+            aria-label="Période précédente"
             onClick={() => shift(-1)}
             className="flex h-8 w-8 items-center justify-center rounded-lg border border-line text-ink/70 hover:bg-primary-light"
           >
@@ -734,6 +767,7 @@ export function PlanningPageView({ demo = null }: { demo?: TourDemo | null } = {
           </button>
           <button
             type="button"
+            aria-label="Période suivante"
             onClick={() => shift(1)}
             className="flex h-8 w-8 items-center justify-center rounded-lg border border-line text-ink/70 hover:bg-primary-light"
           >
@@ -822,7 +856,7 @@ export function PlanningPageView({ demo = null }: { demo?: TourDemo | null } = {
           </div>
         </div>
       </div>
-      <ul className="flex flex-wrap gap-2">
+      <ul className="flex flex-wrap gap-2 max-lg:hidden">
         {visibleStaff.map((person) => {
           const color = staffColor(person.id, staffColors);
           return (
@@ -849,7 +883,7 @@ export function PlanningPageView({ demo = null }: { demo?: TourDemo | null } = {
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         <div className="space-y-6 xl:col-span-8">
           {view !== "month" ? (
-            <Card className="overflow-hidden p-0">
+            <Card className="overflow-hidden p-0 max-lg:hidden">
               <div className="flex items-center justify-between border-b border-line bg-[#FFFCFD] p-4">
                 <div>
                   <h2 className="flex items-center gap-2 text-sm font-extrabold text-ink">
@@ -1015,7 +1049,7 @@ export function PlanningPageView({ demo = null }: { demo?: TourDemo | null } = {
               </div>
             </Card>
           ) : (
-            <Card>
+            <Card className="max-lg:hidden">
               <div className="mb-3 flex flex-col gap-2 border-b border-line pb-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <h2 className="flex items-center gap-2 text-sm font-extrabold text-ink">
@@ -1183,7 +1217,7 @@ export function PlanningPageView({ demo = null }: { demo?: TourDemo | null } = {
         <div className="space-y-6 xl:col-span-4">
           {selected ? (
             <>
-              <Card className="space-y-4">
+              <Card id="planning-staff" className="scroll-mt-20 space-y-4">
                 <div className="flex items-center justify-between gap-3 border-b border-[#f0dce5] pb-4">
                   <div className="flex min-w-0 items-center gap-3">
                     <div
@@ -1508,7 +1542,7 @@ export function PlanningPageView({ demo = null }: { demo?: TourDemo | null } = {
               <button
                 type="button"
                 onClick={openHoursEditor}
-                className="rounded-xl border border-[#edcfdb] bg-white px-3 py-2 text-[11px] font-bold text-[#831d4a] hover:bg-[#fff7fa]"
+                className="rounded-xl border border-[#edcfdb] bg-white px-3 py-2 text-[11px] font-bold text-[#831d4a] hover:bg-[#fff7fa] max-lg:shrink-0"
               >
                 Modifier
               </button>

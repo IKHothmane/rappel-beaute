@@ -1,7 +1,7 @@
 import { businessDateTime, businessParts } from "@/lib/time/business-timezone";
 import type { AnalyticsPeriodPreset } from "@/lib/analytics/period";
 import { resolvePreset } from "@/lib/analytics/period";
-import type { AnalyticsOverview, AppointmentAnalytics, CustomerAnalytics, InventoryAnalytics, LoyaltyAnalytics, MarketingAnalyticsRow, PaymentMethodBreakdown, RevenueAnalytics, RevenueDailyPoint, ReviewAnalytics, ServiceAnalyticsRow, StaffAnalyticsRow } from "@/types/analytics";
+import type { AnalyticsOverview, AnalyticsScope, AppointmentAnalytics, CustomerAnalytics, InventoryAnalytics, LoyaltyAnalytics, MarketingAnalyticsRow, PaymentMethodBreakdown, RevenueAnalytics, RevenueDailyPoint, ReviewAnalytics, ServiceAnalyticsRow, StaffAnalyticsRow } from "@/types/analytics";
 
 export const ANALYTICS_PRESETS: { value: AnalyticsPeriodPreset; label: string; short: string }[] = [
   { value: "today", label: "Aujourd'hui", short: "Aujourd'hui" },
@@ -387,7 +387,29 @@ export function peakWeekday(data: AppointmentAnalytics | null): string | null {
   return best.label;
 }
 
+/** Une source de données de la page : chacune peut échouer séparément. */
+export type AnalyticsPart =
+  | "overview"
+  | "revenue"
+  | "appointments"
+  | "services"
+  | "staff"
+  | "customers"
+  | "inventory"
+  | "marketing"
+  | "reviews"
+  | "loyalty";
+
 export type AnalyticsViewModel = {
+  scope: AnalyticsScope;
+  /** Charges et marge : même règle que les rapports (`canViewExpenseFigures`). */
+  showExpenses: boolean;
+  /** Sources en échec au dernier chargement. */
+  failed: ReadonlySet<AnalyticsPart>;
+  /** Premier message renvoyé par le serveur lors de ces échecs. */
+  failureMessage: string | null;
+  canServices: boolean;
+  canStaffPage: boolean;
   orgName: string;
   roleLabel: string;
   firstName: string;

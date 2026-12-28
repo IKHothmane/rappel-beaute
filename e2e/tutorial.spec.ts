@@ -282,7 +282,9 @@ for (const viewport of [
       // Focus initial sur « Commencer », focus piégé dans la carte (Tab / Maj+Tab bouclent).
       const start = dialog.getByRole("button", { name: "Commencer" });
       const close = dialog.getByRole("button", { name: "Fermer", exact: true });
-      await expect(dialog).toContainText("« Revoir le tutoriel »");
+      await expect(dialog).toContainText("ne s’affiche qu’une fois");
+      if (viewport.mobile) await expect(dialog.getByText(/« Revoir le tutoriel »/)).toBeHidden();
+      else await expect(dialog).toContainText("« Revoir le tutoriel »");
       await expect(start).toBeFocused();
       await page.keyboard.press("Tab");
       await expect(close).toBeFocused();
@@ -318,9 +320,12 @@ for (const viewport of [
       expect(mock.status).toBe("SKIPPED");
 
       const restart = page.getByRole("main").getByRole("button", { name: "Revoir le tutoriel" });
+      if (viewport.mobile) {
+        await expect(restart).toHaveCount(0);
+        await page.setViewportSize({ width: 1280, height: 800 });
+      }
       await expect(restart).toBeVisible();
-      if (viewport.mobile) await restart.tap();
-      else await restart.press("Enter");
+      await restart.press("Enter");
       await saved(mock, "reset");
       expect(mock.status).toBe("IN_PROGRESS");
       await expect(page.locator(".driver-popover")).toBeVisible({ timeout: 20_000 });
@@ -350,7 +355,12 @@ for (const viewport of [
         expect(await deferralKeys(page)).toHaveLength(0);
         expect(mock.writes).toEqual([{ action: "start" }]);
 
-        await page.getByRole("main").getByRole("button", { name: "Revoir le tutoriel" }).click();
+        const restart = page.getByRole("main").getByRole("button", { name: "Revoir le tutoriel" });
+        if (viewport.mobile) {
+          await expect(restart).toHaveCount(0);
+          await page.setViewportSize({ width: 1280, height: 800 });
+        }
+        await restart.click();
         await saved(mock, "reset");
         await expect(page.locator(".driver-popover")).toBeVisible({ timeout: 20_000 });
         await expectPopoverInViewport(page);
@@ -371,7 +381,9 @@ for (const viewport of [
       mock.lastStep = "staff";
       await expectNoAutoTutorial(page);
       expect(mock.writes).toEqual([]);
-      await expect(page.getByRole("main").getByRole("button", { name: "Revoir le tutoriel" })).toBeVisible();
+      const restart = page.getByRole("main").getByRole("button", { name: "Revoir le tutoriel" });
+      if (viewport.mobile) await expect(restart).toHaveCount(0);
+      else await expect(restart).toBeVisible();
     });
 
     test("Fermer sans enregistrement possible : aucun message d'erreur, report limité à la session", async ({ page, context, baseURL }) => {
@@ -458,7 +470,8 @@ for (const viewport of [
       expect(mock.writes.filter((w) => w.action === "pause")).toEqual([{ action: "pause", step: "staff" }]);
       await expect(page.locator(".driver-popover")).toBeHidden();
       const paused = page.getByRole("status").filter({ hasText: "mis en pause" });
-      await expect(paused).toContainText("« Revoir le tutoriel »");
+      if (viewport.mobile) await expect(paused).not.toContainText("« Revoir le tutoriel »");
+      else await expect(paused).toContainText("« Revoir le tutoriel »");
 
       await paused.getByRole("button", { name: "Reprendre" }).click();
       await expect(page.getByText("Ajoutez une employée", { exact: true })).toBeVisible();

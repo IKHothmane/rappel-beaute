@@ -13,7 +13,7 @@ import {
 import { useCurrentUser } from "@/components/auth/session-provider";
 import { InventoryPremiumHeader } from "@/components/inventory/inventory-premium-header";
 import { ProductFocusPanel } from "@/components/inventory/product-focus-panel";
-import { ProductForm } from "@/components/inventory/product-form";
+import { ProductForm, ProductCreateSheet } from "@/components/inventory/product-form";
 import {
   categoryToneClass,
   ProductPremiumCard,
@@ -27,6 +27,7 @@ import {
   stockFillPercent,
 } from "@/components/inventory/product-helpers";
 import { ProductsMobile } from "@/components/inventory/products-mobile";
+import { useMobileApp } from "@/components/ui/use-mobile-sheet";
 import { Drawer } from "@/components/ui/drawer";
 import { PremiumSidePanel } from "@/components/ui/premium-side-panel";
 import { Button } from "@/components/ui/button";
@@ -79,6 +80,7 @@ export function ProductsPageView({
   const { toast } = useToast();
   const searchParams = useSearchParams();
   const user = useCurrentUser();
+  const mobile = useMobileApp();
   const canWrite = canWriteStock(user.role);
   const financeHidden = user.role === "STAFF" || user.role === "CASHIER";
   const canExport = canReadAnalytics(user.role) && !financeHidden;
@@ -98,14 +100,18 @@ export function ProductsPageView({
   const [total, setTotal] = useState(0);
   const [inventory, setInventory] = useState<InventoryAnalytics | null>(null);
   const [openOrders, setOpenOrders] = useState(0);
+  const [loadError, setLoadError] = useState(false);
   const [supplierCount, setSupplierCount] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [sheetError, setSheetError] = useState("");
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [stockMode, setStockMode] = useState<"IN" | "OUT">("IN");
   const [editing, setEditing] = useState<ProductDetail | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [menuId, setMenuId] = useState<string | null>(null);
+  const mobileSearchRef = useRef<HTMLInputElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const catalogRef = useRef<ProductListItem[]>([]);
   catalogRef.current = catalog;
@@ -128,7 +134,7 @@ export function ProductsPageView({
     function onKey(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        searchRef.current?.focus();
+        (mobileSearchRef.current?.offsetWidth ? mobileSearchRef : searchRef).current?.focus();
       }
     }
     window.addEventListener("keydown", onKey);
@@ -138,14 +144,24 @@ export function ProductsPageView({
   const refresh = useCallback(async () => {
     try {
       const res = await listProducts({ limit: 100 });
-      setCatalog(res.data);
+      const rows = [...res.data];
+      if (window.matchMedia("(max-width: 1023px)").matches) {
+        for (let page = 2; page <= res.pagination.totalPages; page++) {
+          const next = await listProducts({ page, limit: 100 });
+          if (!next.data.length) break;
+          rows.push(...next.data);
+        }
+      }
+      setCatalog(Array.from(new Map(rows.map(row => [row.id, row])).values()));
+      setLoadError(false);
       setKpis(res.kpis);
       setTotal(res.pagination.total);
       setSelectedId((current) => {
-        if (current && res.data.some((row) => row.id === current)) return current;
+        if (current && rows.some((row) => row.id === current)) return current;
         return res.data[0]?.id ?? null;
       });
     } catch {
+      setLoadError(true);
       toast("Impossible de charger les produits.", "error");
     }
   }, [toast]);
@@ -174,7 +190,7 @@ export function ProductsPageView({
     }
     if (showPurchases) {
       listPurchases({ limit: 1 })
-        .then((r) => setOpenOrders(r.kpis.awaitingReceiptCount + r.kpis.orderedCount))
+        .then((r) => setOpenOrders(r.kpis.awaitingReceiptCount))
         .catch(() => setOpenOrders(0));
     }
     if (showSuppliers) {
@@ -224,7 +240,7 @@ export function ProductsPageView({
     return catalog.filter((p) => {
       if (category && p.category !== category) return false;
       if (alert && p.alert !== alert) return false;
-      if (supplier && (p.supplierName ?? "") !== supplier) return false;
+      if (supplier && (p.supplierName ?? "").trim() !== supplier) return false;
       if (usage === "sellable" && !(p.sellable && !p.consumable)) return false;
       if (usage === "consumable" && !(p.consumable && !p.sellable)) return false;
       if (usage === "hybrid" && !(p.sellable && p.consumable)) return false;
@@ -260,25 +276,29 @@ export function ProductsPageView({
   }, [inventory, catalog]);
 
   /** Pendant la visite guidée, aucune écriture : les fonctions d'écriture sortent immédiatement. */
-  const inTutorial = () => tutorialRef?.current === true;
-
-  async function openCreate() {
-    if (inTutorial()) return;
-    setEditing(null);
-    setDrawerOpen(true);
-    setMenuId(null);
-  }
+  const inTutorial = useCallback(() => tutorialRef?.current === true, [tutorialRef]);
 
   useEffect(() => {
+    async function openCreate() {
+      if (inTutorial()) return;
+      if (!canWrite) return;
+      setEditing(null);
+      setSheetError("");
+      if (window.matchMedia("(max-width: 1023px)").matches) setSheetOpen(true);
+      else setDrawerOpen(true);
+      setMenuId(null);
+    }
     if (createRequestId > 0) void openCreate();
-  }, [createRequestId]);
+  }, [createRequestId, canWrite, inTutorial]);
 
   async function openEdit(id: string) {
     if (inTutorial()) return;
     try {
       const detail = await getProduct(id);
       setEditing(detail);
-      setDrawerOpen(true);
+      setSheetError("");
+      if (window.matchMedia("(max-width: 1023px)").matches) setSheetOpen(true);
+      else setDrawerOpen(true);
       setMenuId(null);
     } catch {
       toast("Impossible de charger le produit.", "error");
@@ -287,13 +307,17 @@ export function ProductsPageView({
 
   async function handleSubmit(data: Parameters<typeof createProduct>[0]) {
     if (inTutorial()) return;
+    if (submitting || !canWrite) return;
+    setSheetError("");
     setSubmitting(true);
     const result = editing ? await updateProduct(editing.id, data) : await createProduct(data);
     setSubmitting(false);
     if (!result.ok) {
-      toast(result.error, "error");
+      if (sheetOpen) setSheetError(result.error);
+      else toast(result.error, "error");
       return;
     }
+    setSheetOpen(false);
     setDrawerOpen(false);
     const createdId = !editing ? result.product.id : null;
     setEditing(null);
@@ -398,7 +422,19 @@ export function ProductsPageView({
         kpis={kpis}
         optimalCount={optimalCount}
         openOrders={openOrders}
+        lowCount={catalog.filter((p) => p.alert === "LOW").length}
+        outCount={catalog.filter((p) => p.alert === "OUT").length}
+        loadError={loadError}
+        onRetry={() => {
+          setLoading(true);
+          void refresh().finally(() => setLoading(false));
+        }}
         supplierCount={supplierCount}
+        showPurchases={showPurchases}
+        showSuppliers={showSuppliers}
+        suppliers={suppliers}
+        supplier={supplier}
+        onSupplier={setSupplier}
         lowMarginCount={lowMarginCount}
         canWrite={canWrite}
         financeHidden={financeHidden}
@@ -407,7 +443,7 @@ export function ProductsPageView({
         insight={insight}
         searchInput={searchInput}
         onSearchChange={setSearchInput}
-        searchRef={searchRef}
+        searchRef={mobileSearchRef}
         category={category}
         onCategory={setCategory}
         alert={alert}
@@ -420,14 +456,12 @@ export function ProductsPageView({
         selectedId={selected?.id ?? null}
         onSelect={setSelectedId}
         selected={selected}
-        onCreate={() => void openCreate()}
         onEdit={(id) => void openEdit(id)}
         onToggle={(row) => void handleToggle(row)}
         onDelete={(row) => void handleDelete(row)}
         onAdjustIn={(id) => openStock("IN", id)}
         onAdjustOut={(id) => openStock("OUT", id)}
-        onStepIn={(id) => void applyStock("IN", id)}
-        onStepOut={(id) => void applyStock("OUT", id)}
+        stockBusy={submitting}
       />
 
       <div className="hidden flex-col gap-5 lg:flex">
@@ -700,7 +734,7 @@ export function ProductsPageView({
           </div>
 
           <div className="xl:sticky xl:top-20 xl:col-span-4">
-            {selected ? (
+            {mobile ? null : selected ? (
               <ProductFocusPanel
                 productId={selected.id}
                 fallback={selected}
@@ -720,6 +754,15 @@ export function ProductsPageView({
         </div>
       </div>
 
+      {sheetOpen && canWrite && (
+        <ProductCreateSheet
+          initial={editing ?? undefined}
+          submitting={submitting}
+          error={sheetError}
+          onSubmit={handleSubmit}
+          onCancel={() => { setSheetOpen(false); setEditing(null); }}
+        />
+      )}
       <PremiumSidePanel
         open={drawerOpen}
         onClose={() => {
@@ -756,6 +799,8 @@ export function ProductsPageView({
             key={`${selected.id}-${stockMode}`}
             mode={stockMode}
             productName={selected.name}
+            stock={selected.stock}
+            unit={selected.unit}
             unitLabel={formatQty(selected.stock, selected.unit)}
             submitting={submitting}
             onCancel={() => setAdjustOpen(false)}
@@ -822,6 +867,8 @@ function ProductActionsMenu({
 function StockMoveForm({
   mode,
   productName,
+  stock,
+  unit,
   unitLabel,
   submitting,
   onSubmit,
@@ -829,12 +876,17 @@ function StockMoveForm({
 }: {
   mode: "IN" | "OUT";
   productName: string;
+  stock: number;
+  unit: string;
   unitLabel: string;
   submitting: boolean;
   onSubmit: (quantity: number) => void;
   onCancel: () => void;
 }) {
   const [quantity, setQuantity] = useState("1");
+  const mobile = useMobileApp();
+  const next = stock + (mode === "IN" ? 1 : -1) * Number(quantity);
+  const invalid = !(Number(quantity) > 0) || next < -1e-9;
 
   return (
     <form
@@ -842,27 +894,37 @@ function StockMoveForm({
       onSubmit={(e) => {
         e.preventDefault();
         const qty = Number(quantity);
-        if (!qty || qty <= 0) return;
+        if (!qty || qty <= 0 || submitting || (mobile && invalid)) return;
         onSubmit(qty);
       }}
     >
-      <p className="text-sm text-ink/55">
+      <section className="rounded-2xl bg-[#641331] p-4 text-white lg:hidden">
+        <h3 className="font-bold [overflow-wrap:anywhere]">{productName}</h3>
+        <p className="mt-2 text-sm">Stock actuel · {unitLabel}</p>
+        <p className="mt-1 text-sm font-semibold" aria-live="polite">
+          {invalid ? (next < 0 ? "Stock insuffisant" : "Indiquez une quantité positive") : "Après mouvement · " + formatQty(Math.max(0,next),unit)}
+        </p>
+      </section>
+      <p className="hidden text-sm text-ink/55 lg:block">
         {productName} · stock actuel <strong className="text-ink">{unitLabel}</strong>
       </p>
-      <p className="text-[13px] text-ink/55">
+      <p className="hidden text-[13px] text-ink/55 lg:block">
         {mode === "IN"
           ? "Cette quantité est ajoutée directement au stock."
           : "Cette quantité est retirée directement du stock."}
       </p>
       <label className="block text-sm">
         <span className="mb-1 block text-xs text-ink/50">Quantité</span>
-        <Input type="number" min={0.001} step={0.001} value={quantity} onChange={(e) => setQuantity(e.target.value)} required />
+        <Input type="number" inputMode="decimal" min={0.001} step={0.001} value={quantity} onChange={(e) => setQuantity(e.target.value)} required />
       </label>
+      <div className="flex gap-2 lg:hidden">
+        {[1,5,10].map(n=><button key={n} type="button" disabled={submitting || (mode==="OUT" && n>stock)} aria-pressed={Number(quantity)===n} onClick={()=>setQuantity(String(n))} className="h-11 flex-1 rounded-xl border border-[#eadde4] font-semibold text-[#641331] aria-pressed:bg-[#641331] aria-pressed:text-white disabled:opacity-40">{n}</button>)}
+      </div>
       <div className="flex gap-2">
         <Button type="button" variant="ghost" className="flex-1" onClick={onCancel}>
           Annuler
         </Button>
-        <Button type="submit" variant="primary" className="flex-1" disabled={submitting}>
+        <Button type="submit" variant="primary" className="flex-1" disabled={submitting || (mobile && invalid)}>
           {submitting ? "Enregistrement…" : mode === "IN" ? "Ajouter" : "Retirer"}
         </Button>
       </div>

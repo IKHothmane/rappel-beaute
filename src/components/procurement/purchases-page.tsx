@@ -47,6 +47,11 @@ import type {
   SupplierListItem,
 } from "@/types/procurement";
 
+function mergePurchases(rows: PurchaseListItem[], sortByDate: boolean) {
+  const unique = Array.from(new Map(rows.map((row) => [row.id, row])).values());
+  return sortByDate ? unique.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()) : unique;
+}
+
 export function PurchasesPageView() {
   const { toast } = useToast();
   const user = useCurrentUser();
@@ -75,48 +80,105 @@ export function PurchasesPageView() {
   const [supplierPrefill, setSupplierPrefill] = useState("");
   const [pickedSupplier, setPickedSupplier] = useState<{ id: string; name: string; token: number } | null>(null);
   const [supplierSubmitting, setSupplierSubmitting] = useState(false);
+  // Liste mobile : échec signalé avec reprise, et « Afficher plus » au-delà des 40 premières commandes.
+  const [loadError, setLoadError] = useState(false);
+  const [matching, setMatching] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const latestLoad = useRef(0);
+  const pagesRef = useRef(1);
 
   useEffect(() => {
     const t = setTimeout(() => setSearch(searchInput.trim()), 250);
     return () => clearTimeout(t);
   }, [searchInput]);
 
-  const refresh = useCallback(async () => {
-    try {
+  const fetchPage = useCallback(
+    async (page: number) => {
       const common = {
         search,
         supplierId: supplierId || undefined,
         limit: 40,
+        page,
       };
       if (tab === "receipts") {
         const [ordered, partial] = await Promise.all([
           listPurchases({ ...common, status: "ORDERED" }),
           listPurchases({ ...common, status: "PARTIALLY_RECEIVED" }),
         ]);
-        const merged = [...ordered.data, ...partial.data].sort(
-          (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-        );
-        setRows(merged);
-        setKpis(ordered.kpis);
-        setTotal(ordered.kpis.awaitingReceiptCount);
-      } else {
-        const res = await listPurchases({
-          ...common,
-          status: status || undefined,
-        });
-        setRows(res.data);
-        setKpis(res.kpis);
-        setTotal(res.pagination.total);
+        return {
+          data: [...ordered.data, ...partial.data],
+          kpis: ordered.kpis,
+          total: ordered.kpis.awaitingReceiptCount,
+          matching: ordered.pagination.total + partial.pagination.total,
+          pages: Math.max(ordered.pagination.totalPages, partial.pagination.totalPages),
+        };
       }
+      const res = await listPurchases({
+        ...common,
+        status: status || undefined,
+      });
+      return {
+        data: res.data,
+        kpis: res.kpis,
+        total: res.pagination.total,
+        matching: res.pagination.total,
+        pages: res.pagination.totalPages,
+      };
+    },
+    [search, status, supplierId, tab],
+  );
+
+  const refresh = useCallback(async () => {
+    const load = ++latestLoad.current;
+    try {
+      const first = await fetchPage(1);
+      const all = [...first.data];
+      // Les pages déjà affichées avec « Afficher plus » sont rechargées.
+      for (let page = 2; page <= Math.min(pagesRef.current, first.pages); page++) {
+        all.push(...(await fetchPage(page)).data);
+      }
+      // Une recherche plus récente est partie entre-temps : ce résultat est périmé.
+      if (load !== latestLoad.current) return;
+      setRows(mergePurchases(all, tab === "receipts"));
+      setKpis(first.kpis);
+      setTotal(first.total);
+      setMatching(first.matching);
+      setHasMore(pagesRef.current < first.pages);
+      setLoadError(false);
     } catch {
+      if (load !== latestLoad.current) return;
+      setLoadError(true);
       toast("Impossible de charger les achats.", "error");
     }
-  }, [search, status, supplierId, tab, toast]);
+  }, [fetchPage, tab, toast]);
 
   useEffect(() => {
+    pagesRef.current = 1;
     setLoading(true);
     refresh().finally(() => setLoading(false));
   }, [refresh]);
+
+  function retry() {
+    setLoading(true);
+    refresh().finally(() => setLoading(false));
+  }
+
+  async function loadMore() {
+    const load = latestLoad.current;
+    setLoadingMore(true);
+    try {
+      const next = await fetchPage(pagesRef.current + 1);
+      if (load !== latestLoad.current) return;
+      pagesRef.current += 1;
+      setRows((current) => mergePurchases([...current, ...next.data], tab === "receipts"));
+      setHasMore(pagesRef.current < next.pages);
+    } catch {
+      toast("Impossible de charger la suite.", "error");
+    } finally {
+      setLoadingMore(false);
+    }
+  }
 
   useEffect(() => {
     Promise.all([
@@ -258,10 +320,10 @@ export function PurchasesPageView() {
         kpis={kpis}
         canWrite={canWrite}
         financeHidden={financeHidden}
+        showSuppliers={showSuppliers}
         insight={insight}
         searchInput={searchInput}
         onSearchChange={setSearchInput}
-        searchRef={searchRef}
         tab={tab}
         onTab={handleTab}
         status={status}
@@ -270,19 +332,15 @@ export function PurchasesPageView() {
         onSupplier={setSupplierId}
         suppliers={suppliers}
         rows={rows}
-        total={total}
+        total={matching}
         loading={loading}
-        selectedId={selectedId}
-        onSelect={setSelectedId}
-        selected={selected}
+        loadError={loadError}
+        onRetry={retry}
+        hasMore={hasMore}
+        loadingMore={loadingMore}
+        onMore={() => void loadMore()}
         onCreate={() => setDrawerOpen(true)}
-        onReceived={() => void refresh()}
-        onToast={toast}
-        onEdit={() => {
-          if (!selected) return;
-          setEditingPurchaseId(selected.id);
-          setDetailOpen(true);
-        }}
+        onChanged={() => void refresh()}
       />
 
       <div className="hidden flex-col gap-5 lg:flex">

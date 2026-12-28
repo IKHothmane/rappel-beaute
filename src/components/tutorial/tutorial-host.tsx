@@ -349,7 +349,9 @@ export function TutorialHost() {
     setPhase("idle");
     setActiveId(null);
     showNotice({
-      message: "Bravo, le tutoriel est terminé. Vous pouvez le revoir à tout moment avec « Revoir le tutoriel ».",
+      message: isDesktopNav()
+        ? "Bravo, le tutoriel est terminé. Vous pouvez le revoir à tout moment avec « Revoir le tutoriel »."
+        : "Bravo, le tutoriel est terminé.",
       tone: "info",
       autoDismiss: true,
     });
@@ -368,7 +370,9 @@ export function TutorialHost() {
     setActiveId(null);
     setDismissed(true);
     showNotice({
-      message: "Tutoriel ignoré. Vous pouvez le relancer à tout moment avec « Revoir le tutoriel ».",
+      message: isDesktopNav()
+        ? "Tutoriel ignoré. Vous pouvez le relancer à tout moment avec « Revoir le tutoriel »."
+        : "Tutoriel ignoré.",
       tone: "info",
       autoDismiss: true,
     });
@@ -384,7 +388,7 @@ export function TutorialHost() {
     const id = activeIdRef.current;
     void act("pause", id ?? undefined);
     showNotice({
-      message: PAUSED_MESSAGE,
+      message: isDesktopNav() ? PAUSED_MESSAGE : "Tutoriel mis en pause. Touchez « Reprendre » pour continuer.",
       tone: "info",
       autoDismiss: true,
       actions: [

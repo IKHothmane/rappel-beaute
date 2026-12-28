@@ -1,356 +1,276 @@
 "use client";
-import { MetricCard } from "@/components/ui/metric-card";
 
 import Link from "next/link";
-import { type RefObject, useState } from "react";
-import {
-  Building2,
-  MessageCircle,
-  Phone,
-  Plus,
-  Search,
-  ShoppingCart,
-} from "lucide-react";
-import { SupplierFocusPanel } from "@/components/procurement/supplier-focus-panel";
+import { useState } from "react";
+import { ArrowUpRight, ChevronRight, MessageCircle, Phone, Plus, Search, ShoppingCart } from "lucide-react";
+import { BreakableEmail, SupplierFocusPanel } from "@/components/procurement/supplier-focus-panel";
 import {
   supplierInitials,
   supplierWhatsappMessage,
   telHref,
   whatsappHref,
 } from "@/components/procurement/supplier-helpers";
+import { PremiumSidePanel } from "@/components/ui/premium-side-panel";
 import { cn } from "@/lib/utils";
 import { formatMad } from "@/modules/procurement/service";
 import type { ProductListItem } from "@/types/inventory";
 import type { SupplierKpis, SupplierListItem } from "@/types/procurement";
 
 export type StatusFilter = "all" | "active" | "inactive";
-type MobileView = "list" | "focus";
 
 type Props = {
   orgName: string;
   kpis: SupplierKpis | null;
-  productLinks: number;
   inactiveCount: number;
   canWrite: boolean;
   financeHidden: boolean;
   showPurchases: boolean;
   searchInput: string;
   onSearchChange: (value: string) => void;
-  searchRef: RefObject<HTMLInputElement>;
   status: StatusFilter;
   onStatus: (s: StatusFilter) => void;
   rows: SupplierListItem[];
   total: number;
   loading: boolean;
-  selectedId: string | null;
-  onSelect: (id: string) => void;
-  selected: SupplierListItem | null;
+  loadError: boolean;
+  onRetry: () => void;
   catalog: ProductListItem[];
   onCreate: () => void;
-  onEdit: () => void;
+  onEdit: (id: string) => void;
 };
 
 export function SuppliersMobile({
   orgName,
   kpis,
-  productLinks,
   inactiveCount,
   canWrite,
   financeHidden,
   showPurchases,
   searchInput,
   onSearchChange,
-  searchRef,
   status,
   onStatus,
   rows,
   total,
   loading,
-  selectedId,
-  onSelect,
-  selected,
+  loadError,
+  onRetry,
   catalog,
   onCreate,
   onEdit,
 }: Props) {
-  const [view, setView] = useState<MobileView>("list");
+  // La fiche garde la ligne ouverte même si une recherche ou un filtre la retire de la liste.
+  const [opened, setOpened] = useState<SupplierListItem | null>(null);
+  const open = opened ? (rows.find((row) => row.id === opened.id) ?? opened) : null;
+  const filtered = Boolean(searchInput) || status !== "all";
+  const tiles = [
+    ["all", "Tous", kpis?.supplierCount],
+    ["active", "Actifs", kpis?.activeCount],
+    ["inactive", "Archivés", kpis ? inactiveCount : undefined],
+  ] as const;
 
-  function goList() {
-    setView("list");
-    window.scrollTo({ top: 0, behavior: "instant" });
-  }
-
-  function goFocus(id: string) {
-    onSelect(id);
-    setView("focus");
-    window.scrollTo({ top: 0, behavior: "instant" });
+  function reset() {
+    onSearchChange("");
+    onStatus("all");
   }
 
   return (
-    <div className="rb-mobile-module lg:hidden">
-      {view === "focus" && selected ? (
-        <div className="space-y-3 pb-8">
-          <button
-            type="button"
-            className="text-[13px] font-semibold text-primary"
-            onClick={goList}
-          >
-            ← Répertoire
+    <div className="rb-mobile-module flex flex-col gap-3 text-[#321d29] lg:hidden">
+      <header>
+        <h1>Fournisseurs</h1>
+        <p className="mt-1 text-xs text-[#735b68]">
+          {orgName || "Votre institut"}
+          {!canWrite && " · Lecture seule"}
+        </p>
+        {canWrite && (
+          <button type="button" onClick={onCreate} aria-haspopup="dialog" className="rb-mobile-fab">
+            <Plus aria-hidden />
+            <span className="sr-only">Nouveau fournisseur</span>
           </button>
+        )}
+      </header>
+
+      <section className="rounded-[22px] bg-gradient-to-br from-[#4b0e2a] via-[#681537] to-[#86244c] p-3 text-white shadow-md">
+        <div className="grid grid-cols-3 gap-1" role="group" aria-label="Filtrer par statut">
+          {tiles.map(([id, label, count]) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={status === id}
+              onClick={() => onStatus(id)}
+              className="min-h-11 min-w-0 rounded-xl py-2 text-center aria-pressed:bg-white/15 aria-pressed:ring-1 aria-pressed:ring-inset aria-pressed:ring-white/30"
+            >
+              <strong className="block text-xl tabular-nums">{count ?? (loading ? "…" : "—")}</strong>
+              <span className="block text-[11px] font-medium">{label}</span>
+            </button>
+          ))}
+        </div>
+        <details className="mt-2 border-t border-white/20 text-sm">
+          <summary className="min-h-11 cursor-pointer pt-3 font-semibold">Bilan</summary>
+          <div className="space-y-1 pb-2 text-rose-50">
+            <p>
+              Commandes en cours · <strong>{kpis?.openOrdersCount ?? "—"}</strong>
+            </p>
+            {!financeHidden && (
+              <p>
+                Achats du mois · <strong>{kpis ? formatMad(kpis.monthPurchasesTotal) : "—"}</strong>
+              </p>
+            )}
+          </div>
+        </details>
+      </section>
+
+      <label className="relative block">
+        <Search size={18} className="absolute left-3 top-3.5 text-[#795c6c]" aria-hidden />
+        <input
+          type="search"
+          value={searchInput}
+          onChange={(e) => onSearchChange(e.target.value)}
+          aria-label="Rechercher un fournisseur, un contact ou un téléphone"
+          placeholder="Nom, contact, téléphone"
+          className="h-11 w-full rounded-xl bg-white pl-9 pr-2 text-base"
+        />
+      </label>
+
+      <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-2">
+        <h2 className="text-lg font-bold" aria-live="polite">
+          Répertoire {!loading && !loadError && <span className="text-sm font-medium text-[#725d68]">({total})</span>}
+        </h2>
+        <div className="flex items-center gap-3">
+          {filtered && (
+            <button type="button" onClick={reset} className="min-h-11 text-sm font-semibold text-[#641331] underline">
+              Réinitialiser
+            </button>
+          )}
+          <Link
+            href={showPurchases ? "/purchases/" : "/stock/"}
+            className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-[#641331]"
+          >
+            {showPurchases ? "Commandes" : "Stock"}
+            <ArrowUpRight size={15} aria-hidden />
+          </Link>
+        </div>
+      </div>
+
+      <section className="space-y-3">
+        {loading ? (
+          <p role="status">Chargement…</p>
+        ) : loadError ? (
+          <div role="alert" className="rounded-2xl bg-white p-5 text-center text-sm">
+            <p>Impossible de charger les fournisseurs.</p>
+            <button type="button" onClick={onRetry} className={cn(action, "mt-3 flex-none px-4")}>
+              Réessayer
+            </button>
+          </div>
+        ) : !rows.length ? (
+          <p className="rounded-2xl bg-white p-5 text-center text-sm">
+            {filtered
+              ? "Aucun fournisseur ne correspond à cette recherche."
+              : canWrite
+                ? "Aucun fournisseur pour le moment. Ajoutez le premier avec le bouton +."
+                : "Aucun fournisseur pour le moment."}
+          </p>
+        ) : (
+          rows.map((s) => {
+            const wa = whatsappHref(
+              s.phone,
+              supplierWhatsappMessage({ supplierName: s.name, contactName: s.contactName, orgName }),
+            );
+            const tel = telHref(s.phone);
+            return (
+              <article
+                key={s.id}
+                className="rounded-2xl border border-[#efdee6] bg-white p-3 shadow-sm [overflow-wrap:anywhere]"
+              >
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  onClick={() => setOpened(s)}
+                  className="flex w-full items-start gap-3 text-left"
+                >
+                  <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-[#f9ecf2] text-base font-bold text-[#781842]">
+                    {supplierInitials(s.name)}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span
+                      className={cn(
+                        "inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold",
+                        s.active ? "bg-emerald-50 text-emerald-800" : "bg-stone-100 text-stone-700",
+                      )}
+                    >
+                      {s.active ? "Actif" : "Archivé"}
+                    </span>
+                    <strong className="mt-1 block text-base leading-snug">{s.name}</strong>
+                    <span className="block text-xs text-[#725d68]">
+                      {s.contactName}
+                      {s.contactName && (s.phone || s.email) ? " · " : null}
+                      {s.phone ?? (s.email ? <BreakableEmail value={s.email} /> : null)}
+                      {!s.contactName && !s.phone && !s.email ? "Sans contact" : null}
+                    </span>
+                  </span>
+                  <ChevronRight size={18} className="mt-1 shrink-0 text-[#a98b99]" aria-hidden />
+                </button>
+                <p className="mt-2 flex flex-wrap items-baseline justify-between gap-x-3 text-xs text-[#725d68]">
+                  <span>
+                    {s.productCount} réf. · {s.purchaseCount} commande{s.purchaseCount > 1 ? "s" : ""}
+                  </span>
+                  {!financeHidden && (
+                    <span>
+                      Achats <strong className="text-sm text-[#641331]">{formatMad(s.totalPurchased)}</strong>
+                    </span>
+                  )}
+                </p>
+                {(wa || tel || showPurchases) && (
+                  <div className="mt-3 flex gap-2 [overflow-wrap:normal]">
+                    {wa && (
+                      <a href={wa} target="_blank" rel="noreferrer" className={action}>
+                        <MessageCircle size={15} className={actionIcon} aria-hidden />
+                        WhatsApp
+                      </a>
+                    )}
+                    {tel && (
+                      <a href={tel} className={action}>
+                        <Phone size={15} className={actionIcon} aria-hidden />
+                        Appeler
+                      </a>
+                    )}
+                    {showPurchases && (
+                      <Link href="/purchases/" className={cn(action, "bg-[#641331] text-white")}>
+                        <ShoppingCart size={15} className={actionIcon} aria-hidden />
+                        Commander
+                      </Link>
+                    )}
+                  </div>
+                )}
+              </article>
+            );
+          })
+        )}
+      </section>
+
+      <PremiumSidePanel open={!!open} onClose={() => setOpened(null)} title="Fiche fournisseur">
+        {open && (
           <SupplierFocusPanel
-            supplierId={selected.id}
-            fallback={selected}
+            key={open.id}
+            bare
+            supplierId={open.id}
+            fallback={open}
             orgName={orgName}
             canWrite={canWrite}
             financeHidden={financeHidden}
             showPurchases={showPurchases}
             catalog={catalog}
-            onEdit={onEdit}
+            onEdit={() => {
+              setOpened(null);
+              onEdit(open.id);
+            }}
           />
-        </div>
-      ) : (
-        <div className="space-y-4 pb-8">
-          <div className="flex items-center justify-between gap-2">
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-[#F6E3EF] px-3 py-1">
-              <Building2 className="h-4 w-4 text-primary" />
-              <span className="text-[11px] font-bold uppercase tracking-wider text-ink/55">
-                Fournisseurs
-              </span>
-            </div>
-            <span className="truncate text-[12px] text-ink/45">{orgName}</span>
-          </div>
-
-          <div>
-            <h1 className="text-[22px] font-semibold leading-tight text-ink">Partenaires & achats</h1>
-            <p className="mt-1 text-[13px] text-ink/55">
-              Répertoire, tarifs liés au catalogue et commandes en cours.
-            </p>
-          </div>
-
-          {canWrite ? (
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                className="flex h-12 items-center justify-center gap-1.5 rounded-lg bg-primary text-[14px] font-semibold text-white shadow-sm"
-                onClick={onCreate}
-              >
-                <Plus className="h-5 w-5" />
-                Fournisseur
-              </button>
-              {showPurchases ? (
-                <Link
-                  href="/purchases/"
-                  className="flex h-12 items-center justify-center gap-1.5 rounded-lg bg-[#F0DDE9] text-[14px] font-semibold text-[#7B5900]"
-                >
-                  <ShoppingCart className="h-5 w-5" />
-                  Bon express
-                </Link>
-              ) : (
-                <Link
-                  href="/stock/"
-                  className="flex h-12 items-center justify-center gap-1.5 rounded-lg bg-[#F0DDE9] text-[14px] font-semibold text-[#7B5900]"
-                >
-                  Stock
-                </Link>
-              )}
-            </div>
-          ) : null}
-
-          <div className="grid grid-cols-2 gap-2 rb-metric-row">
-            <KpiTile
-              label="Fournisseurs"
-              value={String(kpis?.supplierCount ?? 0)}
-              hint={`${kpis?.activeCount ?? 0} actifs${inactiveCount ? ` · ${inactiveCount} inact.` : ""}`}
-            />
-            <KpiTile label="Liaisons produits" value={String(productLinks)} hint="Catalogue lié" />
-            <KpiTile
-              label="Commandes"
-              value={String(kpis?.openOrdersCount ?? 0)}
-              hint="En cours"
-              accent
-            />
-            <KpiTile
-              label="Ce mois"
-              value={financeHidden ? "—" : formatMad(kpis?.monthPurchasesTotal ?? 0)}
-              hint="Achats"
-            />
-          </div>
-
-          <div className="relative">
-            <Search className="absolute left-3.5 top-3.5 h-5 w-5 text-ink/35" />
-            <input
-              ref={searchRef}
-              value={searchInput}
-              onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Rechercher nom, contact, téléphone…"
-              className="h-12 w-full rounded-xl bg-white pl-11 pr-4 text-[13px] shadow-sm outline-none placeholder:text-ink/35"
-            />
-          </div>
-
-          <div className="flex gap-2 overflow-x-auto">
-            {(
-              [
-                ["all", "Tous"],
-                ["active", "Actifs"],
-                ["inactive", "Archivés"],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => onStatus(id)}
-                className={cn(
-                  "shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold",
-                  status === id ? "bg-[#F6E3EF] text-primary" : "bg-white text-ink/55",
-                )}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          {loading ? (
-            <p className="py-8 text-center text-[13px] text-ink/40">Chargement…</p>
-          ) : rows.length === 0 ? (
-            <p className="rounded-2xl bg-white p-6 text-center text-[13px] text-ink/45">
-              Aucun fournisseur.
-            </p>
-          ) : (
-            <div className="space-y-3">
-              {rows.map((s) => {
-                const wa = whatsappHref(
-                  s.phone,
-                  supplierWhatsappMessage({
-                    supplierName: s.name,
-                    contactName: s.contactName,
-                    orgName,
-                  }),
-                );
-                const tel = telHref(s.phone);
-                return (
-                  <article
-                    key={s.id}
-                    className={cn(
-                      "flex flex-col gap-3 rounded-2xl bg-white p-4 shadow-sm",
-                      selectedId === s.id && "ring-1 ring-primary/30",
-                    )}
-                  >
-                    <button
-                      type="button"
-                      className="flex w-full items-start justify-between gap-2 text-left"
-                      onClick={() => goFocus(s.id)}
-                    >
-                      <div className="flex min-w-0 items-center gap-3">
-                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#FFEFF8] text-[18px] font-bold text-primary">
-                          {supplierInitials(s.name)}
-                        </div>
-                        <div className="min-w-0">
-                          <h2 className="truncate text-[18px] font-bold text-ink">{s.name}</h2>
-                          <p className="truncate text-[13px] text-ink/50">
-                            {s.contactName ?? s.phone ?? s.email ?? "Sans contact"}
-                          </p>
-                        </div>
-                      </div>
-                      <span
-                        className={cn(
-                          "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold",
-                          s.active ? "bg-emerald-100 text-emerald-800" : "bg-[#F0DDE9] text-ink/45",
-                        )}
-                      >
-                        {s.active ? "Actif" : "Archivé"}
-                      </span>
-                    </button>
-
-                    <div className="grid grid-cols-3 gap-1 text-center">
-                      <MiniStat label="Réf." value={String(s.productCount)} />
-                      <MiniStat label="Cmd" value={String(s.purchaseCount)} />
-                      <MiniStat
-                        label="Achats"
-                        value={financeHidden ? "—" : formatMad(s.totalPurchased)}
-                      />
-                    </div>
-
-                    <div className="grid grid-cols-3 gap-1">
-                      {wa ? (
-                        <a
-                          href={wa}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="flex h-11 items-center justify-center gap-1 rounded-lg bg-[#25D366] text-[12px] font-bold text-white"
-                        >
-                          <MessageCircle className="h-4 w-4" />
-                          WhatsApp
-                        </a>
-                      ) : (
-                        <span className="flex h-11 items-center justify-center rounded-lg bg-[#F6E3EF] text-[12px] text-ink/35">
-                          —
-                        </span>
-                      )}
-                      {tel ? (
-                        <a
-                          href={tel}
-                          className="flex h-11 items-center justify-center gap-1 rounded-lg bg-[#F6E3EF] text-[12px] font-bold text-ink"
-                        >
-                          <Phone className="h-4 w-4" />
-                          Appel
-                        </a>
-                      ) : (
-                        <span className="flex h-11 items-center justify-center rounded-lg bg-[#F6E3EF] text-[12px] text-ink/35">
-                          —
-                        </span>
-                      )}
-                      {showPurchases ? (
-                        <Link
-                          href="/purchases/"
-                          className="flex h-11 items-center justify-center gap-1 rounded-lg bg-primary text-[12px] font-bold text-white"
-                        >
-                          <ShoppingCart className="h-4 w-4" />
-                          Commander
-                        </Link>
-                      ) : (
-                        <button
-                          type="button"
-                          className="flex h-11 items-center justify-center rounded-lg bg-primary text-[12px] font-bold text-white"
-                          onClick={() => goFocus(s.id)}
-                        >
-                          Fiche
-                        </button>
-                      )}
-                    </div>
-                  </article>
-                );
-              })}
-              <p className="text-center text-[11px] text-ink/40">
-                {rows.length} affiché{rows.length > 1 ? "s" : ""}
-                {total > rows.length ? ` sur ${total}` : ""}
-              </p>
-            </div>
-          )}
-        </div>
-      )}
+        )}
+      </PremiumSidePanel>
     </div>
   );
 }
 
-function KpiTile({
-  label,
-  value,
-  hint,
-  accent,
-}: {
-  label: string;
-  value: string;
-  hint: string;
-  accent?: boolean;
-}) {
-  return <MetricCard title={label} value={value} hint={hint}></MetricCard>;
-}
-
-function MiniStat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-lg bg-[#FFEFF8] p-2">
-      <span className="block text-[10px] font-semibold uppercase text-ink/40">{label}</span>
-      <span className="text-[12px] font-bold text-ink">{value}</span>
-    </div>
-  );
-}
+const action =
+  "inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1 rounded-xl bg-[#f8ebf1] px-1 text-[13px] font-semibold text-[#641331]";
+const actionIcon = "shrink-0 max-[359px]:hidden";

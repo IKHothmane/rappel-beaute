@@ -20,6 +20,14 @@ import { WebsiteOffersSection } from "@/components/settings/website-offers";
 import { SITE } from "@/lib/site";
 import { describeSubscription } from "@/lib/subscriptions/status-display";
 import type { SubscriptionDto } from "@/types/subscription";
+import { cn } from "@/lib/utils";
+
+const MOBILE_TABS = [
+  ["compte", "Compte"],
+  ["institut", "Institut"],
+  ["site", "Site web"],
+  ["formule", "Abonnement"],
+] as const;
 
 export function SettingsPageView() {
   const user = useCurrentUser();
@@ -28,6 +36,16 @@ export function SettingsPageView() {
   const [sub, setSub] = useState<SubscriptionDto | null>(null);
   const [subLoading, setSubLoading] = useState(true);
   const [subError, setSubError] = useState<string | null>(null);
+  // Sur mobile une seule section à la fois ; le bureau les affiche toutes.
+  const [tab, setTab] = useState<(typeof MOBILE_TABS)[number][0]>("compte");
+
+  useEffect(() => {
+    // « Mon site web » depuis l’accueil pointe vers le champ du site, rangé dans l’onglet Institut.
+    if (window.location.hash !== "#site-institut" || !window.matchMedia("(max-width: 1023px)").matches) return;
+    setTab("institut");
+    const timer = window.setTimeout(() => document.getElementById("site-institut")?.scrollIntoView(), 50);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -62,9 +80,26 @@ export function SettingsPageView() {
   )}`;
 
   return (
-    <div className="min-w-0 space-y-5 pb-10 text-[#261524]">
+    <div className="min-w-0 space-y-5 pb-10 text-[#261524] max-lg:space-y-3">
+      <header className="lg:hidden">
+        <h1 className="font-semibold">Paramètres</h1>
+        <p className="mt-1 text-sm text-[#725d68] [overflow-wrap:anywhere]">{user.orgName || "Votre institut"}</p>
+      </header>
+      <div role="group" aria-label="Sections des paramètres" className="grid grid-cols-2 gap-1 rounded-2xl bg-[#f2eaed] p-1 min-[360px]:grid-cols-4 lg:hidden">
+        {MOBILE_TABS.map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={tab === value}
+            onClick={() => setTab(value)}
+            className="min-h-11 min-w-0 rounded-xl px-0.5 text-[13px] font-semibold text-[#765E6B] aria-pressed:bg-[#641331] aria-pressed:text-white"
+          >
+            {label}
+          </button>
+        ))}
+      </div>
       <header
-        className="relative flex min-h-[96px] items-center overflow-hidden rounded-[20px] border border-[#EFD9E1] bg-[#F9E8E7] px-5 py-4 shadow-sm sm:min-h-[108px] sm:px-7"
+        className="relative flex min-h-[96px] items-center overflow-hidden max-lg:hidden rounded-[20px] border border-[#EFD9E1] bg-[#F9E8E7] px-5 py-4 shadow-sm sm:min-h-[108px] sm:px-7"
         style={{
           backgroundImage:
             'linear-gradient(90deg,rgba(255,247,247,.92) 0%,rgba(255,239,239,.55) 42%,rgba(255,239,239,.15) 100%),url("/marketing/hero-background.png")',
@@ -83,7 +118,7 @@ export function SettingsPageView() {
       </header>
 
       <div className="space-y-5">
-        <SettingsCard icon={UserRound} title="Mon profil" subtitle="Compte connecté et accès">
+        <SettingsCard hidden={tab !== "compte"} icon={UserRound} title="Mon profil" subtitle="Compte connecté et accès">
           <div className="grid gap-5 md:grid-cols-12 md:items-start">
             <div className="flex flex-col items-center gap-2 rounded-2xl bg-[#FFF5F9] p-5 text-center md:col-span-4">
               <span
@@ -129,6 +164,7 @@ export function SettingsPageView() {
         </SettingsCard>
 
         <SettingsCard
+          hidden={tab !== "institut"}
           icon={Building2}
           title="Institut"
           subtitle="Identité affichée dans l’application"
@@ -142,6 +178,7 @@ export function SettingsPageView() {
         </SettingsCard>
 
         <SettingsCard
+          hidden={tab !== "site"}
           icon={Globe}
           title="Site web de votre institut"
           subtitle="Choisissez le type de site, nous vous répondons par e-mail"
@@ -149,7 +186,7 @@ export function SettingsPageView() {
           <WebsiteOffersSection canRequest={canEditInstitute} />
         </SettingsCard>
 
-        <SettingsCard icon={CreditCard} title="Abonnement" subtitle="Formule et renouvellement">
+        <SettingsCard hidden={tab !== "formule"} icon={CreditCard} title="Abonnement" subtitle="Formule et renouvellement">
           <div className="space-y-4">
             {subLoading ? (
               <div className="space-y-3" aria-busy="true">
@@ -199,6 +236,7 @@ export function SettingsPageView() {
         </SettingsCard>
 
         <SettingsCard
+          hidden={tab !== "compte"}
           icon={Headset}
           title="Support"
           subtitle="Une question ? Écrivez-nous sur WhatsApp"
@@ -236,14 +274,17 @@ function SettingsCard({
   title,
   subtitle,
   children,
+  hidden,
 }: {
   icon: LucideIcon;
   title: string;
   subtitle: string;
   children: ReactNode;
+  /** Section hors de l’onglet actif (mobile uniquement). */
+  hidden: boolean;
 }) {
   return (
-    <section className="rounded-[20px] border border-[#EFD9E1] bg-white p-5 shadow-sm sm:p-6">
+    <section className={cn("rounded-[20px] border border-[#EFD9E1] bg-white p-5 shadow-sm max-lg:p-4 sm:p-6", hidden && "max-lg:hidden")}>
       <div className="mb-5 flex items-center gap-3 border-b border-[#F6EAF0] pb-4">
         <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#FCE7F1] text-[#B60050]">
           <Icon size={22} aria-hidden />

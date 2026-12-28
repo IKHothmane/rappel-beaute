@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { CalendarDays, Plus, UsersRound } from "lucide-react";
@@ -38,6 +38,7 @@ export function TeamWorkspace() {
   const canPlanning = canAccessNav(user.role, "planning");
   const canWrite = canWriteStaff(user.role);
   const [createSignal, setCreateSignal] = useState(0);
+  const clearCreateSignal = useCallback(() => setCreateSignal(0), []);
   // Formulaire ouvert en démonstration par le tutoriel (aucune écriture) ; piloté par StaffGuide.
   const [demo, setDemo] = useState<TourDemo | null>(null);
 
@@ -103,7 +104,7 @@ export function TeamWorkspace() {
           {canWrite && canStaff ? (
             <button
               type="button"
-              className="rb-team-hero-btn rb-team-hero-btn-primary"
+              className="rb-mobile-fab rb-team-hero-btn rb-team-hero-btn-primary"
               data-tour="staff-add"
               data-staff-tour="team-add"
               onClick={() => {
@@ -112,7 +113,7 @@ export function TeamWorkspace() {
               }}
             >
               <Plus size={17} aria-hidden />
-              Ajouter un employé
+              <span className="max-lg:sr-only">Ajouter un employé</span>
             </button>
           ) : null}
           {canPlanning ? (
@@ -158,7 +159,7 @@ export function TeamWorkspace() {
       </nav>
 
       <section className="rb-team-content">
-        {tab === "staff" && canStaff ? <TeamPremiumPage createSignal={createSignal} demoForm={demo === "staff-form"} /> : null}
+        {tab === "staff" && canStaff ? <TeamPremiumPage createSignal={createSignal} onCreateHandled={clearCreateSignal} demoForm={demo === "staff-form"} /> : null}
         {tab === "planning" && canPlanning ? <PlanningPageView demo={demo === "staff-form" ? null : demo} /> : null}
       </section>
     </main>

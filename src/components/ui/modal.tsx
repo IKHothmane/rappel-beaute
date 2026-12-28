@@ -13,6 +13,8 @@ type ModalProps = {
   className?: string;
   /** Laisse la barre du haut (social bar) visible et blanche. */
   preserveHeader?: boolean;
+  /** Classes du voile : sert à passer au-dessus d'un panneau latéral déjà ouvert. */
+  overlayClassName?: string;
 };
 
 export function Modal({
@@ -22,6 +24,7 @@ export function Modal({
   children,
   className,
   preserveHeader = false,
+  overlayClassName,
 }: ModalProps) {
   useEffect(() => {
     if (!open) return;
@@ -49,6 +52,7 @@ export function Modal({
             preserveHeader
               ? "bottom-0 left-0 right-0 top-[64px] sm:top-[72px]"
               : "inset-0",
+            overlayClassName,
           )}
         >
           <motion.button
@@ -77,7 +81,7 @@ export function Modal({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="rounded-xl p-2 text-ink/50 hover:bg-[#FBF4F6]"
+                  className="rounded-xl p-2 text-ink/50 hover:bg-[#FBF4F6] max-lg:grid max-lg:h-11 max-lg:w-11 max-lg:place-items-center"
                 >
                   <X size={18} />
                 </button>

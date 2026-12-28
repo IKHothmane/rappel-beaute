@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { CircleHelp } from "lucide-react";
+import { PlayCircle } from "lucide-react";
 import { AppPageHeader } from "@/components/app/AppUi";
 import { PwaInstallCard } from "@/components/app/pwa-provider";
 import { tenantMenuGroups } from "@/lib/mobile-menu";
@@ -44,7 +44,7 @@ export default scopedPage("public", async function MorePage() {
               {isOwner && g.title === "Compte et configuration" ? (
                 <li>
                   <RestartTutorialButton className="rb-menu-tile w-full text-left">
-                    <span className="rb-menu-icon"><CircleHelp size={18} aria-hidden /></span>
+                    <span className="rb-menu-icon"><PlayCircle size={18} aria-hidden /></span>
                     <span>Revoir le tutoriel</span>
                   </RestartTutorialButton>
                 </li>

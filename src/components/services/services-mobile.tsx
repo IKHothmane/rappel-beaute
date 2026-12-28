@@ -1,26 +1,23 @@
 "use client";
-import { MetricCard } from "@/components/ui/metric-card";
-
-import type { ReactNode, RefObject } from "react";
+import { useState, type ReactNode, type RefObject } from "react";
+import { PremiumSidePanel } from "@/components/ui/premium-side-panel";
 import {
-  CalendarDays,
-  MoreVertical,
-  Pencil,
+  Clock,
+  MoreHorizontal,
   Plus,
+  Pencil,
+  Power,
   Search,
-
+  SlidersHorizontal,
   Star,
-  Store,
-  TrendingUp,
+  Trash2,
+  Users,
 } from "lucide-react";
-import {
-  categoryIcon,
-  staffInitials,
-} from "@/components/services/services-helpers";
+import { categoryIcon } from "@/components/services/services-helpers";
 import { ServiceResponsiveImage } from "@/components/services/service-responsive-image";
 import { cn } from "@/lib/utils";
 import { formatMad, formatPct } from "@/modules/analytics/service";
-import { formatDuration } from "@/modules/services/service";
+import { formatDuration, formatPrice } from "@/modules/services/service";
 import type { AnalyticsOverview, ServiceAnalyticsRow } from "@/types/analytics";
 import type { ServiceListItem } from "@/types/service";
 
@@ -43,6 +40,9 @@ type ServicesMobileProps = {
   filtered: ServiceListItem[];
   statsById: Map<string, ServiceAnalyticsRow>;
   loading: boolean;
+  loadError: boolean;
+  onRetry: () => void;
+  busy?: boolean;
   topByAppointments: ServiceAnalyticsRow | null;
   menuId: string | null;
   onMenu: (id: string | null) => void;
@@ -71,6 +71,9 @@ export function ServicesMobile({
   filtered,
   statsById,
   loading,
+  loadError,
+  onRetry,
+  busy,
   topByAppointments,
   menuId,
   onMenu,
@@ -80,389 +83,345 @@ export function ServicesMobile({
   onDelete,
   guide,
 }: ServicesMobileProps) {
-
+  const [showFilters, setShowFilters] = useState(false);
+  const [category, setCategory] = useState("");
+  const [sort, setSort] = useState("default");
+  const categories = [...new Set(filtered.map((s) => s.category).filter((c): c is string => !!c))];
+  if (category && !categories.includes(category)) categories.push(category);
+  const rows = filtered.filter((s) => !category || s.category === category);
+  if (sort === "duration") rows.sort((a, b) => a.durationMin - b.durationMin);
+  if (sort === "price") rows.sort((a, b) => a.price - b.price);
+  if (sort === "name") rows.sort((a, b) => a.name.localeCompare(b.name, "fr"));
+  const selected = rows.find((s) => s.id === menuId);
+  const stats = selected ? statsById.get(selected.id) : null;
+  const filteredView = !!searchInput || !!category || activeFilter !== "all" || sort !== "default";
+  function reset() {
+    onSearchChange("");
+    onActiveFilterChange("all");
+    setCategory("");
+    setSort("default");
+  }
   return (
-    <div className="rb-mobile-module flex flex-col gap-3 lg:hidden">
-      <section className="flex flex-col gap-2" data-services-tour="svc-intro">
-        <div className="inline-flex w-fit items-center gap-1.5 rounded-full bg-[#FFEFF8] px-2 py-0.5 text-[#7B5900]">
-          <Store size={12} />
-          <span className="text-[11px] font-bold uppercase tracking-wider">
+    <div className="rb-mobile-module flex flex-col gap-3 text-[#321d29] lg:hidden">
+      <header data-services-tour="svc-intro" className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1>Services</h1>
+          <p className="mt-1 text-xs text-[#735b68]">
             {orgName || "Votre institut"}
-          </span>
-        </div>
-        <div>
-          <h1 className="font-display text-[22px] font-bold leading-7 tracking-tight text-ink">
-            Services & Prestations
-          </h1>
-          <p className="mt-0.5 text-[13px] text-ink/50">
-            Catalogue & synchronisation agenda • {catalogCount}{" "}
-            {catalogCount !== 1 ? "prestations" : "prestation"}
+            {!canWrite && " · Lecture seule"}
           </p>
         </div>
-        <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-2">
-          {canWrite ? (
+        {guide}
+        {canWrite && (
+          <button
+            type="button"
+            onClick={onCreate}
+            disabled={busy}
+            data-tour="services-add"
+            data-services-tour="svc-add"
+            aria-haspopup="dialog"
+            className="rb-mobile-fab"
+          >
+            <Plus aria-hidden />
+            <span className="sr-only">Nouveau service</span>
+          </button>
+        )}
+      </header>
+      <section
+        data-services-tour="svc-metrics"
+        className="rounded-[22px] bg-gradient-to-br from-[#4b0e2a] via-[#681537] to-[#86244c] p-3 text-white shadow-md"
+      >
+        <div
+          className="grid grid-cols-3 gap-1"
+          data-services-tour="svc-status"
+          role="group"
+          aria-label="Statut des services"
+        >
+          {(
+            [
+              ["all", "Tous", catalogCount],
+              ["active", "Actifs", activeCount],
+              ["inactive", "Inactifs", inactiveCount],
+            ] as const
+          ).map(([id, label, count]) => (
             <button
+              key={id}
               type="button"
-              onClick={onCreate}
-              data-tour="services-add"
-              data-services-tour="svc-add"
-              className="inline-flex h-12 items-center justify-center gap-1.5 rounded-xl bg-primary text-[13px] font-semibold text-white shadow-md active:scale-[0.98]"
+              aria-pressed={activeFilter === id}
+              onClick={() => onActiveFilterChange(id)}
+              className="rounded-xl p-2 text-center aria-pressed:bg-white/15 aria-pressed:ring-1 aria-pressed:ring-inset aria-pressed:ring-white/30"
             >
-              <Plus size={18} />
-              Nouveau service
+              <strong className="block text-xl tabular-nums">{loading ? "…" : count}</strong>
+              <span className="text-xs font-medium">{label}</span>
             </button>
-          ) : null}
-          {guide}
+          ))}
         </div>
+        <details className="mt-2 border-t border-white/20 text-sm">
+          <summary className="min-h-11 cursor-pointer pt-3 font-semibold">
+            Bilan du mois{" "}
+            {overview && <span className="float-right text-rose-100">{overview.appointments.value} RDV</span>}
+          </summary>
+          <div className="space-y-2 pb-2 text-rose-50">
+            {overview?.appointments.changePercent != null && (
+              <p>Évolution des réservations · {formatPct(overview.appointments.changePercent)}</p>
+            )}
+            {!financeHidden && overview && (
+              <dl className="grid grid-cols-2 gap-2">
+                <div>
+                  <dt className="text-xs">Chiffre d’affaires</dt>
+                  <dd className="font-bold">{formatMad(overview.revenue.value)}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs">Panier moyen</dt>
+                  <dd className="font-bold">{formatMad(overview.averageTicket.value)}</dd>
+                </div>
+              </dl>
+            )}
+            <p className="text-xs leading-relaxed">{insight}</p>
+          </div>
+        </details>
       </section>
-
-      <section className="grid grid-cols-2 gap-2 rb-metric-row" data-services-tour="svc-metrics">
-        <KpiTile
-          label="Catalogue"
-          value={String(catalogCount)}
-          hint={
-            <>
-              <span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-600" />
-              {activeCount} en ligne
-            </>
-          }
-        />
-        <KpiTile
-          label="Réservations"
-          value={overview ? String(overview.appointments.value) : "—"}
-          hint={
-            overview?.appointments.changePercent != null ? (
-              <span
-                className={cn(
-                  "inline-flex items-center gap-0.5 font-bold",
-                  overview.appointments.changePercent >= 0 ? "text-emerald-700" : "text-red-700",
-                )}
-              >
-                <TrendingUp
-                  size={12}
-                  className={overview.appointments.changePercent < 0 ? "rotate-180" : undefined}
-                />
-                {formatPct(overview.appointments.changePercent)} ce mois
-              </span>
-            ) : (
-              "Mois en cours"
-            )
-          }
-        />
-        <KpiTile
-          label="CA prestations"
-          value={financeHidden ? "—" : overview ? formatMad(overview.revenue.value) : "—"}
-          hint={financeHidden ? "Accès limité" : "Mois en cours"}
-        />
-        <KpiTile
-          label="Panier moyen"
-          value={financeHidden ? "—" : overview ? formatMad(overview.averageTicket.value) : "—"}
-          hint={
-            topByAppointments && topByAppointments.appointments > 0
-              ? `Phare : ${topByAppointments.serviceName} (${topByAppointments.appointments})`
-              : "Mois en cours"
-          }
-        />
-      </section>
-
-      <section className="flex flex-col gap-2">
-        <div className="relative" data-services-tour="svc-search">
-          <Search size={18} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink/40" />
+      <div className="flex gap-2" data-services-tour="svc-search">
+        <label className="relative min-w-0 flex-1">
+          <Search size={18} className="absolute left-3 top-3.5 text-[#795c6c]" />
           <input
             ref={searchRef}
+            type="search"
             value={searchInput}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Rechercher un soin, une praticienne…"
-            className="h-11 w-full rounded-xl bg-white pl-10 pr-11 text-[13px] text-ink shadow-sm outline-none placeholder:text-ink/35 focus:ring-2 focus:ring-primary/20"
+            aria-label="Rechercher un soin ou une employée"
+            placeholder="Soin ou employée"
+            className="h-11 w-full rounded-xl bg-white pl-9 pr-2 text-base"
           />
-        </div>
-        <div className="-mx-4 flex items-center gap-1.5 overflow-x-auto px-4 py-0.5" data-services-tour="svc-status">
-          <Pill
-            active={activeFilter === "all"}
-            onClick={() => onActiveFilterChange("all")}
-            label="Tous"
-            count={catalogCount}
-          />
-          <Pill
-            active={activeFilter === "active"}
-            onClick={() => onActiveFilterChange("active")}
-            label="Actifs"
-            count={activeCount}
-          />
-          <Pill
-            active={activeFilter === "inactive"}
-            onClick={() => onActiveFilterChange("inactive")}
-            label="Inactifs"
-            count={inactiveCount}
-          />
-        </div>
-      </section>
-
-      <section className="flex flex-col gap-3" data-services-tour={!loading && filtered.length > 0 ? "svc-list" : undefined}>
+        </label>
+        <button
+          type="button"
+          aria-expanded={showFilters}
+          aria-controls="service-filters"
+          aria-label="Filtres et tri"
+          onClick={() => setShowFilters(!showFilters)}
+          className="flex h-11 items-center gap-2 rounded-xl border border-[#eadde4] bg-white px-3 text-sm font-semibold text-[#641331] aria-expanded:bg-[#641331] aria-expanded:text-white"
+        >
+          <SlidersHorizontal size={17} />
+          <span className="hidden min-[375px]:inline">Filtres</span>
+        </button>
+      </div>
+      <div
+        hidden={!showFilters}
+        id="service-filters"
+        className="space-y-3 rounded-2xl bg-white p-3 text-sm font-medium shadow-sm"
+      >
+        <label className="block">
+          Catégorie
+          <select className={field} value={category} onChange={(e) => setCategory(e.target.value)}>
+            <option value="">Toutes les catégories</option>
+            {categories.map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </select>
+        </label>
+        <label className="block">
+          Trier par
+          <select className={field} value={sort} onChange={(e) => setSort(e.target.value)}>
+            <option value="default">Ordre du catalogue</option>
+            <option value="name">Nom de A à Z</option>
+            <option value="price">Prix croissant</option>
+            <option value="duration">Durée croissante</option>
+          </select>
+        </label>
+        <button
+          type="button"
+          className="min-h-11 w-full rounded-xl bg-[#641331] font-semibold text-white"
+          onClick={() => setShowFilters(false)}
+        >
+          Voir les résultats ({rows.length})
+        </button>
+      </div>
+      <div className="flex min-h-9 items-center justify-between gap-2">
+        <h2 className="text-lg font-bold" aria-live="polite">
+          Catalogue <span className="text-sm font-medium text-[#725d68]">({rows.length})</span>
+        </h2>
+        {filteredView && (
+          <button
+            type="button"
+            onClick={reset}
+            className="min-h-11 text-sm font-semibold text-[#641331] underline"
+          >
+            Réinitialiser
+          </button>
+        )}
+      </div>
+      <section className="space-y-3" data-services-tour={!loading && rows.length ? "svc-list" : undefined}>
         {loading ? (
-          <p className="rounded-2xl bg-white py-10 text-center text-sm text-ink/40 shadow-sm">Chargement…</p>
-        ) : filtered.length === 0 ? (
-          <p className="rounded-2xl bg-white py-10 text-center text-sm text-ink/45 shadow-sm">
-            Aucun service trouvé.
+          <p role="status">Chargement…</p>
+        ) : loadError && !catalogCount ? (
+          <div role="alert" className="rounded-2xl bg-white p-5 text-center text-sm">
+            <p>Impossible de charger les services.</p>
+            <button type="button" onClick={onRetry} className={cn(action, "mt-3 px-4")}>
+              Réessayer
+            </button>
+          </div>
+        ) : !rows.length ? (
+          <p className="rounded-2xl bg-white p-5 text-center text-sm">
+            {catalogCount ? "Aucun service ne correspond à ces filtres." : "Aucun service dans le catalogue."}
           </p>
         ) : (
-          filtered.map((s, index) => (
-            <MobileServiceCard
-              key={s.id}
-              service={s}
-              tourFirst={index === 0}
-              stats={statsById.get(s.id)}
-              financeHidden={financeHidden}
-              canWrite={canWrite}
-              isBestSeller={topByAppointments?.serviceId === s.id && (topByAppointments?.appointments ?? 0) > 0}
-              menuOpen={menuId === s.id}
-              onMenu={() => onMenu(menuId === s.id ? null : s.id)}
-              onEdit={() => onEdit(s.id)}
-              onToggle={() => onToggle(s)}
-              onDelete={() => onDelete(s)}
-            />
-          ))
+          rows.map((s, index) => {
+            const tour = (id: string) => (index === 0 ? id : undefined);
+            const Icon = categoryIcon(s.category);
+            const best = topByAppointments?.serviceId === s.id && topByAppointments.appointments > 0;
+            return (
+              <article
+                key={s.id}
+                data-services-tour={tour("svc-card")}
+                className="rounded-2xl border border-[#efdee6] bg-white p-3 shadow-sm [overflow-wrap:anywhere]"
+              >
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  className="flex w-full items-start gap-3 text-left"
+                  onClick={() => onMenu(s.id)}
+                >
+                  {s.imageUrl ? (
+                    <ServiceResponsiveImage
+                      imageUrl={s.imageUrl}
+                      alt=""
+                      variant="thumb"
+                      className="h-16 w-16 shrink-0 rounded-xl bg-[#fff5f9] object-contain"
+                    />
+                  ) : (
+                    <span className="grid h-16 w-16 shrink-0 place-items-center rounded-xl bg-[#f9ecf2] text-[#781842]">
+                      <Icon size={27} />
+                    </span>
+                  )}
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+                      <span
+                        data-services-tour={tour("svc-card-status")}
+                        className={cn(
+                          "rounded-full px-2 py-0.5",
+                          s.active ? "bg-emerald-50 text-emerald-900" : "bg-stone-100 text-stone-700",
+                        )}
+                      >
+                        {s.active ? "Actif" : "Inactif"}
+                      </span>
+                      {best ? (
+                        <span className="inline-flex items-center gap-1 text-amber-900">
+                          <Star size={12} />
+                          Le plus demandé
+                        </span>
+                      ) : (
+                        s.category
+                      )}
+                    </span>
+                    <strong className="mt-1 block text-base leading-snug">{s.name}</strong>
+                    <span
+                      className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1"
+                      data-services-tour={tour("svc-card-meta")}
+                    >
+                      <strong className="text-[#781842]">{formatPrice(s.price)}</strong>
+                      <span className="inline-flex items-center gap-1 text-xs text-[#725d68]">
+                        <Clock size={14} />
+                        {formatDuration(s.durationMin)}
+                      </span>
+                    </span>
+                  </span>
+                </button>
+                <p
+                  data-services-tour={tour("svc-card-staff")}
+                  className="my-3 flex items-center gap-2 text-xs text-[#725d68]"
+                >
+                  <Users size={15} className="shrink-0" />
+                  {s.staffNames.length
+                    ? s.staffNames.slice(0, 2).join(", ") +
+                      (s.staffNames.length > 2 ? " +" + (s.staffNames.length - 2) : "")
+                    : "Aucune employée affectée"}
+                </p>
+                <div className="flex gap-2">
+                  {canWrite && (
+                    <button
+                      type="button"
+                      data-services-tour={tour("svc-card-edit")}
+                      disabled={busy}
+                      onClick={() => onEdit(s.id)}
+                      className={action}
+                    >
+                      <Pencil size={16} />
+                      Modifier
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    data-services-tour={canWrite ? tour("svc-card-menu") : undefined}
+                    onClick={() => onMenu(s.id)}
+                    aria-haspopup="dialog"
+                    className={cn(action, "border border-[#eadde4] bg-white")}
+                  >
+                    <MoreHorizontal size={17} />
+                    {canWrite ? "Options" : "Détails"}
+                  </button>
+                </div>
+              </article>
+            );
+          })
         )}
       </section>
+      <PremiumSidePanel
+        open={!!selected}
+        onClose={() => onMenu(null)}
+        title="Détails du service"
+        className="rb-service-sheet"
+      >
+        {selected && (
+          <div className="space-y-4 [overflow-wrap:anywhere]">
+            <div className="rounded-2xl bg-[#641331] p-4 text-white">
+              <p className="text-xs text-rose-100">
+                {selected.category} {selected.active ? "· Actif" : "· Inactif"}
+              </p>
+              <h3 className="my-1 text-lg font-bold">{selected.name}</h3>
+              <p>
+                {formatPrice(selected.price)} · {formatDuration(selected.durationMin)}
+              </p>
+            </div>
+            {selected.description && <p className="whitespace-pre-line text-sm">{selected.description}</p>}
+            <div className="space-y-2 text-sm">
+              <p>
+                <strong>Équipe</strong> · {selected.staffNames.join(", ") || "Aucune employée affectée"}
+              </p>
+              <p>Produits associés · {selected.productCount}</p>
+              {stats && (
+                <p>
+                  Ce mois · {stats.appointments} RDV{!financeHidden && " · " + formatMad(stats.revenue)}
+                </p>
+              )}
+            </div>
+            {canWrite && (
+              <div className="grid gap-2">
+                <button type="button" disabled={busy} onClick={() => onEdit(selected.id)} className={action}>
+                  <Pencil size={16} />
+                  Modifier
+                </button>
+                <button type="button" disabled={busy} onClick={() => onToggle(selected)} className={action}>
+                  <Power size={16} />
+                  {selected.active ? "Désactiver" : "Réactiver"}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => onDelete(selected)}
+                  className={cn(action, "bg-red-50 text-red-800")}
+                >
+                  <Trash2 size={16} />
+                  Supprimer
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </PremiumSidePanel>
     </div>
   );
 }
-
-function KpiTile({
-  label,
-  value,
-  hint,
-}: {
-  label: string;
-  value: string;
-  hint: ReactNode;
-}) {
-  return <MetricCard title={label} value={value} hint={hint}></MetricCard>;
-}
-
-function Pill({
-  active,
-  onClick,
-  label,
-  count,
-}: {
-  active: boolean;
-  onClick: () => void;
-  label: string;
-  count: number;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        "inline-flex shrink-0 items-center gap-1 rounded-full px-3.5 py-1.5 text-[12px] font-semibold shadow-sm",
-        active ? "bg-primary text-white" : "bg-white text-ink",
-      )}
-    >
-      <span>{label}</span>
-      <span className={cn("text-[10px]", active ? "text-white/80" : "font-normal text-ink/40")}>{count}</span>
-    </button>
-  );
-}
-
-function MobileServiceCard({
-  service: s,
-  tourFirst,
-  stats,
-  financeHidden,
-  canWrite,
-  isBestSeller,
-  menuOpen,
-  onMenu,
-  onEdit,
-  onToggle,
-  onDelete,
-}: {
-  service: ServiceListItem;
-  /** Première carte : elle porte les repères de la visite guidée. */
-  tourFirst: boolean;
-  stats?: ServiceAnalyticsRow;
-  financeHidden: boolean;
-  canWrite: boolean;
-  isBestSeller: boolean;
-  menuOpen: boolean;
-  onMenu: () => void;
-  onEdit: () => void;
-  onToggle: () => void;
-  onDelete: () => void;
-}) {
-  const Icon = categoryIcon(s.category);
-  const rdv = stats?.appointments ?? 0;
-  const ca = stats?.revenue ?? 0;
-  const tour = (target: string) => (tourFirst ? target : undefined);
-
-  return (
-    <article
-      data-services-tour={tour("svc-card")}
-      className={cn(
-        "relative flex flex-col gap-2 rounded-2xl bg-white p-4 shadow-sm",
-        !s.active && "opacity-60",
-      )}
-    >
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span
-            data-services-tour={tour("svc-card-status")}
-            className={cn(
-              "inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold",
-              s.active ? "bg-emerald-50 text-emerald-800" : "bg-slate-100 text-ink/50",
-            )}
-          >
-            <span className={cn("h-1.5 w-1.5 rounded-full", s.active ? "bg-emerald-500" : "bg-ink/30")} />
-            {s.active ? "En ligne" : "Hors ligne"}
-          </span>
-          {isBestSeller ? (
-            <span className="inline-flex items-center gap-1 rounded-md bg-[#FCCA66] px-2 py-0.5 text-[11px] font-bold text-[#7B5900]">
-              <Star size={12} />
-              Top vente
-            </span>
-          ) : s.category ? (
-            <span className="rounded-md bg-[#F6E3EF] px-2 py-0.5 text-[11px] font-semibold text-ink/50">
-              {s.category}
-            </span>
-          ) : null}
-        </div>
-        <div className="flex shrink-0 items-center gap-1" data-services-tour={canWrite ? tour("svc-card-menu") : undefined}>
-          {canWrite ? (
-            <button
-              type="button"
-              role="switch"
-              aria-checked={s.active}
-              aria-label={s.active ? "Désactiver le service" : "Activer le service"}
-              onClick={onToggle}
-              className={cn(
-                "relative h-5 w-9 rounded-full transition-colors",
-                s.active ? "bg-primary" : "bg-[#F0DDE9]",
-              )}
-            >
-              <span
-                className={cn(
-                  "absolute top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform",
-                  s.active ? "translate-x-4" : "translate-x-0.5",
-                )}
-              />
-            </button>
-          ) : null}
-          {canWrite ? (
-            <div className="relative">
-              <button
-                type="button"
-                aria-label="Options du service"
-                onClick={onMenu}
-                className="flex h-8 w-8 items-center justify-center rounded-full text-ink/40"
-              >
-                <MoreVertical size={18} />
-              </button>
-              {menuOpen ? (
-                <div className="absolute right-0 z-20 mt-1 w-40 rounded-xl border border-line bg-white py-1 text-left text-xs shadow-lg">
-                  <button type="button" className="block w-full px-3 py-2 text-left hover:bg-[#FFEFF8]" onClick={onEdit}>
-                    Modifier
-                  </button>
-                  <button
-                    type="button"
-                    className="block w-full px-3 py-2 text-left hover:bg-[#FFEFF8]"
-                    onClick={onToggle}
-                  >
-                    {s.active ? "Désactiver" : "Réactiver"}
-                  </button>
-                  <button
-                    type="button"
-                    className="block w-full px-3 py-2 text-left text-red-600 hover:bg-red-50"
-                    onClick={onDelete}
-                  >
-                    Supprimer
-                  </button>
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-        </div>
-      </div>
-
-      <div className="flex gap-2">
-        {s.imageUrl ? (
-          <ServiceResponsiveImage
-            imageUrl={s.imageUrl}
-            alt={s.name}
-            variant="thumb"
-            className="h-16 w-16 shrink-0 rounded-xl bg-[#FFF5F9] object-contain"
-          />
-        ) : (
-          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-[#F6E3EF] text-primary">
-            <Icon size={26} />
-          </div>
-        )}
-        <div className="flex min-w-0 flex-col justify-center">
-          <h2 className="truncate text-[16px] font-bold leading-snug text-ink">{s.name}</h2>
-          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5" data-services-tour={tour("svc-card-meta")}>
-            <span className="text-[22px] font-bold leading-7 text-primary">
-              {s.price.toLocaleString("fr-MA", { maximumFractionDigits: 0 })}{" "}
-              <span className="text-[14px] font-normal">MAD</span>
-            </span>
-            <span className="text-[12px] text-ink/30">•</span>
-            <span className="inline-flex items-center gap-0.5 text-[13px] text-ink/50">
-              {formatDuration(s.durationMin)}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      <div
-        className="flex items-center justify-between rounded-xl bg-[#FFEFF8]/80 p-2 text-[12px] text-ink/55"
-        data-services-tour={tour("svc-card-staff")}
-      >
-        <div className="flex min-w-0 items-center gap-1.5">
-          {rdv > 0 ? (
-            <>
-              <CalendarDays size={14} className="shrink-0 text-primary" />
-              <span>
-                <strong className="text-ink">{rdv} RDV</strong>
-                {!financeHidden ? (
-                  <>
-                    <span className="text-ink/30"> • </span>
-                    <span className="font-semibold text-ink">{formatMad(ca)}</span>
-                  </>
-                ) : null}
-              </span>
-            </>
-          ) : (
-            <span>Aucune vente terminée ce mois</span>
-          )}
-        </div>
-        {s.staffNames.length > 0 ? (
-          <div className="flex shrink-0 -space-x-1.5">
-            {s.staffNames.slice(0, 3).map((name) => (
-              <span
-                key={name}
-                title={name}
-                className="flex h-6 w-6 items-center justify-center rounded-full bg-[#FFD9DE] text-[10px] font-bold text-primary ring-1 ring-white"
-              >
-                {staffInitials(name)}
-              </span>
-            ))}
-          </div>
-        ) : null}
-      </div>
-
-      {canWrite ? (
-        <div className="flex items-center justify-end gap-2 pt-1">
-          <button
-            type="button"
-            onClick={onEdit}
-            data-services-tour={tour("svc-card-edit")}
-            className="inline-flex h-9 items-center gap-1 rounded-lg bg-[#F6E3EF] px-4 text-[13px] font-semibold text-primary"
-          >
-            <Pencil size={14} />
-            Modifier
-          </button>
-        </div>
-      ) : null}
-    </article>
-  );
-}
+const action =
+  "inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[#f8ebf1] text-sm font-semibold text-[#641331] disabled:opacity-50";
+const field = "mt-1 h-11 w-full rounded-xl border border-[#eadde4] bg-white px-2 text-base";

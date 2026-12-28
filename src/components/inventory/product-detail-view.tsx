@@ -58,7 +58,20 @@ export function ProductDetailView({ productId }: { productId: string }) {
   if (!product) {
     return (
       <div className="surface p-8 text-center">
-        <Link href="/products/" className="text-sm font-semibold text-primary">
+        <div role="alert" className="mb-3 text-sm lg:hidden">
+          <p>Impossible de charger le produit.</p>
+          <button
+            type="button"
+            onClick={() => {
+              setLoading(true);
+              void refresh().finally(() => setLoading(false));
+            }}
+            className="mt-2 min-h-11 rounded-xl bg-[#f8ebf1] px-4 font-semibold text-[#641331]"
+          >
+            Réessayer
+          </button>
+        </div>
+        <Link href="/products/" className="text-sm font-semibold text-primary max-lg:inline-flex max-lg:min-h-11 max-lg:items-center">
           ← Retour aux produits
         </Link>
       </div>
@@ -101,12 +114,12 @@ export function ProductDetailView({ productId }: { productId: string }) {
 
   return (
     <div>
-      <Link href="/products/" className="mb-4 inline-block text-sm text-primary">
+      <Link href="/products/" className="mb-4 inline-block text-sm text-primary max-lg:mb-2 max-lg:inline-flex max-lg:min-h-11 max-lg:items-center max-lg:font-semibold">
         ← Produits
       </Link>
       <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:justify-between">
         <div>
-          <h1 className="font-display text-2xl font-semibold">{product.name}</h1>
+          <h1 className="font-display text-2xl font-semibold max-lg:[overflow-wrap:anywhere]">{product.name}</h1>
           <p className="text-sm text-ink/55">
             {product.sku} · {PRODUCT_CATEGORY_LABEL[product.category]}
           </p>
@@ -119,7 +132,7 @@ export function ProductDetailView({ productId }: { productId: string }) {
         </div>
       </div>
 
-      <div className="mb-4 overflow-x-auto">
+      <div className="mb-4 overflow-x-auto max-lg:[&>div]:mx-0 max-lg:[&>div]:mb-0 max-lg:[&>div]:grid max-lg:[&>div]:grid-cols-3 max-lg:[&>div]:px-0 max-lg:[&_button]:min-h-11 max-lg:[&_button]:px-1">
         <Tabs tabs={TABS} value={tab} onChange={setTab} />
       </div>
 
@@ -127,7 +140,7 @@ export function ProductDetailView({ productId }: { productId: string }) {
         {tab === "Profil" ? (
           <div className="space-y-3 text-sm">
             {canWrite ? (
-              <button type="button" className="btn-primary mb-3" onClick={() => setEditOpen(true)}>
+              <button type="button" className="btn-primary mb-3 max-lg:min-h-11 max-lg:w-full max-lg:justify-center" onClick={() => setEditOpen(true)}>
                 Modifier
               </button>
             ) : null}
@@ -140,7 +153,7 @@ export function ProductDetailView({ productId }: { productId: string }) {
         ) : null}
 
         {tab === "Stock" && canWrite ? (
-          <form onSubmit={handleMovement} className="max-w-md space-y-3">
+          <form onSubmit={handleMovement} className="max-w-md space-y-3 max-lg:[&_:is(input,select,button)]:min-h-11">
             <p className="text-sm font-medium">Nouveau mouvement</p>
             <Select value={movType} onChange={(e) => setMovType(e.target.value as MovementType)}>
               {(["PURCHASE", "SALE", "LOSS", "DAMAGE", "RETURN", "ADJUSTMENT_IN", "ADJUSTMENT_OUT"] as MovementType[]).map(
@@ -161,7 +174,7 @@ export function ProductDetailView({ productId }: { productId: string }) {
               required
             />
             <Input value={movReason} onChange={(e) => setMovReason(e.target.value)} placeholder="Motif" />
-            <Button type="submit" variant="primary" disabled={submitting}>
+            <Button type="submit" variant="primary" disabled={submitting} className="max-lg:w-full">
               Enregistrer le mouvement
             </Button>
           </form>
@@ -187,7 +200,7 @@ export function ProductDetailView({ productId }: { productId: string }) {
                     · {MOVEMENT_TYPE_LABEL[m.type]}
                     {m.userName ? ` · ${m.userName}` : ""}
                   </span>
-                  <span className={`font-mono ${m.quantity < 0 ? "text-red-600" : "text-emerald-700"}`}>
+                  <span className={`font-mono max-lg:shrink-0 max-lg:whitespace-nowrap ${m.quantity < 0 ? "text-red-600" : "text-emerald-700"}`}>
                     {m.quantity > 0 ? "+" : ""}
                     {formatQty(m.quantity, m.unit)}
                   </span>
@@ -229,11 +242,11 @@ export function ProductDetailView({ productId }: { productId: string }) {
             <ul className="space-y-2 text-sm">
               {product.suppliers.map((s) => (
                 <li key={s.supplierId} className="flex justify-between border-b border-line py-2">
-                  <Link href={`/suppliers/${s.supplierId}/`} className="text-primary">
+                  <Link href={`/suppliers/${s.supplierId}/`} className="text-primary max-lg:-my-2 max-lg:inline-flex max-lg:min-h-11 max-lg:min-w-0 max-lg:items-center">
                     {s.supplierName}
                     {s.preferred ? " ★" : ""}
                   </Link>
-                  <span className="font-mono">{formatMad(s.purchasePrice)}</span>
+                  <span className="font-mono max-lg:shrink-0 max-lg:self-center">{formatMad(s.purchasePrice)}</span>
                 </li>
               ))}
             </ul>

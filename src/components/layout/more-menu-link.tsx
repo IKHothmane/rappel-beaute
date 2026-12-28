@@ -1,18 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { ChevronRight, Lock, CalendarDays, Users, Scissors, Box, Layers, Package, Truck, ShoppingBag, Wallet, Receipt, CreditCard, Banknote, MessageCircle, Gift, Megaphone, Star, BarChart3, Bell, LifeBuoy, Settings, UserCog, ClipboardList, UserRound, ShieldCheck, Globe, Bot, RotateCw, type LucideIcon } from "lucide-react";
+import { ChevronRight, Lock, CalendarDays, Users, Sparkles, Box, Boxes, Package, ShoppingCart, WalletCards, ReceiptText, CreditCard, Banknote, MessageCircle, Gift, Megaphone, Star, BarChart3, Bell, Settings, UserCog, ClipboardList, UserRound, ShieldCheck, Globe, RotateCw, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { pathnameToNavKey } from "@/lib/subscriptions/nav-features";
 import { usePlanFeatures } from "@/components/subscriptions/plan-features-provider";
 
 const ICONS: Record<string, LucideIcon> = {
-  agenda: CalendarDays, customers: Users, services: Scissors, staff: Users, "salon-3d": Box,
-  resources: Layers, inventory: Package, products: Package, suppliers: Truck, purchases: ShoppingBag,
-  "cash-register": Wallet, expenses: Receipt, payments: CreditCard, commissions: Banknote,
+  agenda: CalendarDays, customers: Users, services: Sparkles, staff: Users, "salon-3d": Box,
+  resources: Boxes, inventory: Package, products: Package, suppliers: ShoppingCart, purchases: ClipboardList,
+  "cash-register": WalletCards, expenses: ReceiptText, payments: CreditCard, commissions: Banknote,
   "post-visit": MessageCircle, loyalty: Gift, promotions: Megaphone, reviews: Star,
   "messages-whatsapp": MessageCircle, marketing: Megaphone, reactivation: RotateCw, "gift-cards": Gift,
-  analytics: BarChart3, ai: Bot, notifications: Bell, support: LifeBuoy, settings: Settings, "settings/subscription": CreditCard,
+  analytics: BarChart3, ai: Sparkles, notifications: Bell, support: MessageCircle, settings: Settings, "settings/subscription": CreditCard,
   "settings/users": UserCog, onboarding: ClipboardList, profile: UserRound, security: ShieldCheck, book: Globe,
 };
 
@@ -32,7 +32,7 @@ export function MoreMenuLink({
 }) {
   const { isNavEnabled, isNavBlocked, loading } = usePlanFeatures();
   const navKey = pathnameToNavKey(href);
-  const Icon = ICONS[href.replace(/^\//, "").replace(/\/$/, "")] ?? ICONS[href.split("/")[1]] ?? Layers;
+  const Icon = ICONS[href.replace(/^\//, "").replace(/\/$/, "")] ?? ICONS[href.split("/")[1]] ?? Boxes;
   const locked = Boolean(planKey) && !loading && !isNavEnabled(planKey as string);
 
   if (navKey && isNavBlocked(navKey)) {

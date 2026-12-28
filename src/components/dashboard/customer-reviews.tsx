@@ -82,7 +82,7 @@ export function CustomerReviews({ kpis, analytics, loading }: {
               <div className="rounded-xl bg-[#FBF4F7] p-3"><p className="text-xl font-bold tabular-nums text-[#54112F]">{kpis.awaitingRecord.toLocaleString("fr-MA")}</p><p className="mt-1 text-[11px] text-[#8D7382]">Réponses attendues</p></div>
             </div>
           ) : null}
-          {(kpis?.publicPendingCount ?? 0) > 0 ? <Link href="/reviews/" className="flex items-center justify-between gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-xs font-semibold text-amber-800"><span>{kpis!.publicPendingCount} avis à modérer</span><ArrowRight size={14} aria-hidden /></Link> : null}
+          {(kpis?.publicPendingCount ?? 0) > 0 ? <Link href="/reviews/" className="flex items-center justify-between gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-xs font-semibold text-amber-800 max-lg:min-h-11"><span>{kpis!.publicPendingCount} avis à modérer</span><ArrowRight size={14} aria-hidden /></Link> : null}
         </>
       )}
       <Link href="/reviews/" className="mt-auto flex items-center justify-center gap-2 rounded-xl bg-[#B60050] px-4 py-3 text-xs font-semibold text-white transition hover:bg-[#8D0C40] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B60050]">Gérer les avis<ArrowRight size={15} aria-hidden /></Link>

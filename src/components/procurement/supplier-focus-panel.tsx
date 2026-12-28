@@ -29,7 +29,23 @@ type Props = {
   showPurchases: boolean;
   catalog: ProductListItem[];
   onEdit: () => void;
+  /** Fiche affichée dans le panneau mobile : sans cadre, cibles de 44 px, échec de chargement signalé. */
+  bare?: boolean;
 };
+
+/** Sur un petit écran, une longue adresse passe à la ligne après « @ » plutôt qu'au milieu d'un mot. */
+export function BreakableEmail({ value }: { value: string }) {
+  const at = value.indexOf("@") + 1;
+  return at ? (
+    <>
+      {value.slice(0, at)}
+      <wbr />
+      {value.slice(at)}
+    </>
+  ) : (
+    <>{value}</>
+  );
+}
 
 function stockHint(catalog: ProductListItem[], productId: string) {
   const p = catalog.find((x) => x.id === productId);
@@ -53,14 +69,18 @@ export function SupplierFocusPanel({
   showPurchases,
   catalog,
   onEdit,
+  bare = false,
 }: Props) {
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [detail, setDetail] = useState<SupplierDetail | null>(null);
   const [compare, setCompare] = useState<ProductDetail | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setFailed(false);
     setDetail(null);
     setCompare(null);
     getSupplier(supplierId)
@@ -68,7 +88,9 @@ export function SupplierFocusPanel({
         if (!cancelled) setDetail(res);
       })
       .catch(() => {
-        if (!cancelled) setDetail(null);
+        if (cancelled) return;
+        setDetail(null);
+        setFailed(true);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -76,7 +98,7 @@ export function SupplierFocusPanel({
     return () => {
       cancelled = true;
     };
-  }, [supplierId]);
+  }, [supplierId, attempt]);
 
   useEffect(() => {
     const first = detail?.products[0];
@@ -111,10 +133,12 @@ export function SupplierFocusPanel({
   const preferred = (detail?.products ?? []).some((p) => p.preferred);
   const products: ProductSupplierLink[] = detail?.products ?? [];
   const purchases = detail?.recentPurchases ?? [];
+  // Dans le panneau mobile, « Aucun produit lié » ne s'affiche que si la fiche a vraiment été chargée.
+  const listsReady = !bare || Boolean(detail);
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-4 rounded-[22px] border border-[#F0DDE4] bg-white p-4 shadow-lg">
+      <div className={cn("flex flex-col gap-4", !bare && "rounded-[22px] border border-[#F0DDE4] bg-white p-4 shadow-lg")}>
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-start gap-3">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#AC0E4C] to-[#E31C5F] text-[16px] font-bold text-white shadow-sm">
@@ -122,7 +146,7 @@ export function SupplierFocusPanel({
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
-                <h3 className="font-serif text-xl font-bold leading-snug text-[#54112F]">{s.name}</h3>
+                <h3 className={cn("font-serif text-xl font-bold leading-snug text-[#54112F]", bare && "text-lg")}>{s.name}</h3>
                 {preferred ? <Star className="h-4 w-4 fill-[#7B5900] text-[#7B5900]" /> : null}
               </div>
               <p className="mt-0.5 text-[13px] text-[#765164]">
@@ -150,7 +174,11 @@ export function SupplierFocusPanel({
               type="button"
               onClick={onEdit}
               title="Modifier"
-              className="rounded-xl border border-[#EAD4DE] bg-white p-2 text-[#765164] hover:bg-[#FFF0F6] hover:text-[#AC0E4C]"
+              aria-label="Modifier le fournisseur"
+              className={cn(
+                "rounded-xl border border-[#EAD4DE] bg-white p-2 text-[#765164] hover:bg-[#FFF0F6] hover:text-[#AC0E4C]",
+                bare && "grid h-11 w-11 shrink-0 place-items-center",
+              )}
             >
               <Pencil size={16} />
             </button>
@@ -163,7 +191,7 @@ export function SupplierFocusPanel({
               href={wa}
               target="_blank"
               rel="noreferrer"
-              className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[#25D366] text-[13px] font-semibold text-white"
+              className={cn("flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[#25D366] text-[13px] font-semibold text-white", bare && "h-11")}
             >
               <MessageCircle className="h-4 w-4" />
               WhatsApp
@@ -176,7 +204,7 @@ export function SupplierFocusPanel({
           {tel ? (
             <a
               href={tel}
-              className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[#EAD4DE] bg-[#FFF0F6] text-[13px] font-semibold text-[#54112F]"
+              className={cn("flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[#EAD4DE] bg-[#FFF0F6] text-[13px] font-semibold text-[#54112F]", bare && "h-11")}
             >
               <Phone className="h-4 w-4" />
               {s.contactName ? `Appeler` : "Appeler"}
@@ -197,7 +225,7 @@ export function SupplierFocusPanel({
             </div>
             <div>
               <p className="text-ink/45">Email</p>
-              <p className="truncate font-medium text-ink">{s.email ?? "—"}</p>
+              <p className={cn("font-medium text-ink", !bare && "truncate")}>{s.email ? (bare ? <BreakableEmail value={s.email} /> : s.email) : "—"}</p>
             </div>
             {detail?.address ? (
               <div className="sm:col-span-2">
@@ -212,7 +240,15 @@ export function SupplierFocusPanel({
         </div>
 
         {loading && !detail ? (
-          <p className="text-[12px] text-ink/40">Chargement de la fiche…</p>
+          <p role="status" className="text-[12px] text-ink/40">Chargement de la fiche…</p>
+        ) : null}
+        {bare && failed ? (
+          <div role="alert" className="flex items-center justify-between gap-3 text-[13px]">
+            <p>Détail du fournisseur indisponible.</p>
+            <button type="button" onClick={() => setAttempt((n) => n + 1)} className="min-h-11 shrink-0 font-semibold text-[#641331] underline">
+              Réessayer
+            </button>
+          </div>
         ) : null}
 
         <div className="space-y-2">
@@ -220,12 +256,12 @@ export function SupplierFocusPanel({
             <h4 className="text-[14px] font-bold text-ink">Produits liés & tarifs</h4>
             <Link
               href={`/suppliers/${s.id}/`}
-              className="text-[11px] font-semibold text-primary hover:underline"
+              className={cn("text-[11px] font-semibold text-primary hover:underline", bare && "inline-flex min-h-11 items-center text-[13px]")}
             >
               Fiche complète
             </Link>
           </div>
-          {products.length === 0 ? (
+          {!listsReady ? null : products.length === 0 ? (
             <p className="rounded-xl bg-[#FFEFF8] p-3 text-[12px] text-ink/50">
               Aucun produit lié. Ouvrez la fiche pour rattacher une référence.
             </p>
@@ -242,7 +278,7 @@ export function SupplierFocusPanel({
                     )}
                   >
                     <div className="min-w-0">
-                      <p className="truncate text-[13px] font-bold text-ink">
+                      <p className={cn("text-[13px] font-bold text-ink", !bare && "truncate")}>
                         {p.productName}
                         {p.preferred ? (
                           <Star className="ml-1 inline h-3 w-3 fill-[#7B5900] text-[#7B5900]" />
@@ -257,7 +293,7 @@ export function SupplierFocusPanel({
                     {showPurchases ? (
                       <Link
                         href="/purchases/"
-                        className="shrink-0 rounded-lg bg-primary px-2.5 py-1 text-[11px] font-bold text-white"
+                        className={cn("shrink-0 rounded-lg bg-primary px-2.5 py-1 text-[11px] font-bold text-white", bare && "inline-flex min-h-11 items-center bg-[#641331]")}
                       >
                         Commander
                       </Link>
@@ -265,6 +301,11 @@ export function SupplierFocusPanel({
                   </div>
                 );
               })}
+              {bare && products.length > 4 ? (
+                <p className="text-[12px] text-ink/50">
+                  + {products.length - 4} autre{products.length - 4 > 1 ? "s" : ""} dans la fiche complète
+                </p>
+              ) : null}
             </div>
           )}
         </div>
@@ -308,7 +349,7 @@ export function SupplierFocusPanel({
 
         <div className="space-y-2">
           <h4 className="text-[14px] font-bold text-ink">Commandes récentes</h4>
-          {purchases.length === 0 ? (
+          {!listsReady ? null : purchases.length === 0 ? (
             <p className="text-[12px] text-ink/45">Aucune commande enregistrée.</p>
           ) : (
             <div className="space-y-2">

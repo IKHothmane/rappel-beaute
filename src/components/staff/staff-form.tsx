@@ -74,11 +74,11 @@ export function StaffForm({
     onSubmit({
       firstName: firstName.trim(),
       lastName: lastName.trim(),
-      phone: phone.trim() || undefined,
-      email: email.trim() || undefined,
-      position: position.trim() || undefined,
+      phone: initial?.id ? phone.trim() : phone.trim() || undefined,
+      email: initial?.id ? email.trim() : email.trim() || undefined,
+      position: initial?.id ? position.trim() : position.trim() || undefined,
       status,
-      hireDate: hireDate || undefined,
+      hireDate: initial?.id ? hireDate : hireDate || undefined,
       serviceIds,
     });
   }

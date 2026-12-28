@@ -1,35 +1,53 @@
 "use client";
-import { MetricCard } from "@/components/ui/metric-card";
 
 import Link from "next/link";
-import { useEffect, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
-  LayoutList,
+  CalendarDays,
+  Eye,
+  Pencil,
   Plus,
+  Power,
   Search,
-  Shield,
+  ShieldCheck,
   SlidersHorizontal,
-  Sparkles,
+  Trash2,
   Wrench,
 } from "lucide-react";
-import { ResourceFocusPanel } from "@/components/resources/resource-focus-panel";
 import {
   formatTime,
+  isSameLocalDay,
   liveChipClass,
-  liveDotClass,
   liveStatus,
   LIVE_STATUS_LABEL,
   remainingMinutes,
   resourceTypeIcon,
+  todayISO,
 } from "@/components/resources/resource-helpers";
+import { ServiceResponsiveImage } from "@/components/services/service-responsive-image";
+import { PremiumSidePanel } from "@/components/ui/premium-side-panel";
 import { cn } from "@/lib/utils";
 import { formatMad } from "@/modules/analytics/service";
+import { getResource, getResourceAvailability } from "@/modules/resources/service";
 import type { AnalyticsOverview } from "@/types/analytics";
 import type { Appointment } from "@/types/appointment";
-import type { ResourceListItem, ResourceType } from "@/types/resource";
-import { RESOURCE_TYPE_LABEL } from "@/types/resource";
+import type {
+  MaintenanceType,
+  ResourceAvailability,
+  ResourceAvailabilitySlot,
+  ResourceDetail,
+  ResourceListItem,
+  ResourceType,
+} from "@/types/resource";
+import {
+  isBlockingMaintenance,
+  MAINTENANCE_STATUS_LABEL,
+  MAINTENANCE_TYPE_LABEL,
+  RESOURCE_TYPE_LABEL,
+} from "@/types/resource";
 
-type MobileView = "list" | "focus";
+type StatusFilter = "all" | "free" | "busy" | "maintenance";
+type AppointmentsState = "loading" | "ready" | "failed";
 
 type ResourcesMobileProps = {
   orgName: string;
@@ -41,29 +59,31 @@ type ResourcesMobileProps = {
   canWrite: boolean;
   financeHidden: boolean;
   overview: AnalyticsOverview | null;
+  /** Phrase sur les rendez-vous du jour ; vide tant qu'ils ne sont pas connus. */
   insight: string;
   searchInput: string;
   onSearchChange: (value: string) => void;
-  searchRef: RefObject<HTMLInputElement>;
   typeFilter: ResourceType | "";
   onTypeFilter: (type: ResourceType | "") => void;
   typeCounts: [ResourceType, number][];
   filtered: ResourceListItem[];
   loading: boolean;
-  selectedId: string | null;
-  onSelect: (id: string) => void;
-  selected: ResourceListItem | null;
+  loadError?: boolean;
+  onRetry?: () => void;
+  /** Sans les rendez-vous, ni « Disponible » ni « 0 RDV » ne peuvent être affirmés. */
+  appointmentsState?: AppointmentsState;
+  onRetryAppointments?: () => void;
+  /** Rend `true` quand la sélection est acceptée (jamais pendant la visite guidée). */
+  onSelect: (id: string) => true | void;
   currentOf: (id: string) => Appointment | undefined;
   nextOf: (id: string) => Appointment | undefined;
   todayCountOf: (id: string) => number;
-  menuId: string | null;
-  onMenu: (id: string | null) => void;
   onCreate: () => void;
   onEdit: (id: string) => void;
   onToggle: (row: ResourceListItem) => void;
   onDelete: (row: ResourceListItem) => void;
-  onMaintenance: () => void;
-  /** Bouton « Tutoriel » affiché sous les actions de l'en-tête. */
+  onMaintenance: (row: ResourceListItem) => void;
+  /** Bouton « Tutoriel » affiché dans l'en-tête. */
   guide?: ReactNode;
 };
 
@@ -80,20 +100,19 @@ export function ResourcesMobile({
   insight,
   searchInput,
   onSearchChange,
-  searchRef,
   typeFilter,
   onTypeFilter,
   typeCounts,
   filtered,
   loading,
-  selectedId,
+  loadError = false,
+  onRetry,
+  appointmentsState = "ready",
+  onRetryAppointments,
   onSelect,
-  selected,
   currentOf,
   nextOf,
   todayCountOf,
-  menuId,
-  onMenu,
   onCreate,
   onEdit,
   onToggle,
@@ -101,378 +120,615 @@ export function ResourcesMobile({
   onMaintenance,
   guide,
 }: ResourcesMobileProps) {
-  const [view, setView] = useState<MobileView>("list");
-  const focusName = selected?.name ?? "360°";
-
-  function openFocus(id: string) {
-    onSelect(id);
-    setView("focus");
-  }
+  const [showFilters, setShowFilters] = useState(false);
+  const [status, setStatus] = useState<StatusFilter>("all");
+  const [openId, setOpenId] = useState<string | null>(null);
+  const open = filtered.find((r) => r.id === openId) ?? null;
+  const known = appointmentsState === "ready";
+  const unavailable = loadError && !catalogCount;
+  // « Libres » et « En soin » n'ont pas de sens sans les rendez-vous.
+  const activeStatus = !known && (status === "free" || status === "busy") ? "all" : status;
+  const shown = filtered.filter((r) => matchesStatus(activeStatus, r, Boolean(currentOf(r.id))));
+  // Le type filtré reste proposé même s'il ne reste aucune ressource de ce type.
+  const typeOptions: [ResourceType, number][] =
+    typeFilter && !typeCounts.some(([t]) => t === typeFilter) ? [...typeCounts, [typeFilter, 0]] : typeCounts;
+  const filteredView = Boolean(searchInput || typeFilter) || activeStatus !== "all";
 
   useEffect(() => {
-    if (view === "focus" && !selected) setView("list");
-  }, [view, selected]);
+    if (openId && !open) setOpenId(null);
+  }, [openId, open]);
+
+  function show(id: string) {
+    if (onSelect(id) === true) setOpenId(id);
+  }
+
+  function reset() {
+    onSearchChange("");
+    onTypeFilter("");
+    setStatus("all");
+  }
+
+  const tiles = [
+    ["all", "Toutes", catalogCount, true],
+    ["free", "Libres", availableCount, known],
+    ["busy", "En soin", occupiedCount, known],
+    ["maintenance", "Maintenance", maintenanceCount, true],
+  ] as const;
 
   return (
-    <div className="rb-mobile-module flex flex-col gap-4 lg:hidden">
-      <section className="flex flex-col gap-3" data-resources-tour="res-intro">
-        <div>
-          <h1 className="font-display text-[28px] font-bold leading-9 tracking-tight text-ink">
-            Ressources & cabines
-          </h1>
-          <p className="mt-0.5 text-[13px] text-ink/50">
-            {catalogCount} {catalogCount > 1 ? "ressources" : "ressource"} · {orgName || "Votre institut"}
+    <div className="rb-mobile-module flex flex-col gap-3 text-[#321d29] lg:hidden">
+      <header data-resources-tour="res-intro" className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1>Ressources</h1>
+          <p className="mt-1 text-xs text-[#735b68]">
+            {orgName || "Votre institut"}
+            {!canWrite && " · Lecture seule"}
+          </p>
+          <p data-resources-tour="res-collision" className="mt-1 flex items-start gap-1.5 text-xs text-[#735b68]">
+            <ShieldCheck size={14} className="mt-px shrink-0 text-emerald-700" aria-hidden />
+            Doubles réservations et maintenances bloquées dans l’agenda.
           </p>
         </div>
-        <div className={cn("grid gap-2", canWrite ? "grid-cols-2" : "grid-cols-1")}>
-          {canWrite ? (
-            <button
-              type="button"
-              onClick={onCreate}
-              data-tour="resources-add"
-              data-resources-tour="res-add"
-              className="inline-flex h-12 items-center justify-center gap-1.5 rounded-xl bg-primary text-[13px] font-semibold text-white shadow-md active:scale-[0.98]"
-            >
-              <Plus size={18} />
-              Ajouter
-            </button>
-          ) : null}
-          {canWrite ? (
-            <button
-              type="button"
-              onClick={onMaintenance}
-              data-resources-tour="res-maintenance"
-              className="inline-flex h-12 items-center justify-center gap-1.5 rounded-xl bg-[#F0DDE9] text-[13px] font-semibold text-ink"
-            >
-              <Wrench size={18} className="text-[#7B5900]" />
-              Maintenance
-            </button>
-          ) : (
-            <Link
-              href="/staff/?tab=planning"
-              className="inline-flex h-12 items-center justify-center gap-1.5 rounded-xl bg-[#F0DDE9] text-[13px] font-semibold text-ink"
-            >
-              Planning
-            </Link>
-          )}
-        </div>
         {guide}
+        {canWrite && (
+          <button
+            type="button"
+            onClick={onCreate}
+            data-tour="resources-add"
+            data-resources-tour="res-add"
+            aria-haspopup="dialog"
+            className="rb-mobile-fab"
+          >
+            <Plus aria-hidden />
+            <span className="sr-only">Ajouter une ressource</span>
+          </button>
+        )}
+      </header>
+
+      <section
+        data-resources-tour="res-metrics"
+        className="rounded-[22px] bg-gradient-to-br from-[#4b0e2a] via-[#681537] to-[#86244c] p-3 text-white shadow-md"
+      >
+        <div className="grid grid-cols-4 gap-1" role="group" aria-label="Filtrer par disponibilité">
+          {tiles.map(([id, label, count, usable]) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={activeStatus === id}
+              disabled={!usable}
+              onClick={() => setStatus(id)}
+              className="min-h-11 min-w-0 rounded-xl py-2 text-center aria-pressed:bg-white/15 aria-pressed:ring-1 aria-pressed:ring-inset aria-pressed:ring-white/30"
+            >
+              <strong className="block text-xl tabular-nums">
+                {loading || (!usable && appointmentsState === "loading") ? "…" : unavailable || !usable ? "—" : count}
+              </strong>
+              <span className="block truncate text-[11px] font-medium max-[339px]:text-[10px]">{label}</span>
+            </button>
+          ))}
+        </div>
+        <details className="mt-2 border-t border-white/20 text-sm">
+          <summary className="min-h-11 cursor-pointer pt-3 font-semibold">Bilan</summary>
+          <div className="space-y-1 pb-2 text-rose-50">
+            {!loading && !unavailable && insight && <p className="leading-relaxed">{insight}</p>}
+            {!loading && !unavailable && (
+              <p>
+                {activeCount} {activeCount > 1 ? "ressources actives" : "ressource active"} sur {catalogCount}
+              </p>
+            )}
+            {!financeHidden && (
+              <p>
+                Chiffre d’affaires du mois (institut) ·{" "}
+                <strong>{overview ? formatMad(overview.revenue.value) : "—"}</strong>
+              </p>
+            )}
+          </div>
+        </details>
       </section>
 
-      <div className="rounded-xl bg-white p-3.5 shadow-sm" data-resources-tour="res-collision">
-        <div className="flex items-center gap-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
-            <Shield size={16} />
-          </div>
-          <div>
-            <p className="text-[13px] font-semibold text-ink">Anti-collision agenda</p>
-            <p className="text-[12px] text-ink/50">Doubles réservations et maintenances bloquées.</p>
-          </div>
+      {appointmentsState === "failed" && !loading && !unavailable && (
+        <div role="alert" className="flex items-center gap-3 rounded-2xl bg-amber-50 px-3 py-1 text-xs text-amber-900">
+          <p className="min-w-0 flex-1">Rendez-vous indisponibles : la disponibilité en direct n’est pas affichée.</p>
+          <button type="button" onClick={onRetryAppointments} className="min-h-11 shrink-0 font-semibold underline">
+            Réessayer
+          </button>
         </div>
-      </div>
+      )}
 
-      <div className="rounded-xl bg-[#FFEFF8] p-3.5">
-        <div className="flex items-center gap-2 text-[12px] font-bold uppercase tracking-wider text-primary">
-          <Sparkles size={14} />
-          Insight espaces
-        </div>
-        <p className="mt-1 text-[13px] leading-relaxed text-ink">{insight}</p>
-      </div>
-
-      <div className="grid grid-cols-2 gap-2 rb-metric-row" data-resources-tour="res-metrics">
-        <Kpi label="Total" value={String(catalogCount)} hint={`${activeCount} actives`} />
-        <Kpi label="Libres" value={String(availableCount)} hint="Non occupées maintenant" tone="emerald" />
-        <Kpi label="En soin" value={String(occupiedCount)} hint="Créneau en cours" />
-        <Kpi
-          label="CA du mois"
-          value={financeHidden ? "—" : overview ? formatMad(overview.revenue.value) : "—"}
-          hint={maintenanceCount ? `${maintenanceCount} en maintenance` : "Institut"}
-        />
-      </div>
-
-      <div className="relative" data-resources-tour="res-search">
-        <Search size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink/35" />
-        <input
-          ref={searchRef}
-          value={searchInput}
-          onChange={(e) => onSearchChange(e.target.value)}
-          placeholder="Rechercher cabine, équipement…"
-          className="h-12 w-full rounded-xl bg-white pl-11 pr-11 text-sm text-ink shadow-sm outline-none placeholder:text-ink/35 focus:ring-2 focus:ring-primary/20"
-        />
+      <div className="flex gap-2" data-resources-tour="res-search">
+        <label className="relative min-w-0 flex-1">
+          <Search size={18} className="absolute left-3 top-3.5 text-[#795c6c]" aria-hidden />
+          <input
+            type="search"
+            value={searchInput}
+            onChange={(e) => onSearchChange(e.target.value)}
+            aria-label="Rechercher une ressource, un emplacement ou une prestation"
+            placeholder="Nom, lieu, prestation"
+            className="h-11 w-full rounded-xl bg-white pl-9 pr-2 text-base"
+          />
+        </label>
         <button
           type="button"
-          aria-label="Filtrer"
-          onClick={() => searchRef.current?.focus()}
-          className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-ink/45"
+          data-resources-tour="res-filters"
+          aria-expanded={showFilters}
+          aria-controls="resource-mobile-filters"
+          aria-label="Filtrer par type"
+          onClick={() => setShowFilters(!showFilters)}
+          className="flex h-11 min-w-11 items-center justify-center gap-2 rounded-xl border border-[#eadde4] bg-white px-3 text-sm font-semibold text-[#641331] aria-expanded:bg-[#641331] aria-expanded:text-white"
         >
-          <SlidersHorizontal size={16} />
+          <SlidersHorizontal size={17} aria-hidden />
+          <span className="hidden min-[375px]:inline">Filtres</span>
         </button>
       </div>
 
-      <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1" data-resources-tour="res-filters">
-        <Pill active={typeFilter === ""} onClick={() => onTypeFilter("")}>
-          Tous ({catalogCount})
-        </Pill>
-        {typeCounts.map(([t, n]) => (
-          <Pill key={t} active={typeFilter === t} onClick={() => onTypeFilter(t)}>
-            {RESOURCE_TYPE_LABEL[t]} ({n})
-          </Pill>
-        ))}
-      </div>
-
-      <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1">
-      </div>
-
-      <div className="flex items-center rounded-xl bg-[#F6E3EF] p-1">
+      <div
+        hidden={!showFilters}
+        id="resource-mobile-filters"
+        className="space-y-3 rounded-2xl bg-white p-3 text-sm font-medium shadow-sm"
+      >
+        <label className="block">
+          Type de ressource
+          <select
+            value={typeFilter}
+            onChange={(e) => onTypeFilter(e.target.value as ResourceType | "")}
+            className="mt-1 h-11 w-full rounded-xl border border-[#eadde4] bg-white px-2 text-base"
+          >
+            <option value="">Tous les types ({catalogCount})</option>
+            {typeOptions.map(([type, count]) => (
+              <option key={type} value={type}>
+                {RESOURCE_TYPE_LABEL[type]} ({count})
+              </option>
+            ))}
+          </select>
+        </label>
         <button
           type="button"
-          onClick={() => setView("list")}
-          className={cn(
-            "flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 text-[13px] font-semibold",
-            view === "list" ? "bg-white text-ink shadow-sm" : "text-ink/45",
-          )}
+          onClick={() => setShowFilters(false)}
+          className="min-h-11 w-full rounded-xl bg-[#641331] font-semibold text-white"
         >
-          <LayoutList size={16} className="text-primary" />
-          Liste ({filtered.length})
-        </button>
-        <button
-          type="button"
-          disabled={!selected}
-          onClick={() => selected && setView("focus")}
-          className={cn(
-            "flex flex-1 items-center justify-center rounded-lg py-2 text-[13px] font-semibold disabled:opacity-40",
-            view === "focus" ? "bg-white text-ink shadow-sm" : "text-ink/45",
-          )}
-        >
-          Fiche : {focusName}
+          Voir les résultats ({shown.length})
         </button>
       </div>
 
-      {view === "list" ? (
-        <div className="flex flex-col gap-2" data-resources-tour={!loading && filtered.length > 0 ? "res-list" : undefined}>
-          {loading ? (
-            <p className="py-10 text-center text-sm text-ink/40">Chargement…</p>
-          ) : filtered.length === 0 ? (
-            <p className="py-10 text-center text-sm text-ink/45">Aucune ressource trouvée.</p>
-          ) : (
-            filtered.map((r, index) => (
-              <ResourceCard
+      <div className="flex min-h-9 items-center justify-between gap-2">
+        <h2 className="text-lg font-bold" aria-live="polite">
+          {typeFilter ? RESOURCE_TYPE_LABEL[typeFilter] : "Liste"}{" "}
+          <span className="text-sm font-medium text-[#725d68]">({shown.length})</span>
+        </h2>
+        {filteredView && (
+          <button type="button" onClick={reset} className="min-h-11 text-sm font-semibold text-[#641331] underline">
+            Réinitialiser
+          </button>
+        )}
+      </div>
+
+      <section className="space-y-3" data-resources-tour={!loading && shown.length ? "res-list" : undefined}>
+        {loading ? (
+          <p role="status">Chargement…</p>
+        ) : unavailable ? (
+          <div role="alert" className="rounded-2xl bg-white p-5 text-center text-sm">
+            <p>Impossible de charger les ressources.</p>
+            <button type="button" onClick={onRetry} className={cn(action, "mt-3 px-4")}>
+              Réessayer
+            </button>
+          </div>
+        ) : !shown.length ? (
+          <p className="rounded-2xl bg-white p-5 text-center text-sm">
+            {catalogCount
+              ? "Aucune ressource ne correspond à ces filtres."
+              : canWrite
+                ? "Aucune ressource pour le moment. Ajoutez une cabine ou un équipement avec le bouton +."
+                : "Aucune ressource pour le moment."}
+          </p>
+        ) : (
+          shown.map((r, index) => {
+            const tour = (target: string) => (index === 0 ? target : undefined);
+            const current = currentOf(r.id);
+            const next = nextOf(r.id);
+            const chip = statusChip(r, current, next, known);
+            return (
+              <article
                 key={r.id}
-                resource={r}
-                tourFirst={index === 0}
-                current={currentOf(r.id)}
-                next={nextOf(r.id)}
-                todayCount={todayCountOf(r.id)}
-                selected={r.id === selectedId}
-                menuOpen={menuId === r.id}
-                canWrite={canWrite}
-                onOpen={() => openFocus(r.id)}
-                onMenu={() => onMenu(menuId === r.id ? null : r.id)}
-                onEdit={() => onEdit(r.id)}
-                onToggle={() => onToggle(r)}
-                onDelete={() => onDelete(r)}
-              />
-            ))
-          )}
-        </div>
-      ) : selected ? (
-        <ResourceFocusPanel
-          resourceId={selected.id}
-          fallback={selected}
-          current={currentOf(selected.id)}
-          next={nextOf(selected.id)}
-          todayCount={todayCountOf(selected.id)}
-          canWrite={canWrite}
-          onEdit={() => onEdit(selected.id)}
-          onMaintenance={onMaintenance}
-        />
-      ) : null}
+                data-resources-tour={tour("res-card")}
+                className="rounded-2xl border border-[#efdee6] bg-white p-3 shadow-sm [overflow-wrap:anywhere]"
+              >
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  onClick={() => show(r.id)}
+                  className="flex w-full items-start gap-3 text-left"
+                >
+                  <Thumb resource={r} />
+                  <span className="min-w-0 flex-1">
+                    <span
+                      data-resources-tour={tour("res-card-status")}
+                      className={cn("inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold", chip.className)}
+                    >
+                      {chip.label}
+                    </span>
+                    <strong className="mt-1 block text-base leading-snug">{r.name}</strong>
+                    <span className="block text-xs text-[#725d68]">
+                      {RESOURCE_TYPE_LABEL[r.type]}
+                      {r.location ? ` · ${r.location}` : ""}
+                    </span>
+                    <span className="mt-1 block text-xs text-[#725d68]">
+                      {todayLabel(todayCountOf(r.id), appointmentsState)} · capacité {r.capacity}
+                    </span>
+                  </span>
+                </button>
+                <Live current={current} next={next} />
+                <div
+                  className={cn(
+                    "mt-3 grid gap-2",
+                    // Colonnes inégales : « Maintenance » ne tient pas dans un tiers de carte.
+                    canWrite ? "grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)_minmax(0,.8fr)]" : "grid-cols-2",
+                  )}
+                >
+                  {canWrite ? (
+                    <>
+                      <button
+                        type="button"
+                        data-resources-tour={tour("res-card-edit")}
+                        onClick={() => onEdit(r.id)}
+                        className={action}
+                      >
+                        <Pencil size={15} className={actionIcon} aria-hidden />
+                        Modifier
+                      </button>
+                      <button
+                        type="button"
+                        data-resources-tour={tour("res-maintenance")}
+                        aria-haspopup="dialog"
+                        onClick={() => onMaintenance(r)}
+                        className={action}
+                      >
+                        <Wrench size={15} className={actionIcon} aria-hidden />
+                        Maintenance
+                      </button>
+                    </>
+                  ) : (
+                    <Link href="/staff/?tab=planning" className={action}>
+                      <CalendarDays size={15} className={actionIcon} aria-hidden />
+                      Planning équipe
+                    </Link>
+                  )}
+                  <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    onClick={() => show(r.id)}
+                    className={cn(action, "border border-[#eadde4] bg-white")}
+                  >
+                    <Eye size={15} className={actionIcon} aria-hidden />
+                    Fiche
+                  </button>
+                </div>
+              </article>
+            );
+          })
+        )}
+      </section>
+
+      <PremiumSidePanel open={!!open} onClose={() => setOpenId(null)} title="Fiche ressource">
+        {open && (
+          <ResourceSheet
+            resource={open}
+            current={currentOf(open.id)}
+            next={nextOf(open.id)}
+            todayCount={todayCountOf(open.id)}
+            appointmentsState={appointmentsState}
+            canWrite={canWrite}
+            onClose={() => setOpenId(null)}
+            onEdit={() => {
+              setOpenId(null);
+              onEdit(open.id);
+            }}
+            onMaintenance={() => {
+              setOpenId(null);
+              onMaintenance(open);
+            }}
+            onToggle={() => onToggle(open)}
+            onDelete={() => onDelete(open)}
+          />
+        )}
+      </PremiumSidePanel>
     </div>
   );
 }
 
-function ResourceCard({
-  resource: r,
-  tourFirst,
+/** Contenu de la fiche : le détail et le planning du jour sont rechargés à chaque ouverture. */
+function ResourceSheet({
+  resource,
   current,
   next,
   todayCount,
-  selected,
-  menuOpen,
+  appointmentsState,
   canWrite,
-  onOpen,
-  onMenu,
+  onClose,
   onEdit,
+  onMaintenance,
   onToggle,
   onDelete,
 }: {
   resource: ResourceListItem;
-  /** Première carte : elle porte les repères de la visite guidée. */
-  tourFirst: boolean;
   current?: Appointment;
   next?: Appointment;
   todayCount: number;
-  selected: boolean;
-  menuOpen: boolean;
+  appointmentsState: AppointmentsState;
   canWrite: boolean;
-  onOpen: () => void;
-  onMenu: () => void;
+  onClose: () => void;
   onEdit: () => void;
+  onMaintenance: () => void;
   onToggle: () => void;
   onDelete: () => void;
 }) {
-  const status = liveStatus(r, current, next);
-  const Icon = resourceTypeIcon(r.type);
-  const left = current ? remainingMinutes(current.endAt) : null;
-  const tour = (target: string) => (tourFirst ? target : undefined);
+  // undefined : en cours de chargement ; null : chargement en échec.
+  const [detail, setDetail] = useState<ResourceDetail | null | undefined>(undefined);
+  const [day, setDay] = useState<ResourceAvailability | null | undefined>(undefined);
+  const [attempt, setAttempt] = useState(0);
+  const [imageFailed, setImageFailed] = useState(false);
+  const chip = statusChip(resource, current, next, appointmentsState === "ready");
+
+  useEffect(() => {
+    let cancelled = false;
+    setDetail(undefined);
+    setDay(undefined);
+    getResource(resource.id)
+      .then((value) => !cancelled && setDetail(value))
+      .catch(() => !cancelled && setDetail(null));
+    getResourceAvailability(resource.id, todayISO())
+      .then((value) => !cancelled && setDay(value))
+      .catch(() => !cancelled && setDay(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [resource.id, attempt]);
+
+  const slots = [...(day?.slots ?? [])].sort((a, b) => a.startAt.localeCompare(b.startAt));
+  const services = detail
+    ? detail.services.map((s) => (s.active ? s.serviceName : `${s.serviceName} (désactivée)`))
+    : resource.serviceNames;
+  const maintenances = (detail?.maintenances ?? [])
+    .filter((m) => isBlockingMaintenance(m.status))
+    .sort((a, b) => a.startAt.localeCompare(b.startAt));
+  const retry = () => setAttempt((value) => value + 1);
 
   return (
-    <article
-      data-resources-tour={tour("res-card")}
-      className={cn("relative overflow-hidden rounded-xl bg-white shadow-sm", selected && "bg-[#E8F1FF] ring-2 ring-[#3B6FD8]")}
-    >
-      {r.imageUrl ? (
-        <button type="button" onClick={onOpen} className="block aspect-[4/3] w-full overflow-hidden bg-[#FFF5F9]">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={r.imageUrl}
-            alt=""
-            width={400}
-            height={225}
-            loading="lazy"
-            decoding="async"
-            className="h-full w-full object-contain object-center"
-          />
-        </button>
-      ) : null}
-      <div className="p-3.5">
-      <div className="flex items-start justify-between gap-2">
-        <button type="button" onClick={onOpen} className="flex min-w-0 items-start gap-2 text-left">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#FFD9DE] text-primary">
-            {r.imageUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={r.imageUrl} alt="" className="h-full w-full object-contain" />
-            ) : (
-              <Icon size={18} />
-            )}
-          </div>
-          <div className="min-w-0">
-            <p className="truncate text-[16px] font-bold text-ink">{r.name}</p>
-            <p className="truncate text-[12px] text-ink/50">
-              {RESOURCE_TYPE_LABEL[r.type]}
-              {r.location ? ` · ${r.location}` : ""}
-            </p>
-          </div>
-        </button>
-        <span
-          data-resources-tour={tour("res-card-status")}
-          className={cn("inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold", liveChipClass(status))}
-        >
-          <span className={cn("h-1.5 w-1.5 rounded-full", liveDotClass(status))} />
-          {LIVE_STATUS_LABEL[status]}
-        </span>
-      </div>
-
-      {current ? (
-        <div className="mt-3 rounded-lg bg-[#FFEFF8] p-2.5 text-[12px]">
-          <p className="font-semibold text-ink">{current.serviceName}</p>
-          <p className="text-ink/55">
-            {current.staffName} · {current.customerName}
-            {left != null ? ` · fin ${formatTime(current.endAt)} (${left} min)` : ""}
-          </p>
-        </div>
-      ) : next ? (
-        <p className="mt-3 rounded-lg bg-[#FFEFF8] p-2.5 text-[12px] text-ink/60">
-          Prochain : {next.serviceName} à {formatTime(next.startAt)}
+    <div className="space-y-4 text-sm text-[#321d29] [overflow-wrap:anywhere]">
+      <div className="rounded-2xl bg-[#641331] p-4 text-white">
+        <p className="text-xs text-rose-100">
+          {RESOURCE_TYPE_LABEL[resource.type]}
+          {resource.location ? ` · ${resource.location}` : ""}
         </p>
-      ) : null}
-
-      <div className="mt-3 flex items-center justify-between text-[11px] text-ink/45">
-        <span>{todayCount} RDV aujourd’hui · cap. {r.capacity}</span>
-        {canWrite ? (
-          <button
-            type="button"
-            aria-label="Actions"
-            onClick={onMenu}
-            data-resources-tour={tour("res-card-edit")}
-            className="font-semibold text-ink/50"
-          >
-            ⋯
-          </button>
-        ) : null}
+        <h3 className="my-1 text-lg font-bold">{resource.name}</h3>
+        <p className="flex flex-wrap items-center gap-2 text-xs">
+          <span className={cn("rounded-full px-2 py-0.5 font-semibold", chip.className)}>{chip.label}</span>
+          <span>
+            {todayLabel(todayCount, appointmentsState)} · capacité {resource.capacity}
+          </span>
+        </p>
       </div>
 
-      <div className="mt-2 grid grid-cols-2 gap-2">
-        <button
-          type="button"
-          onClick={onOpen}
-          className="inline-flex h-9 items-center justify-center rounded-lg bg-[#F0DDE9] text-[13px] font-semibold text-primary"
-        >
-          Voir la fiche
-        </button>
-        <Link
-          href="/staff/?tab=planning"
-          className="inline-flex h-9 items-center justify-center rounded-lg bg-[#FCE9F4] text-[13px] font-semibold text-ink"
-        >
-          Planning
-        </Link>
-      </div>
+      {resource.imageUrl && !imageFailed && (
+        <ServiceResponsiveImage
+          imageUrl={resource.imageUrl}
+          alt={resource.name}
+          variant="main"
+          onError={() => setImageFailed(true)}
+          className="h-40 w-full rounded-2xl bg-[#fff5f9] object-contain"
+        />
+      )}
 
-      {menuOpen && canWrite ? (
-        <div className="absolute right-3 top-12 z-10 min-w-[160px] rounded-xl bg-white py-1 shadow-lg ring-1 ring-black/5">
-          <button type="button" onClick={onEdit} className="block w-full px-3 py-2 text-left text-[13px] hover:bg-[#FFEFF8]">
+      {canWrite && (
+        <div className="flex gap-2">
+          <button type="button" onClick={onEdit} className={action}>
+            <Pencil size={16} aria-hidden />
             Modifier
           </button>
-          <button type="button" onClick={onToggle} className="block w-full px-3 py-2 text-left text-[13px] hover:bg-[#FFEFF8]">
-            {r.active ? "Désactiver" : "Réactiver"}
-          </button>
-          <button
-            type="button"
-            onClick={onDelete}
-            className="block w-full px-3 py-2 text-left text-[13px] text-red-600 hover:bg-red-50"
-          >
-            Supprimer
+          <button type="button" onClick={onMaintenance} className={action}>
+            <Wrench size={16} aria-hidden />
+            Maintenance
           </button>
         </div>
-      ) : null}
-      </div>
-    </article>
-  );
-}
-
-function Kpi({
-  label,
-  value,
-  hint,
-  tone,
-}: {
-  label: string;
-  value: string;
-  hint: ReactNode;
-  tone?: "emerald";
-}) {
-  return <MetricCard title={label} value={value} hint={hint}></MetricCard>;
-}
-
-function Pill({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        "inline-flex shrink-0 items-center rounded-full px-3.5 py-1.5 text-[12px] font-semibold shadow-sm",
-        active ? "bg-primary text-white" : "bg-white text-ink/55",
       )}
-    >
-      {children}
-    </button>
+
+      <section>
+        <h4 className="font-bold">Aujourd’hui</h4>
+        <Live current={current} next={next} />
+        {day === undefined ? (
+          <p role="status" className="mt-1 text-[#725d68]">
+            Chargement…
+          </p>
+        ) : day === null ? (
+          <Failed text="Planning du jour indisponible." onRetry={retry} />
+        ) : !slots.length ? (
+          <p className="mt-1 text-[#725d68]">Aucun créneau occupé aujourd’hui.</p>
+        ) : (
+          <ul className="mt-1 divide-y divide-[#efdee6]">
+            {slots.map((slot) => (
+              <li key={`${slot.kind}-${slot.startAt}-${slot.endAt}-${slot.label}`} className="flex gap-3 py-2">
+                <span className="w-28 shrink-0 font-semibold tabular-nums">{formatRange(slot.startAt, slot.endAt)}</span>
+                <span className="min-w-0">{slotLabel(slot)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section>
+        <h4 className="font-bold">Prestations associées</h4>
+        {services.length ? (
+          <div className="mt-1 flex flex-wrap gap-1.5">
+            {services.map((name, index) => (
+              <span key={`${name}-${index}`} className="rounded-full bg-[#f8ebf1] px-2.5 py-1 text-xs">
+                {name}
+              </span>
+            ))}
+          </div>
+        ) : (
+          <p className="mt-1 text-[#725d68]">Aucune prestation liée.</p>
+        )}
+      </section>
+
+      <section>
+        <h4 className="font-bold">Maintenance</h4>
+        {detail === undefined ? (
+          <p role="status" className="mt-1 text-[#725d68]">
+            Chargement…
+          </p>
+        ) : detail === null ? (
+          <Failed text="Détail de la ressource indisponible." onRetry={retry} />
+        ) : !maintenances.length ? (
+          <p className="mt-1 text-[#725d68]">Aucune maintenance prévue.</p>
+        ) : (
+          <ul className="mt-1 space-y-2">
+            {maintenances.map((item) => (
+              <li key={item.id} className="rounded-xl bg-[#fbf0f5] p-3">
+                <strong>{MAINTENANCE_TYPE_LABEL[item.type]}</strong> ·{" "}
+                {/* Jamais clôturée : la pastille et le compteur ne la comptent plus. */}
+                {new Date(item.endAt).getTime() < Date.now() ? "Date passée, à terminer" : MAINTENANCE_STATUS_LABEL[item.status]}
+                <span className="block text-xs">{formatRange(item.startAt, item.endAt, true)}</span>
+                {item.reason && <span className="block text-xs text-[#725d68]">{item.reason}</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {resource.notes && (
+        <p>
+          <strong>Notes</strong> · {resource.notes}
+        </p>
+      )}
+
+      <div className="grid gap-2">
+        <Link href="/staff/?tab=planning" onClick={onClose} className={action}>
+          <CalendarDays size={16} aria-hidden />
+          Planning équipe
+        </Link>
+        {canWrite && (
+          <>
+            <button type="button" onClick={onToggle} className={action}>
+              <Power size={16} aria-hidden />
+              {resource.active ? "Désactiver" : "Réactiver"}
+            </button>
+            <button type="button" onClick={onDelete} className={cn(action, "bg-red-50 text-red-800")}>
+              <Trash2 size={16} aria-hidden />
+              Supprimer
+            </button>
+          </>
+        )}
+      </div>
+    </div>
   );
 }
+
+function Failed({ text, onRetry }: { text: string; onRetry: () => void }) {
+  return (
+    <div role="alert" className="mt-1 flex items-center justify-between gap-3">
+      <p>{text}</p>
+      <button type="button" onClick={onRetry} className="min-h-11 shrink-0 font-semibold text-[#641331] underline">
+        Réessayer
+      </button>
+    </div>
+  );
+}
+
+/** Soin en cours, sinon le prochain rendez-vous, avec son jour quand ce n'est pas aujourd'hui. */
+function Live({ current, next }: { current?: Appointment; next?: Appointment }) {
+  if (current) {
+    return (
+      <div className="mt-2 rounded-xl bg-[#fbf0f5] p-2.5 text-xs text-[#725d68]">
+        <strong className="block text-[#321d29]">{current.serviceName}</strong>
+        {current.staffName} · {current.customerName} · fin {formatTime(current.endAt)} (
+        {remainingMinutes(current.endAt)} min)
+      </div>
+    );
+  }
+  if (!next) return null;
+  return (
+    <p className="mt-2 rounded-xl bg-[#fbf0f5] p-2.5 text-xs text-[#725d68]">
+      Prochain : {next.serviceName} {whenLabel(next.startAt)}
+    </p>
+  );
+}
+
+function Thumb({ resource }: { resource: ResourceListItem }) {
+  const [failed, setFailed] = useState(false);
+  const Icon = resourceTypeIcon(resource.type);
+  if (resource.imageUrl && !failed) {
+    return (
+      <ServiceResponsiveImage
+        imageUrl={resource.imageUrl}
+        alt=""
+        variant="thumb"
+        onError={() => setFailed(true)}
+        className="h-16 w-16 shrink-0 rounded-xl bg-[#fff5f9] object-contain"
+      />
+    );
+  }
+  return (
+    <span className="grid h-16 w-16 shrink-0 place-items-center rounded-xl bg-[#f9ecf2] text-[#781842]">
+      <Icon size={27} aria-hidden />
+    </span>
+  );
+}
+
+/** Mêmes critères que les compteurs de la page, pour que la liste filtrée ait le nombre annoncé. */
+function matchesStatus(filter: StatusFilter, resource: ResourceListItem, busy: boolean) {
+  if (filter === "free") return resource.active && !resource.upcomingMaintenance && !busy;
+  if (filter === "busy") return resource.active && busy;
+  if (filter === "maintenance") return resource.upcomingMaintenance;
+  return true;
+}
+
+function statusChip(
+  resource: ResourceListItem,
+  current: Appointment | undefined,
+  next: Appointment | undefined,
+  known: boolean,
+) {
+  const status = liveStatus(resource, current, next);
+  const label =
+    // La maintenance signalée peut être planifiée dans plusieurs semaines.
+    status === "maintenance"
+      ? "Maintenance prévue"
+      : status === "available" && !known
+        ? "Active"
+        : LIVE_STATUS_LABEL[status];
+  return { label, className: liveChipClass(status) };
+}
+
+function todayLabel(count: number, state: AppointmentsState) {
+  if (state === "loading") return "RDV du jour …";
+  if (state === "failed") return "RDV du jour —";
+  return `${count} RDV aujourd’hui`;
+}
+
+function shortDay(iso: string) {
+  return new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+}
+
+function whenLabel(iso: string) {
+  if (isSameLocalDay(iso)) return `à ${formatTime(iso)}`;
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  if (isSameLocalDay(iso, todayISO(tomorrow))) return `demain à ${formatTime(iso)}`;
+  return `le ${shortDay(iso)} à ${formatTime(iso)}`;
+}
+
+function formatRange(startAt: string, endAt: string, withDay = false) {
+  if (!withDay && isSameLocalDay(startAt) && isSameLocalDay(endAt)) {
+    return `${formatTime(startAt)} → ${formatTime(endAt)}`;
+  }
+  return `${shortDay(startAt)} ${formatTime(startAt)} → ${shortDay(endAt)} ${formatTime(endAt)}`;
+}
+
+/** L'API nomme les créneaux de maintenance avec le code du type (« Maintenance PREVENTIVE »). */
+function slotLabel(slot: ResourceAvailabilitySlot) {
+  if (slot.kind !== "maintenance") return slot.label;
+  const type = slot.label.replace("Maintenance ", "") as MaintenanceType;
+  return `Maintenance ${(MAINTENANCE_TYPE_LABEL[type] ?? "").toLowerCase()}`.trim();
+}
+
+const action =
+  "inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1 rounded-xl bg-[#f8ebf1] px-1 text-[13px] font-semibold text-[#641331]";
+const actionIcon = "shrink-0 max-[339px]:hidden";

@@ -74,7 +74,10 @@ const primaryButton = "inline-flex min-h-12 w-full items-center justify-center g
 export function LoyaltyScanPage({
   onIdentified,
   onConfirmed,
+  paused = false,
 }: {
+  /** Bloc masqué (onglet mobile) : la caméra ne doit pas rester allumée. */
+  paused?: boolean;
   onIdentified: (customerId: string) => void;
   onConfirmed: (customerId: string) => void;
 }) {
@@ -123,7 +126,9 @@ export function LoyaltyScanPage({
   }
 
   useEffect(() => {
-    if (state.kind === "pending") confirmRef.current?.focus();
+    if (state.kind !== "pending") return;
+    confirmRef.current?.focus();
+    if (window.matchMedia?.("(max-width: 1023px)").matches) confirmRef.current?.scrollIntoView({ block: "center" });
   }, [state.kind]);
 
   useEffect(() => {
@@ -168,6 +173,10 @@ export function LoyaltyScanPage({
       video.srcObject = null;
     };
   }, [cameraOn]);
+
+  useEffect(() => {
+    if (paused) setCameraOn(false);
+  }, [paused]);
 
   function startCamera() {
     if (!navigator.mediaDevices?.getUserMedia) {

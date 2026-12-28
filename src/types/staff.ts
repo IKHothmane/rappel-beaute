@@ -124,7 +124,12 @@ export type CreateStaffInput = {
   serviceIds?: string[];
 };
 
-export type UpdateStaffInput = Partial<CreateStaffInput> & {
+export type UpdateStaffInput = Partial<Omit<CreateStaffInput, "phone" | "email" | "position" | "hireDate">> & {
+  /** null = champ effacé par l'utilisatrice. */
+  phone?: string | null;
+  email?: string | null;
+  position?: string | null;
+  hireDate?: string | null;
   active?: boolean;
 };
 

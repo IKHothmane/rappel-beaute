@@ -29,6 +29,11 @@ import {
   type LoyaltyMergeOutcome,
   type MergeDialogSource,
 } from "@/components/loyalty/loyalty-merge-dialog";
+import {
+  LoyaltyMobileClients,
+  LoyaltyMobileHeader,
+  type LoyaltyMobileTab,
+} from "@/components/loyalty/loyalty-mobile";
 import { useCurrentUser } from "@/components/auth/session-provider";
 import { readRecentScans, rememberRecentScan } from "@/components/loyalty/recent-scans";
 import { useToast } from "@/components/ui/toast";
@@ -90,7 +95,11 @@ export function LoyaltyBoard({
   visitCardsTotal,
   onShowMore,
   onRefresh,
+  loading = false,
+  canOpenProfile = true,
 }: {
+  loading?: boolean;
+  canOpenProfile?: boolean;
   orgName: string;
   canWrite: boolean;
   canScan: boolean;
@@ -124,6 +133,8 @@ export function LoyaltyBoard({
   const [cfgDays, setCfgDays] = useState("30");
   const [cfgBusy, setCfgBusy] = useState(false);
   const [cfgOpen, setCfgOpen] = useState(false);
+  // Onglets mobiles uniquement : ils masquent par `max-lg:`, sans démonter les blocs (aperçu et saisie conservés).
+  const [mobileTab, setMobileTab] = useState<LoyaltyMobileTab>(canScan ? "visit" : "clients");
 
   useEffect(() => { setPreviewOrigin(window.location.origin); }, []);
 
@@ -298,6 +309,7 @@ export function LoyaltyBoard({
   /** Clic dans la liste : la cliente est aussi préparée dans « Ajouter passage ». */
   function pickCustomer(card: VisitCardRow) {
     selectCustomer(card);
+    setMobileTab("visit");
     setPickRequest((previous) => ({ customerId: card.customerId, seq: (previous?.seq ?? 0) + 1 }));
   }
 
@@ -359,13 +371,51 @@ export function LoyaltyBoard({
     onRefresh();
   }
 
+  const mobileRows = scannedList.map((card) => ({
+    id: card.id,
+    customerId: card.customerId,
+    name: card.customerName,
+    phone: phoneLabel(card.phone),
+    anonymous: !card.phone || isAnonymousPhone(card.phone),
+    code: card.cardCode ?? "",
+    promoCode: card.promoCode ?? null,
+    cycle: visitCycle(card.visits, card.visitsPerReward),
+    visitsPerReward: card.visitsPerReward,
+    lastVisit: card.lastVisitAt ? activityWhen(card.lastVisitAt) : null,
+    status: clientStatus(card),
+  }));
+
+  // `program` n'est absent après chargement que si la requête a échoué.
+  const loadFailed = !loading && !program;
+
+  function cardById(customerId: string) {
+    return visitCards.find((card) => card.customerId === customerId);
+  }
+
   const field =
     "h-11 w-full min-w-0 rounded-xl border border-[#F0E4EA] bg-[#FCF8FA] px-3 text-sm outline-none transition focus:border-[#C95483] focus:ring-2 focus:ring-pink-100";
 
   return (
     <div className="w-full min-w-0 space-y-5 overflow-x-clip pb-6">
+      <LoyaltyMobileHeader
+        loading={loading}
+        failed={loadFailed}
+        onRetry={onRefresh}
+        active={Boolean(program?.active)}
+        threshold={threshold}
+        stats={[
+          { label: "Clientes", value: stats.totalCards.toLocaleString("fr-FR") },
+          { label: "Passages", value: stats.totalVisits.toLocaleString("fr-FR") },
+          { label: "Codes promo", value: stats.rewards.toLocaleString("fr-FR") },
+          { label: "Engagement", value: `${stats.engagement} %` },
+        ]}
+        loadedNote={hasMoreCards ? `chiffres sur ${visitCards.length} cartes chargées` : null}
+        tab={mobileTab}
+        onTabChange={setMobileTab}
+      />
+
       <header
-        className="relative flex min-h-[96px] items-center justify-between gap-4 overflow-hidden rounded-[20px] border border-[#EFD9E1] bg-[#F9E8E7] px-5 py-4 shadow-sm sm:min-h-[108px] sm:px-7"
+        className="relative flex min-h-[96px] items-center justify-between gap-4 overflow-hidden rounded-[20px] border border-[#EFD9E1] bg-[#F9E8E7] px-5 py-4 shadow-sm sm:min-h-[108px] sm:px-7 max-lg:hidden lg:!mt-0"
         style={{
           backgroundImage:
             'linear-gradient(90deg,rgba(255,247,247,.92) 0%,rgba(255,239,239,.55) 42%,rgba(255,239,239,.15) 100%),url("/marketing/hero-background.png")',
@@ -384,7 +434,7 @@ export function LoyaltyBoard({
         </div>
       </header>
 
-      <section className="grid grid-cols-2 gap-3 xl:grid-cols-5 rb-metric-row">
+      <section className="grid grid-cols-2 gap-3 xl:grid-cols-5 rb-metric-row max-lg:!hidden">
         {[
           {
             label: "Clientes fidélité",
@@ -435,10 +485,16 @@ export function LoyaltyBoard({
       </section>
 
       <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-12 xl:grid-rows-[auto_1fr]">
-          <div className="xl:col-span-4 xl:col-start-9 xl:row-start-1">
+          <div
+            className={cn(
+              "max-lg:[&>*]:rounded-2xl max-lg:[&>*]:p-4 xl:col-span-4 xl:col-start-9 xl:row-start-1",
+              mobileTab !== "visit" && "max-lg:hidden",
+            )}
+          >
             {canScan ? (
               <LoyaltyScanPage
-                key={organizationId}
+                key={`scan-${organizationId}`}
+                paused={mobileTab !== "visit"}
                 onIdentified={rememberScan}
                 onConfirmed={(customerId) => {
                   rememberScan(customerId);
@@ -447,12 +503,12 @@ export function LoyaltyBoard({
               />
             ) : (
               <p className="rounded-[26px] border border-[#F1E8EC] bg-white p-5 text-sm text-[#765E6B] shadow-sm">
-                Le scan de carte est r?serv? au personnel autoris?.
+                Le scan de carte est réservé au personnel autorisé.
               </p>
             )}
             {canScan && (
               <LoyaltyManualVisit
-                key={organizationId}
+                key={`manual-${organizationId}`}
                 onIdentified={rememberScan}
                 onConfirmed={(customerId) => {
                   rememberScan(customerId);
@@ -468,7 +524,10 @@ export function LoyaltyBoard({
                 <section
                   id="loyalty-active-card"
                   tabIndex={-1}
-                  className="rounded-[26px] border border-[#F0E7EB] bg-white p-5 shadow-sm outline-none md:p-6"
+                  className={cn(
+                    "rounded-[26px] border border-[#F0E7EB] bg-white p-5 shadow-sm outline-none max-lg:scroll-mt-24 max-lg:rounded-2xl max-lg:p-3 md:p-6",
+                    mobileTab !== "card" && "max-lg:hidden",
+                  )}
                 >
                   <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
                     <h2 className="text-lg font-bold text-[#30202C]">Carte de fidélité active</h2>
@@ -613,7 +672,7 @@ export function LoyaltyBoard({
                         open={cfgOpen}
                         onClose={() => { if (!cfgBusy) setCfgOpen(false); }}
                         title="Récompense choisie par l’institut"
-                        description={`À ${cfgVisits || "5"} passages confirm?s, le code de la cliente devient un code promo.`}
+                        description={`À ${cfgVisits || "5"} passages confirmés, le code de la cliente devient un code promo.`}
                       >
                       <form
                         className="space-y-4 rounded-2xl border border-[#F0DDE6] bg-[#FFF9FB] p-4 sm:p-5"
@@ -708,8 +767,13 @@ export function LoyaltyBoard({
                   </div>
                 </section>
 
-            <section className="overflow-hidden rounded-[26px] border border-[#F0E7EB] bg-white shadow-sm">
-              <div className="flex items-center justify-between border-b border-[#F4EDF0] px-5 py-4">
+            <section
+              className={cn(
+                "overflow-hidden rounded-[26px] border border-[#F0E7EB] bg-white shadow-sm max-lg:!mt-0 max-lg:overflow-visible max-lg:border-0 max-lg:bg-transparent max-lg:shadow-none",
+                mobileTab !== "clients" && "max-lg:hidden",
+              )}
+            >
+              <div className="flex items-center justify-between border-b border-[#F4EDF0] px-5 py-4 max-lg:border-0 max-lg:px-0 max-lg:py-0">
                 <h2 className="text-lg font-bold text-[#30202C]">Clientes fidélité</h2>
                 <span
                   className="rounded-full bg-[#FCE9F4] px-2.5 py-0.5 text-[11px] font-bold text-[#981C52]"
@@ -724,10 +788,34 @@ export function LoyaltyBoard({
                     : scannedList.length}
                 </span>
               </div>
+              <LoyaltyMobileClients
+                rows={mobileRows}
+                loading={loading}
+                failed={loadFailed}
+                canOpenProfile={canOpenProfile}
+                hasMore={hasMoreCards && Boolean(onShowMore)}
+                canAddVisit={canScan}
+                selectedId={focusId}
+                onAddVisit={(customerId) => {
+                  const card = cardById(customerId);
+                  if (card) pickCustomer(card);
+                }}
+                onShowCard={(customerId) => {
+                  const card = cardById(customerId);
+                  if (!card) return;
+                  selectCustomer(card);
+                  setMobileTab("card");
+                  window.requestAnimationFrame(() => {
+                    const section = document.getElementById("loyalty-active-card");
+                    section?.scrollIntoView({ block: "start" });
+                    section?.focus({ preventScroll: true });
+                  });
+                }}
+              />
               {scannedList.length === 0 ? (
-                <p className="p-6 text-sm text-[#765E6B]">Aucune cliente pour le moment.</p>
+                <p className="p-6 max-lg:hidden text-sm text-[#765E6B]">Aucune cliente pour le moment.</p>
               ) : (
-                <div className="overflow-x-auto">
+                <div className="overflow-x-auto max-lg:hidden">
                   <table className="w-full min-w-[720px] text-left text-sm">
                     <thead>
                       <tr className="text-[11px] font-bold uppercase tracking-wider text-[#765E6B]">
@@ -790,7 +878,7 @@ export function LoyaltyBoard({
                 </div>
               )}
               {hasMoreCards && onShowMore ? (
-                <div className="flex justify-center border-t border-[#F4EDF0] px-5 py-4">
+                <div className="flex justify-center border-t border-[#F4EDF0] px-5 py-4 max-lg:px-0">
                   <button
                     type="button"
                     onClick={() => void handleShowMore()}

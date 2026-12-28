@@ -364,7 +364,7 @@ export function GoogleSecurityCard() {
             Ce compte n’a pas de mot de passe : pour lier Google, nous devons d’abord vérifier votre
             identité avec un mot de passe. Définissez-en un, puis revenez ici.
           </p>
-          <p className="flex flex-wrap gap-x-4 gap-y-1">
+          <p className="flex flex-wrap gap-x-4 gap-y-1 max-lg:[&>a]:inline-flex max-lg:[&>a]:min-h-11 max-lg:[&>a]:items-center">
             <a href="#password" className="font-semibold text-primary">
               Définir un mot de passe
             </a>

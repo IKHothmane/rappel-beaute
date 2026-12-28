@@ -32,6 +32,7 @@ export function ServicesPageView() {
   const financeHidden = user.role === "STAFF" || user.role === "CASHIER";
 
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [activeFilter, setActiveFilter] = useState<ActiveFilter>("all");
@@ -43,6 +44,8 @@ export function ServicesPageView() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editing, setEditing] = useState<ServiceDetail | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [formError, setFormError] = useState("");
   const [menuId, setMenuId] = useState<string | null>(null);
   // Formulaire de création ouvert en démonstration par le tutoriel (aucune écriture) ; piloté par ServicesGuide.
   const [demo, setDemo] = useState(false);
@@ -74,9 +77,19 @@ export function ServicesPageView() {
   const refresh = useCallback(async () => {
     try {
       const res = await listServices({ limit: 200 });
-      setCatalog(res.data);
+      const rows = [...res.data];
+      if (window.matchMedia("(max-width: 1023px)").matches) {
+        for (let page = 2; page <= res.pagination.totalPages; page++) {
+          const next = await listServices({ page, limit: 200 });
+          if (!next.data.length) break;
+          rows.push(...next.data);
+        }
+      }
+      setCatalog(Array.from(new Map(rows.map(row => [row.id, row])).values()));
       setCategories(res.categories);
+      setLoadError(false);
     } catch {
+      setLoadError(true);
       toast("Impossible de charger les services.", "error");
     }
   }, [toast]);
@@ -113,15 +126,14 @@ export function ServicesPageView() {
   const inactiveCount = catalog.length - activeCount;
 
   const filtered = useMemo(() => {
-    const q = search.toLowerCase();
+    const normalize = (value: string) => value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const q = normalize(search);
     return catalog.filter((s) => {
       if (activeFilter === "active" && !s.active) return false;
       if (activeFilter === "inactive" && s.active) return false;
       if (!q) return true;
-      return (
-        s.name.toLowerCase().includes(q) ||
-        (s.description ?? "").toLowerCase().includes(q) ||
-        s.staffNames.some((n) => n.toLowerCase().includes(q))
+      return [s.name, s.category, s.description, ...s.staffNames].some(
+        (value) => value && normalize(value).includes(q),
       );
     });
   }, [catalog, search, activeFilter]);
@@ -162,6 +174,17 @@ export function ServicesPageView() {
     if (active) setMenuId(null);
   }
 
+  async function mobileAction(action: () => Promise<void>) {
+    if (!canWrite || busy || submitting || tutorialBusy()) return;
+    setBusy(true);
+    setFormError("");
+    try {
+      await action();
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function openCreate() {
     if (tutorialBusy()) return;
     try {
@@ -196,10 +219,13 @@ export function ServicesPageView() {
 
   async function handleSubmit(data: Parameters<typeof createService>[0]) {
     if (tutorialBusy()) return;
+    if (submitting || !canWrite) return;
+    setFormError("");
     setSubmitting(true);
     const result = editing ? await updateService(editing.id, data) : await createService(data);
     setSubmitting(false);
     if (!result.ok) {
+      setFormError(result.error);
       toast(result.error, "error");
       return;
     }
@@ -292,13 +318,19 @@ export function ServicesPageView() {
         filtered={filtered}
         statsById={statsById}
         loading={loading}
+        loadError={loadError}
+        onRetry={() => {
+          setLoading(true);
+          void refresh().finally(() => setLoading(false));
+        }}
         topByAppointments={topByAppointments}
         menuId={menuId}
         onMenu={setMenuId}
-        onCreate={() => void openCreate()}
-        onEdit={(id) => void openEdit(id)}
-        onToggle={(s) => void toggleActive(s)}
-        onDelete={(s) => void confirmDelete(s)}
+        busy={busy || submitting}
+        onCreate={() => void mobileAction(openCreate)}
+        onEdit={(id) => void mobileAction(() => openEdit(id))}
+        onToggle={(s) => void mobileAction(() => toggleActive(s))}
+        onDelete={(s) => void mobileAction(() => confirmDelete(s))}
       />
 
       <div className="hidden lg:block">
@@ -327,10 +359,11 @@ export function ServicesPageView() {
       </div>
 
       <PremiumSidePanel
+        className="rb-service-sheet"
         open={drawerOpen || demo}
         onClose={() => {
           // Pendant la visite guidée, c'est elle qui ferme le formulaire.
-          if (demoRef.current) return;
+          if (demoRef.current || submitting) return;
           setDrawerOpen(false);
           setEditing(null);
         }}
@@ -352,6 +385,7 @@ export function ServicesPageView() {
             canEditPrice={canPrice}
             submitting={submitting}
             tutorialMode={demo}
+            error={demo ? "" : formError}
             onSubmit={handleSubmit}
             onCancel={() => {
               setDrawerOpen(false);

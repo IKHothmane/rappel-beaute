@@ -495,7 +495,7 @@ export function StaffGuide({
   }
 
   return (
-    <div className="min-w-0 max-sm:flex-1 max-sm:[&>button]:w-full max-sm:[&>button]:justify-center">
+    <div data-tutorial-launcher className="min-w-0">
       <button
         ref={triggerRef}
         type="button"

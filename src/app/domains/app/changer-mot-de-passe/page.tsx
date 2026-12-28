@@ -251,7 +251,7 @@ export default function ChangePasswordPage() {
 
         <div className="mt-6 text-center">
           <button
-            className="inline-flex items-center gap-2 rounded-full border border-line bg-white/80 px-5 py-2 text-xs font-semibold text-ink/60 shadow-sm backdrop-blur-md hover:text-ink"
+            className="inline-flex items-center gap-2 rounded-full border border-line bg-white/80 px-5 py-2 text-xs font-semibold text-ink/60 shadow-sm backdrop-blur-md hover:text-ink max-lg:min-h-11"
             onClick={() => void logout()}
             type="button"
           >

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnalyticsDesktop } from "@/components/analytics/analytics-desktop";
 import { AnalyticsMobile } from "@/components/analytics/analytics-mobile";
 import {
@@ -16,12 +16,14 @@ import {
   peakWeekday,
   presenceRate,
   weeklyRevenueBars,
+  type AnalyticsPart,
   type AnalyticsViewModel,
 } from "@/components/analytics/analytics-helpers";
 import { ROLE_LABEL, useCurrentUser } from "@/components/auth/session-provider";
 import { useToast } from "@/components/ui/toast";
 import type { AnalyticsPeriodPreset } from "@/lib/analytics/period";
 import { canAccessNav, getAnalyticsScope } from "@/lib/rbac";
+import { canViewExpenseFigures } from "@/lib/reports/redaction";
 import {
   getAnalyticsAppointments,
   getAnalyticsCustomers,
@@ -62,6 +64,11 @@ export function AnalyticsPageView() {
   const [preset, setPreset] = useState<AnalyticsPeriodPreset>("year");
   const [compare, setCompare] = useState(true);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState<ReadonlySet<AnalyticsPart>>(() => new Set());
+  const [failureMessage, setFailureMessage] = useState<string | null>(null);
+  const [generatedAt, setGeneratedAt] = useState("--:--");
+  /** Numéro de la dernière demande : la réponse d'une période abandonnée est ignorée. */
+  const requestRef = useRef(0);
 
   const [overview, setOverview] = useState<AnalyticsOverview | null>(null);
   const [revenue, setRevenue] = useState<RevenueAnalytics | null>(null);
@@ -78,60 +85,62 @@ export function AnalyticsPageView() {
 
   const refresh = useCallback(async () => {
     if (!scope) return;
-    try {
-      if (scope === "cash_only") {
-        const [ov, rev] = await Promise.all([
-          getAnalyticsOverview(filters),
-          getAnalyticsRevenue(filters),
-        ]);
-        setOverview(ov);
-        setRevenue(rev);
-        setAppointments(null);
-        setCustomers(null);
-        setServices([]);
-        setStaff([]);
-        setInventory(null);
-        setMarketing([]);
-        setLoyalty(null);
-        setReviews(null);
-        return;
+    const request = ++requestRef.current;
+    const latest = () => request === requestRef.current;
+    const errors = new Set<AnalyticsPart>();
+    let message: string | null = null;
+    // En cas d'échec la donnée est vidée, pour ne jamais afficher celle d'une autre période.
+    async function load<T>(part: AnalyticsPart, run: () => Promise<T>, apply: (value: T | null) => void) {
+      try {
+        const value = await run();
+        if (latest()) apply(value);
+      } catch (error) {
+        if (!latest()) return;
+        // Une panne réseau ou une réponse illisible a un autre type : son texte technique n'est pas affiché.
+        if (error instanceof Error && error.constructor === Error) message ??= error.message;
+        errors.add(part);
+        apply(null);
       }
-
-      const tasks: Promise<void>[] = [
-        getAnalyticsOverview(filters).then(setOverview),
-        getAnalyticsRevenue(filters).then(setRevenue),
-        getAnalyticsAppointments(filters).then(setAppointments),
-        getAnalyticsServices(filters).then((r) => setServices(r.items)),
-        getAnalyticsStaff(filters).then((r) => setStaff(r.items)),
-      ];
-
-      if (scope === "full") {
-        tasks.push(
-          getAnalyticsCustomers(filters).then(setCustomers),
-          getAnalyticsInventory(filters).then(setInventory),
-        );
-        if (canMarketing) {
-          tasks.push(getAnalyticsMarketing(filters).then((m) => setMarketing(m.items)));
-        }
-        if (canReviews) {
-          tasks.push(getAnalyticsReviews(filters).then(setReviews));
-        }
-        if (canLoyalty) {
-          tasks.push(getAnalyticsLoyalty(filters).then(setLoyalty));
-        }
-      }
-
-      await Promise.all(tasks);
-    } catch {
-      toast("Impossible de charger les analytics.", "error");
     }
+
+    setLoading(true);
+    setFailed(new Set());
+
+    const tasks = [
+      load("overview", () => getAnalyticsOverview(filters), setOverview),
+      load("revenue", () => getAnalyticsRevenue(filters), setRevenue),
+    ];
+    if (scope !== "cash_only") {
+      tasks.push(
+        load("appointments", () => getAnalyticsAppointments(filters), setAppointments),
+        load("services", () => getAnalyticsServices(filters), (r) => setServices(r?.items ?? [])),
+        load("staff", () => getAnalyticsStaff(filters), (r) => setStaff(r?.items ?? [])),
+      );
+    }
+    if (scope === "full") {
+      tasks.push(
+        load("customers", () => getAnalyticsCustomers(filters), setCustomers),
+        load("inventory", () => getAnalyticsInventory(filters), setInventory),
+      );
+      if (canMarketing) {
+        tasks.push(load("marketing", () => getAnalyticsMarketing(filters), (m) => setMarketing(m?.items ?? [])));
+      }
+      if (canReviews) tasks.push(load("reviews", () => getAnalyticsReviews(filters), setReviews));
+      if (canLoyalty) tasks.push(load("loyalty", () => getAnalyticsLoyalty(filters), setLoyalty));
+    }
+
+    await Promise.all(tasks);
+    if (!latest()) return;
+    setFailed(errors);
+    setFailureMessage(message);
+    if (errors.size > 0) toast("Impossible de charger les analytics.", "error");
+    if (!errors.has("overview")) setGeneratedAt(formatGeneratedAt());
+    setLoading(false);
   }, [canLoyalty, canMarketing, canReviews, filters, scope, toast]);
 
   useEffect(() => {
-    if (!scope) return;
-    setLoading(true);
-    refresh().finally(() => setLoading(false));
-  }, [refresh, scope]);
+    void refresh();
+  }, [refresh]);
 
   function exportFile(format: "csv" | "xlsx" | "pdf") {
     openReportExport("global", format, filters);
@@ -168,7 +177,21 @@ export function AnalyticsPageView() {
     [appointments, customers, inventory, marketing, overview, reviews, staff],
   );
 
+  if (!scope) {
+    return (
+      <div className="rounded-2xl bg-surface-container-lowest p-8 text-center text-sm text-on-surface-variant shadow-sm">
+        Vous n&apos;avez pas accès aux analytics.
+      </div>
+    );
+  }
+
   const vm: AnalyticsViewModel = {
+    scope,
+    showExpenses: canViewExpenseFigures(user.role, scope),
+    failed,
+    failureMessage,
+    canServices: canAccessNav(user.role, "services"),
+    canStaffPage: canAccessNav(user.role, "staff"),
     orgName: user.orgName,
     roleLabel: ROLE_LABEL[user.role],
     firstName,
@@ -183,7 +206,7 @@ export function AnalyticsPageView() {
     compareLabel: comparePeriodLabel(overview, compare),
     compare,
     onCompare: () => setCompare((v) => !v),
-    generatedAt: formatGeneratedAt(),
+    generatedAt,
     preset,
     onPreset: setPreset,
     overview,
@@ -200,30 +223,20 @@ export function AnalyticsPageView() {
     insight,
     health,
     weekly: weeklyRevenueBars(revenue?.daily),
-    pnl: buildPnlExpress(overview, staff),
+    // Sans vue d'ensemble (échec), le PnL n'afficherait que de faux zéros.
+    pnl: !loading && !overview ? null : buildPnlExpress(overview, staff),
     presence: presenceRate(appointments),
     occupation: avgOccupation(appointments),
     avgMargin: avgServiceMargin(services),
     marketingRevenue: marketingAttributed(marketing),
     peakDay: peakWeekday(appointments),
     onExport: exportFile,
-    onRefresh: () => {
-      setLoading(true);
-      refresh().finally(() => setLoading(false));
-    },
+    onRefresh: () => void refresh(),
     canReactivation,
     canMarketing,
     canStock,
     canGiftCards,
   };
-
-  if (!scope) {
-    return (
-      <div className="rounded-2xl bg-surface-container-lowest p-8 text-center text-sm text-on-surface-variant shadow-sm">
-        Vous n&apos;avez pas accès aux analytics.
-      </div>
-    );
-  }
 
   return (
     <>

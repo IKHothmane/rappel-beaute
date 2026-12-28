@@ -1,14 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type FormEvent, type Ref } from "react";
-import { ArrowUp, Bot, Sparkles, Zap } from "lucide-react";
-import { AssistantSuggestions } from "@/components/ai/assistant-suggestions";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ArrowUp, Plus, Sparkles, Zap } from "lucide-react";
 import { FAST_PROMPTS, QUICK_PROMPTS, type ChatLine } from "@/components/ai/ai-assistant-shared";
+import type { AIUsageSnapshot } from "@/types/ai";
+import { cn } from "@/lib/utils";
 
 type AiAssistantMobileProps = {
   firstName: string;
   orgName: string;
+  usage: AIUsageSnapshot | null;
   quotaBlocked: boolean;
   lines: ChatLine[];
   analyzing: boolean;
@@ -17,25 +19,19 @@ type AiAssistantMobileProps = {
   onMessageChange: (value: string) => void;
   onSend: (text?: string) => void;
   onNewChat: () => void;
-  inputRef: Ref<HTMLInputElement>;
 };
 
 export function AiAssistantMobile(props: AiAssistantMobileProps) {
-  const {
-    firstName,
-    orgName,
-    quotaBlocked,
-    lines,
-    analyzing,
-    loading,
-    message,
-    onMessageChange,
-    onSend,
-    onNewChat,
-    inputRef,
-  } = props;
+  const { firstName, orgName, usage, quotaBlocked, lines, analyzing, loading, message, onMessageChange, onSend, onNewChat } = props;
 
   const [quickOpen, setQuickOpen] = useState(false);
+  const endRef = useRef<HTMLDivElement>(null);
+  const busy = quotaBlocked || loading;
+  const exhausted = !quotaBlocked && usage?.remainingMessages === 0;
+
+  useEffect(() => {
+    if (lines.length) endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [lines.length, analyzing]);
 
   function ask(prompt: string) {
     setQuickOpen(false);
@@ -48,162 +44,155 @@ export function AiAssistantMobile(props: AiAssistantMobileProps) {
   }
 
   return (
-    <div className="rb-mobile-module flex flex-col gap-3 pb-36 lg:hidden">
-      <section className="relative isolate overflow-hidden rounded-[24px] bg-gradient-to-br from-[#54112F] via-[#8E194B] to-[#BE3976] px-5 py-6 text-white shadow-[0_14px_32px_rgba(91,20,55,0.18)]">
-        <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-pink-300/25 blur-[50px]" />
-        <div className="relative z-10 flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="mb-3 inline-flex max-w-full items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-[10px] font-semibold">
-              <Sparkles size={12} />
-              <span className="truncate">Assistant IA — {orgName}</span>
-            </div>
-            <h1 className="font-display text-[22px] font-bold leading-7 tracking-tight">
-              Assistant Rappel Beauté
-            </h1>
-            <p className="mt-2 text-[13px] leading-5 text-pink-100">
-              Bonjour {firstName}, posez une question sur votre institut.
-            </p>
-          </div>
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-white/25 bg-white/15">
-            <Bot size={22} />
-          </div>
+    <div className="rb-mobile-module flex flex-col gap-3 px-3 pb-32 pt-3 text-[#321d29] sm:px-4 lg:hidden">
+      <header className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h1 className="font-semibold">Assistant IA</h1>
+          <p className="mt-1 text-sm text-[#725d68] [overflow-wrap:anywhere]">{orgName || "Votre institut"}</p>
         </div>
-        <div className="relative z-10 mt-4 flex items-center justify-end border-t border-white/15 pt-3">
-          <button
-            type="button"
-            onClick={onNewChat}
-            disabled={quotaBlocked}
-            className="rounded-lg bg-white px-2.5 py-1 text-[11px] font-bold text-[#8E194B] disabled:opacity-50"
-          >
-            Nouveau
-          </button>
-        </div>
-      </section>
-
-      <section className="no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-4 py-1">
-        {QUICK_PROMPTS.map((item) => (
-          <button
-            key={item.label}
-            type="button"
-            disabled={quotaBlocked || loading}
-            onClick={() => ask(item.prompt)}
-            className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-ink shadow-sm transition active:scale-95 disabled:opacity-50"
-          >
-            <item.icon size={16} aria-hidden />
-            <span className="text-[11px] font-semibold">{item.label}</span>
-          </button>
-        ))}
-      </section>
+        <button type="button" onClick={onNewChat} disabled={busy} className={cn(action, "flex-none px-3 disabled:opacity-50")}>
+          <Plus size={16} aria-hidden />
+          Nouveau<span className="sr-only"> : nouvelle conversation</span>
+        </button>
+      </header>
 
       {quotaBlocked ? (
-        <p className="rounded-2xl border border-line bg-white p-3 text-xs text-ink/60">
-          L’assistant n’est pas inclus dans le forfait STARTER. Passez à Institut ou Premium depuis{" "}
-          <Link href="/settings/subscription/" className="font-semibold text-primary underline">
-            l’abonnement
+        <div className="rounded-2xl border border-[#efdee6] bg-white p-3 text-sm">
+          <p>L’assistant n’est pas inclus dans le forfait STARTER. Passez à Institut ou Premium.</p>
+          <Link href="/settings/subscription/" className={cn(action, "mt-2 w-full")}>
+            Voir l’abonnement
           </Link>
-          .
+        </div>
+      ) : (
+        <section className="rounded-[22px] bg-gradient-to-br from-[#4b0e2a] via-[#681537] to-[#86244c] p-3 text-white shadow-md">
+          <dl className="grid grid-cols-2 gap-1 text-center">
+            <div className="flex min-w-0 flex-col-reverse rounded-xl bg-white/10 py-2">
+              <dt className="text-[11px] font-medium">Messages ce mois</dt>
+              <dd className="text-xl font-bold tabular-nums">{usage ? usage.messageCount : "—"}</dd>
+            </div>
+            <div className="flex min-w-0 flex-col-reverse rounded-xl bg-white/10 py-2">
+              <dt className="text-[11px] font-medium">Messages restants</dt>
+              <dd className="text-xl font-bold tabular-nums">{usage ? (usage.remainingMessages ?? "Illimité") : "—"}</dd>
+            </div>
+          </dl>
+        </section>
+      )}
+
+      {exhausted && (
+        <p role="status" className="rounded-2xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          Quota IA mensuel atteint.
         </p>
-      ) : null}
+      )}
 
       {lines.length === 0 && !analyzing ? (
-        <AssistantSuggestions
-          disabled={quotaBlocked || loading}
-          onSelect={(prompt) => ask(prompt)}
-        />
-      ) : null}
-
-      <section className="flex flex-col gap-4">
-        {lines.length === 0 && !analyzing ? (
-          <div className="rounded-2xl bg-white p-4 text-sm text-ink/45 shadow-sm">
-            <p>Bonjour {firstName} ! Comment puis-je vous aider aujourd’hui ?</p>
+        <section className="space-y-2">
+          <p className="rounded-2xl bg-white p-4 text-sm shadow-sm">
+            Bonjour {firstName} ! Comment puis-je vous aider aujourd’hui ?
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            {QUICK_PROMPTS.map((item) => (
+              <button
+                key={item.label}
+                type="button"
+                disabled={busy}
+                onClick={() => ask(item.prompt)}
+                className="flex min-h-[72px] flex-col items-start justify-center gap-1 rounded-2xl border border-[#efdee6] bg-white p-3 text-left text-[13px] font-semibold shadow-sm disabled:opacity-50"
+              >
+                <item.icon size={18} className="text-[#981C52]" aria-hidden />
+                {item.label}
+              </button>
+            ))}
           </div>
-        ) : (
-          lines.map((line, i) =>
+        </section>
+      ) : (
+        <section className="flex flex-col gap-3" aria-live="polite">
+          {lines.map((line, i) =>
             line.role === "user" ? (
               <div key={i} className="ml-auto flex max-w-[85%] flex-col items-end gap-1">
-                <div className="rounded-2xl rounded-tr-sm bg-primary px-4 py-2.5 text-sm font-medium text-white shadow-sm">
+                <p className="whitespace-pre-wrap rounded-2xl rounded-tr-sm bg-[#641331] px-4 py-2.5 text-sm font-medium text-white [overflow-wrap:anywhere]">
                   {line.content}
-                </div>
-                <p className="pr-1 text-[11px] text-ink/40">
+                </p>
+                <p className="pr-1 text-[11px] text-[#725d68]">
                   {firstName} {line.at ? `· ${line.at}` : ""}
                 </p>
               </div>
             ) : (
-              <div key={i} className="mr-auto flex w-full flex-col items-start gap-1">
-                <div className="mb-0.5 flex items-center gap-1.5">
-                  <div className="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-white">
-                    <Sparkles size={12} />
-                  </div>
-                  <span className="text-[11px] font-bold text-ink">Copilote</span>
-                  {line.at ? <span className="text-[11px] text-ink/40">{line.at}</span> : null}
-                </div>
-                <div className="w-full rounded-2xl rounded-tl-sm bg-white p-4 text-sm leading-relaxed text-ink shadow-sm">
-                  <p className="whitespace-pre-wrap">{line.content}</p>
-                  {line.streaming ? <span className="animate-pulse">▍</span> : null}
-                  {line.fallback ? (
-                    <p className="mt-2 text-[10px] text-amber-700">Fallback — provider indisponible</p>
-                  ) : null}
-                  {line.sources && line.sources.some((s) => s.ok) ? (
-                    <p className="mt-2 text-[10px] text-ink/40">
-                      Sources : {line.sources.filter((s) => s.ok).map((s) => s.label).join(" · ")}
-                    </p>
-                  ) : null}
-                </div>
-              </div>
+              <article key={i} className="rounded-2xl rounded-tl-sm border border-[#efdee6] bg-white p-3 shadow-sm">
+                <p className="mb-1 flex items-center gap-1.5 text-[11px] font-bold text-[#981C52]">
+                  <Sparkles size={12} aria-hidden />
+                  Copilote
+                  {line.at ? <span className="font-normal text-[#725d68]">{line.at}</span> : null}
+                </p>
+                <p className="whitespace-pre-wrap text-sm leading-relaxed [overflow-wrap:anywhere]">{line.content}</p>
+                {line.fallback ? (
+                  <p className="mt-2 text-[11px] text-amber-800">Réponse de secours : service IA indisponible.</p>
+                ) : null}
+                {line.sources?.some((s) => s.ok) ? (
+                  <p className="mt-2 text-[11px] text-[#725d68]">
+                    Sources : {line.sources.filter((s) => s.ok).map((s) => s.label).join(" · ")}
+                  </p>
+                ) : null}
+              </article>
             ),
-          )
-        )}
-        {analyzing ? (
-          <p className="rounded-xl border border-dashed border-primary/30 bg-primary-light/40 px-3 py-2 text-xs text-primary-dark">
-            Analyse des données métier…
-          </p>
-        ) : null}
-      </section>
+          )}
+          {analyzing ? (
+            <p role="status" className="rounded-xl border border-dashed border-[#d99ab3] px-3 py-2 text-xs text-[#641331]">
+              Analyse des données métier…
+            </p>
+          ) : null}
+        </section>
+      )}
+      <div ref={endRef} className="scroll-mb-[220px]" />
 
-      <div className="pointer-events-none fixed bottom-20 left-0 right-0 z-40 px-4 lg:hidden">
-        <div className="pointer-events-auto mx-auto flex max-w-[420px] flex-col gap-1.5 rounded-2xl bg-white/95 p-2 shadow-[0_8px_30px_rgba(34,24,32,0.12)] backdrop-blur-md">
-          <div className="flex items-center justify-between px-1">
-            <button
-              type="button"
-              onClick={() => setQuickOpen((v) => !v)}
-              className="flex items-center gap-1 text-[11px] font-bold text-primary"
-            >
-              <Zap size={14} />
-              Actions éclair
-            </button>
-            <span className="text-[10px] text-ink/40">Données institut</span>
-          </div>
+      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(72px+env(safe-area-inset-bottom,0px))] z-40 px-3 lg:hidden">
+        <div className="pointer-events-auto mx-auto max-w-[420px] rounded-2xl border border-[#efdee6] bg-white/95 p-2 shadow-[0_8px_30px_rgba(34,24,32,0.12)] backdrop-blur-md">
           {quickOpen ? (
-            <div className="mb-1 grid grid-cols-2 gap-1.5 rounded-xl bg-[#FFEFF8] p-1">
-              {FAST_PROMPTS.map((item) => (
+            <div id="ai-quick-actions" className="mb-2 grid max-h-[40dvh] grid-cols-2 gap-1.5 overflow-y-auto overscroll-contain">
+              {[...QUICK_PROMPTS, ...FAST_PROMPTS].map((item) => (
                 <button
                   key={item.label}
                   type="button"
-                  disabled={quotaBlocked || loading}
+                  disabled={busy}
                   onClick={() => ask(item.prompt)}
-                  className="truncate rounded bg-white p-1.5 text-left text-[11px] text-ink disabled:opacity-50"
+                  className="flex min-h-11 items-center gap-1.5 rounded-xl bg-[#f8ebf1] px-2 text-left text-[13px] font-semibold text-[#641331] disabled:opacity-50"
                 >
-                  <item.icon size={15} className="inline-block mr-1" aria-hidden /> {item.label}
+                  <item.icon size={15} className="shrink-0" aria-hidden />
+                  {item.label}
                 </button>
               ))}
             </div>
           ) : null}
-          <form className="flex items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 shadow-sm" onSubmit={handleSubmit}>
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setQuickOpen((v) => !v)}
+              aria-expanded={quickOpen}
+              aria-controls={quickOpen ? "ai-quick-actions" : undefined}
+              className="flex min-h-11 items-center gap-1 text-xs font-bold text-[#981C52]"
+            >
+              <Zap size={14} aria-hidden />
+              Actions éclair
+            </button>
+            <span className="text-[11px] text-[#725d68]">Données institut</span>
+          </div>
+          <form className="flex items-center gap-1.5" onSubmit={handleSubmit}>
             <input
-              ref={inputRef}
-              className="min-w-0 flex-1 bg-transparent py-1 text-[13px] text-ink outline-none placeholder:text-ink/35"
+              className="h-11 min-w-0 flex-1 rounded-xl border border-[#efdee6] bg-white px-3 text-base outline-none focus:border-[#981C52]"
+              aria-label="Votre question"
               placeholder="Écrivez votre question…"
+              enterKeyHint="send"
+              maxLength={4000}
               value={message}
               onChange={(e) => onMessageChange(e.target.value)}
-              disabled={loading || quotaBlocked}
+              disabled={busy}
             />
             <button
               type="submit"
-              disabled={loading || quotaBlocked || !message.trim()}
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-white shadow-md transition active:scale-90 disabled:opacity-40"
+              disabled={busy || !message.trim()}
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#641331] text-white disabled:opacity-40"
               aria-label="Envoyer"
             >
-              <ArrowUp size={16} />
+              <ArrowUp size={18} aria-hidden />
             </button>
           </form>
         </div>
@@ -211,3 +200,6 @@ export function AiAssistantMobile(props: AiAssistantMobileProps) {
     </div>
   );
 }
+
+const action =
+  "inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1 rounded-xl bg-[#f8ebf1] px-1 text-center text-[13px] font-semibold text-[#641331]";

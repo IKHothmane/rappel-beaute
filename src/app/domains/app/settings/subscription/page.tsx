@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { AppPageHeader } from "@/components/app/AppUi";
+import { useCurrentUser } from "@/components/auth/session-provider";
+import { SubscriptionMobile } from "@/components/settings/subscription-mobile";
 import { type PlanFeatureKey, type SubscriptionDto, type UsageDto } from "@/types/subscription";
 import { SITE } from "@/lib/site";
 import { describeSubscription } from "@/lib/subscriptions/status-display";
@@ -11,21 +13,51 @@ export default function SubscriptionSettingsPage() {
   const [sub, setSub] = useState<SubscriptionDto | null>(null);
   const [usage, setUsage] = useState<UsageDto | null>(null);
   const [features, setFeatures] = useState<{ key: PlanFeatureKey; label: string; enabled: boolean }[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const { orgName } = useCurrentUser();
 
-  useEffect(() => {
+  const load = useCallback(() => {
+    setLoading(true);
+    setFailed(false);
     Promise.all([
       fetch("/api/subscription/", { credentials: "include" }).then((r) => r.json()),
       fetch("/api/subscription/usage/", { credentials: "include" }).then((r) => r.json()),
       fetch("/api/subscription/features/", { credentials: "include" }).then((r) => r.json()),
-    ]).then(([s, u, f]) => {
-      setSub(s.subscription ?? null);
-      setUsage(u.usage ?? null);
-      setFeatures(f.features ?? []);
-    });
+    ])
+      .then(([s, u, f]) => {
+        setSub(s.subscription ?? null);
+        setUsage(u.usage ?? null);
+        setFeatures(f.features ?? []);
+        setFailed(Boolean(s.error));
+      })
+      .catch(() => setFailed(true))
+      .finally(() => setLoading(false));
   }, []);
 
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const mobile = (
+    <SubscriptionMobile
+      orgName={orgName}
+      sub={sub}
+      usage={usage}
+      features={features}
+      loading={loading}
+      failed={failed}
+      onRetry={load}
+    />
+  );
+
   if (!sub) {
-    return <p className="text-sm text-ink/60">Chargement de votre abonnement…</p>;
+    return (
+      <>
+        {mobile}
+        <p className="hidden text-sm text-ink/60 lg:block">Chargement de votre abonnement…</p>
+      </>
+    );
   }
 
   function pct(used: number, max: number | null) {
@@ -35,6 +67,8 @@ export default function SubscriptionSettingsPage() {
 
   return (
     <>
+      {mobile}
+      <div className="hidden lg:block">
       <AppPageHeader
         title="Votre abonnement"
         description="Formule, limites et fonctionnalités incluses."
@@ -79,6 +113,7 @@ export default function SubscriptionSettingsPage() {
           </Link>
         </p>
       </section>
+      </div>
     </>
   );
 }

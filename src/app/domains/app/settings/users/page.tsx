@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { AppPageHeader, ListRow } from "@/components/app/AppUi";
+import { UsersMobile } from "@/components/settings/users-mobile";
 import { useCurrentUser } from "@/components/auth/session-provider";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
@@ -77,6 +78,17 @@ export default function SettingsUsersPage() {
 
   return (
     <>
+      <UsersMobile
+        orgName={current.orgName}
+        users={users}
+        loading={loading}
+        error={error}
+        canReset={canReset}
+        resettingId={resettingId}
+        onReset={(user) => void handleReset(user)}
+        onRetry={() => void load()}
+      />
+      <div className="hidden lg:block">
       <AppPageHeader
         title="Utilisateurs & permissions"
         description="Comptes de votre institut — réinitialisation admin avec mot de passe temporaire."
@@ -130,6 +142,7 @@ export default function SettingsUsersPage() {
           ))}
         </ul>
       )}
+      </div>
 
       <Modal
         open={!!result}
@@ -156,12 +169,14 @@ export default function SettingsUsersPage() {
               <Button
                 variant="secondary"
                 size="sm"
+                className="max-lg:h-11"
                 onClick={() => void copyText(result.temporaryPassword, "password")}
               >
                 {copied === "password" ? "Copié ✓" : "Copier le mot de passe"}
               </Button>
               <Button
                 size="sm"
+                className="max-lg:h-11"
                 onClick={() => void copyText(result.messageTemplate, "message")}
               >
                 {copied === "message" ? "Message copié ✓" : "Copier le message complet"}

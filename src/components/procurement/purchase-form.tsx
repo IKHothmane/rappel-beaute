@@ -154,7 +154,7 @@ export function PurchaseForm({
                   <li key={s.id}>
                     <button
                       type="button"
-                      className="w-full px-3 py-2 text-left text-sm text-ink hover:bg-[#FFEFF8]"
+                      className="w-full px-3 py-2 text-left text-sm text-ink hover:bg-[#FFEFF8] max-lg:min-h-11"
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => {
                         setSupplierId(s.id);
@@ -174,7 +174,7 @@ export function PurchaseForm({
         </div>
         <button
           type="button"
-          className="mt-2 text-sm font-semibold text-primary hover:underline"
+          className="mt-2 text-sm font-semibold text-primary hover:underline max-lg:min-h-11"
           onClick={() => onAddSupplier(supplierQuery.trim())}
         >
           + Ajouter un fournisseur
@@ -186,7 +186,7 @@ export function PurchaseForm({
         <p className="text-xs text-ink/50">
           Choisissez un produit du catalogue, ou saisissez un nom : il sera créé automatiquement.
         </p>
-        <div className="grid grid-cols-[1fr_72px_88px_auto] gap-2 text-[11px] font-semibold text-ink/45">
+        <div className="grid grid-cols-[1fr_72px_88px_auto] gap-2 text-[11px] font-semibold text-ink/45 max-lg:hidden">
           <span>Produit</span>
           <span>Quantité</span>
           <span>Prix</span>
@@ -198,8 +198,8 @@ export function PurchaseForm({
           const exact = catalog.find((product) => product.name.trim().toLowerCase() === query);
           const isNew = Boolean(query) && !line.productId && !exact;
           return (
-          <div key={line.key} className="grid grid-cols-[1fr_72px_88px_auto] gap-2">
-            <div className="relative">
+          <div key={line.key} className="grid grid-cols-[1fr_72px_88px_auto] gap-2 max-lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_44px] max-lg:rounded-xl max-lg:border max-lg:border-line max-lg:p-2">
+            <div className="relative max-lg:col-span-3">
               <Input
                 value={line.query}
                 onChange={(e) => {
@@ -236,7 +236,7 @@ export function PurchaseForm({
                     <li key={product.id}>
                       <button
                         type="button"
-                        className="w-full px-3 py-2 text-left text-sm text-ink hover:bg-[#FFEFF8]"
+                        className="w-full px-3 py-2 text-left text-sm text-ink hover:bg-[#FFEFF8] max-lg:min-h-11"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => {
                           updateLine(line.key, {
@@ -255,7 +255,7 @@ export function PurchaseForm({
                     <li>
                       <button
                         type="button"
-                        className="w-full px-3 py-2 text-left text-sm font-semibold text-primary hover:bg-[#FFEFF8]"
+                        className="w-full px-3 py-2 text-left text-sm font-semibold text-primary hover:bg-[#FFEFF8] max-lg:min-h-11"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => setOpenLine(null)}
                       >
@@ -269,33 +269,40 @@ export function PurchaseForm({
                 </ul>
               ) : null}
             </div>
-            <Input
-              type="text"
-              inputMode="numeric"
-              value={line.quantityOrdered || ""}
-              onChange={(e) =>
-                updateLine(line.key, {
-                  quantityOrdered: Math.max(1, wholeNumber(e.target.value, QTY_MAX_DIGITS) || 1),
-                })
-              }
-              maxLength={QTY_MAX_DIGITS}
-              aria-label="Quantité"
-            />
-            <Input
-              type="text"
-              inputMode="numeric"
-              value={line.unitPrice || ""}
-              onChange={(e) =>
-                updateLine(line.key, {
-                  unitPrice: wholeNumber(limitPriceDigits(e.target.value), PRICE_MAX_DIGITS),
-                })
-              }
-              maxLength={PRICE_MAX_DIGITS}
-              aria-label="Prix"
-            />
+            <label className="flex min-w-0 flex-col">
+              <span className="mb-1 text-xs text-ink/50 lg:hidden">Quantité</span>
+              <Input
+                type="text"
+                inputMode="numeric"
+                value={line.quantityOrdered || ""}
+                onChange={(e) =>
+                  updateLine(line.key, {
+                    quantityOrdered: Math.max(1, wholeNumber(e.target.value, QTY_MAX_DIGITS) || 1),
+                  })
+                }
+                maxLength={QTY_MAX_DIGITS}
+                aria-label="Quantité"
+              />
+            </label>
+            <label className="flex min-w-0 flex-col">
+              <span className="mb-1 text-xs text-ink/50 lg:hidden">Prix (MAD)</span>
+              <Input
+                type="text"
+                inputMode="numeric"
+                value={line.unitPrice || ""}
+                onChange={(e) =>
+                  updateLine(line.key, {
+                    unitPrice: wholeNumber(limitPriceDigits(e.target.value), PRICE_MAX_DIGITS),
+                  })
+                }
+                maxLength={PRICE_MAX_DIGITS}
+                aria-label="Prix"
+              />
+            </label>
             <button
               type="button"
-              className="text-ink/40 hover:text-red-600"
+              aria-label="Retirer la ligne"
+              className="text-ink/40 hover:text-red-600 max-lg:grid max-lg:h-11 max-lg:w-11 max-lg:place-items-center max-lg:self-end max-lg:rounded-xl max-lg:bg-red-50 max-lg:text-xl max-lg:text-red-800"
               onClick={() => setLines((prev) => prev.filter((l) => l.key !== line.key))}
             >
               ×
@@ -305,7 +312,7 @@ export function PurchaseForm({
         })}
         <button
           type="button"
-          className="text-sm text-primary hover:underline"
+          className="text-sm text-primary hover:underline max-lg:min-h-11 max-lg:font-semibold"
           onClick={() =>
             setLines((prev) => [
               ...prev,

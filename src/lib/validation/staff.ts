@@ -65,20 +65,20 @@ export function validateUpdateStaff(body: unknown): ValidationResult<UpdateStaff
   }
   if (raw.lastName !== undefined) data.lastName = String(raw.lastName).trim();
   if (raw.phone !== undefined) {
-    const v = limitPhoneDigits(String(raw.phone));
+    const v = limitPhoneDigits(String(raw.phone ?? ""));
     if (v && v.length > PHONE_MAX_DIGITS) {
       errors.phone = "Le téléphone ne doit pas dépasser 10 chiffres.";
     }
-    data.phone = v || undefined;
+    data.phone = v || null;
   }
-  if (raw.email !== undefined) data.email = String(raw.email).trim() || undefined;
-  if (raw.position !== undefined) data.position = String(raw.position).trim() || undefined;
+  if (raw.email !== undefined) data.email = String(raw.email ?? "").trim() || null;
+  if (raw.position !== undefined) data.position = String(raw.position ?? "").trim() || null;
   if (raw.status !== undefined) {
     if (STAFF_STATUSES.includes(raw.status as StaffStatus)) {
       data.status = raw.status as StaffStatus;
     }
   }
-  if (raw.hireDate !== undefined) data.hireDate = String(raw.hireDate) || undefined;
+  if (raw.hireDate !== undefined) data.hireDate = String(raw.hireDate ?? "") || null;
   if (raw.notes !== undefined) data.notes = String(raw.notes).trim() || undefined;
   if (raw.serviceIds !== undefined) {
     data.serviceIds = Array.isArray(raw.serviceIds) ? raw.serviceIds.map(String) : [];

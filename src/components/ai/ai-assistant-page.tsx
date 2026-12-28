@@ -30,7 +30,6 @@ export function AiAssistantPage() {
   const [lines, setLines] = useState<ChatLine[]>([]);
   const [loading, setLoading] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
-  const mobileInputRef = useRef<HTMLInputElement>(null);
 
   const refreshUsage = useCallback(async () => {
     try {
@@ -61,7 +60,7 @@ export function AiAssistantPage() {
     setMessage("");
   }
 
-  async function askAssistant(question: string): Promise<string> {
+  async function runAssistant(question: string) {
     if (quotaBlocked) {
       throw new Error("L’assistant n’est pas inclus dans votre forfait actuel.");
     }
@@ -72,7 +71,11 @@ export function AiAssistantPage() {
     setConversationId(result.conversationId);
     conversationIdRef.current = result.conversationId;
     await refreshUsage();
-    return result.reply;
+    return result;
+  }
+
+  async function askAssistant(question: string): Promise<string> {
+    return (await runAssistant(question)).reply;
   }
 
   async function sendMobile(textOverride?: string) {
@@ -84,11 +87,11 @@ export function AiAssistantPage() {
     setMessage("");
 
     try {
-      const reply = await askAssistant(text);
+      const { reply, sources, fallback } = await runAssistant(text);
       setAnalyzing(false);
       setLines((prev) => [
         ...prev,
-        { role: "assistant", content: reply, at: clock() },
+        { role: "assistant", content: reply, sources, fallback, at: clock() },
       ]);
     } catch (e) {
       setAnalyzing(false);
@@ -107,6 +110,7 @@ export function AiAssistantPage() {
       <AiAssistantMobile
         firstName={user.firstName}
         orgName={user.orgName}
+        usage={usage}
         quotaBlocked={quotaBlocked}
         lines={lines}
         analyzing={analyzing}
@@ -115,7 +119,6 @@ export function AiAssistantPage() {
         onMessageChange={setMessage}
         onSend={(text) => void sendMobile(text)}
         onNewChat={newChat}
-        inputRef={mobileInputRef}
       />
 
       <div className="hidden h-full min-h-0 px-3 pt-3 sm:px-4 lg:block lg:px-5 xl:px-6">

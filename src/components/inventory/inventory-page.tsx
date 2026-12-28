@@ -16,7 +16,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { useCurrentUser } from "@/components/auth/session-provider";
-import { InventoryAccordion, InventoryMobile, type StockTab, type UsageFilter } from "@/components/inventory/inventory-mobile";
+import { InventoryMobile, type StockTab, type UsageFilter } from "@/components/inventory/inventory-mobile";
 import {
   alertBarClass,
   alertChipClass,
@@ -83,10 +83,11 @@ export function InventoryPageView({
   const [counts, setCounts] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [adjustOpen, setAdjustOpen] = useState(false);
-  const [invOpen, setInvOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [adjustType, setAdjustType] = useState<MovementType>("ADJUSTMENT_IN");
   const [adjustProductId, setAdjustProductId] = useState("");
+  const [loadError, setLoadError] = useState(false);
+  const latestLoad = useRef(0);
   const searchRef = useRef<HTMLInputElement>(null);
   const productsRef = useRef<ProductListItem[]>([]);
   productsRef.current = products;
@@ -108,28 +109,61 @@ export function InventoryPageView({
   }, []);
 
   const refresh = useCallback(async () => {
+    const load = ++latestLoad.current;
     try {
       const [mov, prods, k] = await Promise.all([
         listMovements({ limit: 100 }),
         listProducts({ limit: 100, active: true }),
         getStockKpis(),
       ]);
+      const rows = [...prods.data];
+      // Mobile : niveaux et alertes se comptent sur toutes les références. L’inventaire reste sur la première page.
+      if ((initialTab === "niveaux" || initialTab === "alertes") && window.matchMedia("(max-width: 1023px)").matches) {
+        for (let page = 2; page <= prods.pagination.totalPages; page++) {
+          const next = await listProducts({ limit: 100, active: true, page });
+          if (!next.data.length) break;
+          rows.push(...next.data);
+        }
+      }
+      if (load !== latestLoad.current) return;
+      const unique = Array.from(new Map(rows.map((p) => [p.id, p])).values());
       setMovements(mov.data);
       setMovementTotal(mov.pagination.total);
-      setProducts(prods.data);
+      setProducts(unique);
       setKpis(k);
       const init: Record<string, string> = {};
-      for (const p of prods.data) init[p.id] = formatQtyInput(p.stock);
+      for (const p of unique) init[p.id] = formatQtyInput(p.stock);
       setCounts(init);
+      setLoadError(false);
     } catch {
+      if (load !== latestLoad.current) return;
+      setLoadError(true);
       toast("Impossible de charger le stock.", "error");
     }
-  }, [toast]);
+  }, [initialTab, toast]);
 
   useEffect(() => {
     setLoading(true);
     refresh().finally(() => setLoading(false));
   }, [refresh]);
+
+  function retry() {
+    setLoading(true);
+    refresh().finally(() => setLoading(false));
+  }
+
+  const counted = useMemo(() => {
+    const changed = new Set<string>();
+    let up = 0;
+    let down = 0;
+    for (const p of products) {
+      const gap = countGap(parseQty(counts[p.id] ?? ""), p.stock);
+      if (gap !== 0) changed.add(p.id);
+      if (gap > 0) up++;
+      if (gap < 0) down++;
+    }
+    return { changed, gaps: { count: up + down, up, down } };
+  }, [products, counts]);
 
   const selected = products.find((p) => p.id === selectedId) ?? products[0] ?? null;
   const latestByProduct = useMemo(() => indexLatestMovement(movements), [movements]);
@@ -251,48 +285,42 @@ export function InventoryPageView({
   return (
     <div className="flex flex-col gap-5 pb-8">
       <InventoryMobile
-        catalogCount={products.length}
-        kpis={kpis}
-        optimalCount={optimalCount}
+        tab={tab}
+        loading={loading}
+        loadError={loadError}
+        onRetry={retry}
         canWrite={canWrite}
         financeHidden={financeHidden}
-        searchInput={searchInput}
-        onSearchChange={setSearchInput}
-        searchRef={searchRef}
+        showPurchases={showPurchases}
+        kpis={kpis}
+        products={products}
+        movementTotal={movementTotal}
+        latestByProduct={latestByProduct}
+        search={searchInput}
+        onSearch={setSearchInput}
         category={category}
         onCategory={setCategory}
         alert={alert}
         onAlert={setAlert}
         usage={usage}
         onUsage={setUsage}
-        tab={tab}
-        filtered={filtered}
-        movements={movements}
-        loading={loading}
-        latestByProduct={latestByProduct}
-        onQuickIn={(id) => void stepStock(id, "IN")}
-        onQuickOut={(id) => void stepStock(id, "OUT")}
-        onAdjust={(id) => openAdjust(id)}
-      />
-
-      {canWrite && tab === "inventaire" ? (
-        <InventoryAccordion
-          title="Contrôle d’inventaire"
-          hint="Écarts → mouvements d’ajustement"
-          open={invOpen || tab === "inventaire"}
-          onToggle={() => setInvOpen((v) => !v)}
-        >
+        onIn={(id) => hideKpis ? openAdjust(id, "ADJUSTMENT_IN") : void stepStock(id, "IN")}
+        onOut={(id) => hideKpis ? openAdjust(id, "ADJUSTMENT_OUT") : void stepStock(id, "OUT")}
+        changed={counted.changed}
+        gaps={counted.gaps}
+        renderCount={(visible) => (
           <InventoryCountForm
-            products={products.slice(0, 12)}
+            products={products}
             counts={counts}
             onChange={setCounts}
             canWrite={canWrite}
             submitting={submitting}
             onSubmit={handleInventory}
             compact
+            visible={visible}
           />
-        </InventoryAccordion>
-      ) : null}
+        )}
+      />
 
       <div className="hidden flex-col gap-5 lg:flex">
         {!hideKpis ? (
@@ -752,6 +780,11 @@ function parseQty(raw: string) {
   return Number.isFinite(value) ? value : Number.NaN;
 }
 
+/** Écart compté, arrondi comme le serveur ; NaN quand la saisie est vide. */
+function countGap(counted: number, stock: number) {
+  return Math.round((counted - stock) * 1000) / 1000;
+}
+
 function formatQtyInput(value: number) {
   const rounded = Math.round(Math.max(0, value) * 1000) / 1000;
   return String(rounded).replace(".", ",");
@@ -771,6 +804,7 @@ function InventoryCountForm({
   submitting,
   onSubmit,
   compact,
+  visible,
 }: {
   products: ProductListItem[];
   counts: Record<string, string>;
@@ -779,14 +813,27 @@ function InventoryCountForm({
   submitting: boolean;
   onSubmit: () => void;
   compact?: boolean;
+  /** Mobile : lignes affichées. La validation porte toujours sur toutes les lignes chargées. */
+  visible?: Set<string>;
 }) {
+  const rows = visible ? products.filter((p) => visible.has(p.id)) : products;
+  const pending = compact
+    ? products.filter((p) => {
+        const gap = countGap(parseQty(counts[p.id] ?? ""), p.stock);
+        return gap > 0 || gap < 0;
+      })
+    : [];
+  const hiddenPending = visible ? pending.filter((p) => !visible.has(p.id)).length : 0;
   return (
     <div className="space-y-3">
-      <ul className={cn("divide-y divide-[#F0E3E6]", compact ? "max-h-64 overflow-y-auto rounded-xl bg-[#FFF7F9]" : "rounded-xl bg-[#FFF7F9]")}>
-        {products.map((p) => {
+      {compact && !rows.length ? (
+        <p className="py-6 text-center text-sm text-ink/55">Aucune référence à afficher avec ces filtres.</p>
+      ) : (
+      <ul className={cn("divide-y divide-[#F0E3E6]", compact ? "rb-inventory-count max-h-64 overflow-y-auto rounded-xl bg-[#FFF7F9]" : "rounded-xl bg-[#FFF7F9]")}>
+        {rows.map((p) => {
           const raw = counts[p.id] ?? "";
           const counted = parseQty(raw);
-          const gap = !Number.isNaN(counted) ? counted - p.stock : 0;
+          const gap = !Number.isNaN(counted) ? (compact ? countGap(counted, p.stock) : counted - p.stock) : 0;
           return (
             <li key={p.id} className="flex items-center gap-3 px-3 py-2.5 text-[12px]">
               <div className="min-w-0 flex-1">
@@ -804,6 +851,7 @@ function InventoryCountForm({
                   −
                 </button>
                 <Input
+                  aria-label={`Quantité comptée pour ${p.name}`}
                   inputMode="decimal"
                   className="w-16 text-center"
                   value={raw}
@@ -832,9 +880,27 @@ function InventoryCountForm({
           );
         })}
       </ul>
+      )}
+      {hiddenPending > 0 ? (
+        <p className="text-xs text-ink/60">
+          {hiddenPending} écart{hiddenPending > 1 ? "s masqués" : " masqué"} par les filtres : la validation les inclut.
+        </p>
+      ) : null}
       {canWrite ? (
-        <Button type="button" variant="primary" disabled={submitting} onClick={onSubmit} className="w-full">
-          {submitting ? "Validation…" : "Valider l’inventaire"}
+        <Button
+          type="button"
+          variant="primary"
+          disabled={submitting || (compact && !pending.length)}
+          onClick={onSubmit}
+          className={cn("w-full", compact && "max-lg:bg-[#641331] max-lg:hover:bg-[#641331]")}
+        >
+          {submitting
+            ? "Validation…"
+            : !compact
+              ? "Valider l’inventaire"
+              : pending.length
+                ? `Valider ${pending.length} écart${pending.length > 1 ? "s" : ""}`
+                : "Aucun écart à valider"}
         </Button>
       ) : null}
     </div>
@@ -898,7 +964,7 @@ function AdjustForm({
       {current ? (
         <p className="text-sm text-ink/55">Stock actuel {formatQty(current.stock, current.unit)}</p>
       ) : null}
-      <Select value={type} onChange={(e) => setType(e.target.value as MovementType)}>
+      <Select aria-label="Type de mouvement" value={type} onChange={(e) => setType(e.target.value as MovementType)}>
         <option value="ADJUSTMENT_IN">Entrée (ajustement +)</option>
         <option value="ADJUSTMENT_OUT">Sortie (ajustement −)</option>
         <option value="PURCHASE">Réception d’achat</option>
@@ -909,12 +975,12 @@ function AdjustForm({
         <span className="mb-1 block text-xs text-ink/50">Quantité</span>
         <Input type="number" min={0.001} step={0.001} value={quantity} onChange={(e) => setQuantity(e.target.value)} required />
       </label>
-      <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Motif (optionnel)" />
+      <Input aria-label="Motif du mouvement" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Motif (optionnel)" />
       <div className="flex gap-2">
         <Button type="button" variant="ghost" className="flex-1" onClick={onCancel}>
           Annuler
         </Button>
-        <Button type="submit" variant="primary" className="flex-1" disabled={submitting || !productId}>
+        <Button type="submit" variant="primary" className="flex-1 max-lg:bg-[#641331] max-lg:hover:bg-[#641331]" disabled={submitting || !productId}>
           {submitting ? "Enregistrement…" : "Enregistrer"}
         </Button>
       </div>

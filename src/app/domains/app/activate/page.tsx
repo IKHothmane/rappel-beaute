@@ -43,7 +43,7 @@ function ActivateForm() {
           type="password"
           required
           minLength={10}
-          className="ac-input w-full"
+          className="ac-input w-full max-lg:min-h-11 max-lg:rounded-lg max-lg:border max-lg:border-line max-lg:bg-white max-lg:px-3 max-lg:text-base max-lg:outline-none max-lg:focus:border-primary"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />

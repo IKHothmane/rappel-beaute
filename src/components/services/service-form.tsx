@@ -1,21 +1,19 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useMobileApp } from "@/components/ui/use-mobile-sheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/select";
 import { ServiceResponsiveImage } from "@/components/services/service-responsive-image";
-import {
-  ServiceProductSelector,
-  type ProductLink,
-} from "@/components/services/service-product-selector";
+import { ServiceProductSelector, type ProductLink } from "@/components/services/service-product-selector";
 import { ServiceStaffSelector } from "@/components/services/service-staff-selector";
 import { DURATION_PRESETS, SERVICE_NAME_SUGGESTIONS } from "@/components/services/services-helpers";
 import {
   DESCRIPTION_MAX,
   limitDescription,
   limitDurationDigits,
-  limitPriceDigits,
+  limitPriceInput,
   limitTitle,
   PRICE_MAX_DIGITS,
   TITLE_MAX,
@@ -29,6 +27,7 @@ type ServiceFormProps = {
   extraCategories?: string[];
   canEditPrice?: boolean;
   submitting?: boolean;
+  error?: string;
   /** Visite guidée : le formulaire s'affiche pour la démonstration, rien n'est enregistré. */
   tutorialMode?: boolean;
   onSubmit: (data: CreateServiceInput) => void;
@@ -46,10 +45,13 @@ export function ServiceForm({
   options,
   canEditPrice = true,
   submitting,
+  error,
   tutorialMode = false,
   onSubmit,
   onCancel,
 }: ServiceFormProps) {
+  const mobile = useMobileApp();
+  const compact = mobile && !tutorialMode;
   const isCreate = !initial?.id;
   const [name, setName] = useState(initial?.name ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
@@ -73,7 +75,7 @@ export function ServiceForm({
     nameQuery ? item.toLowerCase().includes(nameQuery) : true,
   );
   const displayImage =
-    catalogImageForName(name, catalogDefaults) ?? (!isCreate ? initial?.imageUrl ?? null : null);
+    catalogImageForName(name, catalogDefaults) ?? (!isCreate ? (initial?.imageUrl ?? null) : null);
 
   useEffect(() => {
     let cancelled = false;
@@ -99,15 +101,15 @@ export function ServiceForm({
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (tutorialMode) return;
+    if (submitting) return;
     const trimmedName = name.trim();
     onSubmit({
       name: trimmedName,
       description: description.trim() || undefined,
-      price: Number(price),
+      price: Number(price.replace(",", ".")),
       durationMin: Number(durationMin),
       imageUrl:
-        catalogImageForName(trimmedName, catalogDefaults) ??
-        (!isCreate ? initial?.imageUrl ?? null : null),
+        catalogImageForName(trimmedName, catalogDefaults) ?? (!isCreate ? (initial?.imageUrl ?? null) : null),
       active,
       staffIds,
       products: products
@@ -125,7 +127,7 @@ export function ServiceForm({
       {displayImage ? (
         <div>
           <span className="mb-1.5 block text-sm font-medium">Photo du service</span>
-          <div className="relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-[20px] border border-[#EAC4D5] bg-[#FFF5F9]">
+          <div className="relative flex max-lg:h-28 lg:aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-[20px] border border-[#EAC4D5] bg-[#FFF5F9]">
             <ServiceResponsiveImage
               imageUrl={displayImage}
               alt={name || "Photo du service"}
@@ -141,6 +143,7 @@ export function ServiceForm({
         <span className="mb-1.5 block font-medium">Nom *</span>
         <div ref={nameBox} className="relative">
           <Input
+            aria-label="Nom du service"
             value={name}
             onChange={(e) => {
               setName(limitTitle(e.target.value));
@@ -156,7 +159,7 @@ export function ServiceForm({
             placeholder="Choisir ou saisir un soin"
             autoComplete="off"
             role="combobox"
-            aria-expanded={nameOpen}
+            aria-expanded={nameOpen && nameSuggestions.length > 0}
             aria-autocomplete="list"
           />
           {nameOpen && nameSuggestions.length > 0 ? (
@@ -190,36 +193,45 @@ export function ServiceForm({
         <p className="mt-1 text-[12px] text-ink/45">Choisissez dans la liste, ou saisissez un autre nom.</p>
       </div>
 
-      <label className="block text-sm" data-services-tour="svc-form-description">
-        <span className="mb-1.5 block font-medium">Description</span>
-        <Textarea
-          value={description}
-          onChange={(e) => setDescription(limitDescription(e.target.value))}
-          maxLength={DESCRIPTION_MAX}
-          placeholder="Détails de la prestation…"
-          rows={3}
-        />
-      </label>
+      <FormSection
+        compact={compact}
+        title="Description"
+        count={description.trim() ? "Renseignée" : "Facultatif"}
+      >
+        <label className="block text-sm" data-services-tour="svc-form-description">
+          <span className="mb-1.5 block font-medium">Description</span>
+          <Textarea
+            value={description}
+            onChange={(e) => setDescription(limitDescription(e.target.value))}
+            maxLength={DESCRIPTION_MAX}
+            placeholder="Détails de la prestation…"
+            rows={3}
+          />
+        </label>
+      </FormSection>
 
       <label className="block text-sm" data-services-tour="svc-form-price">
         <span className="mb-1.5 block font-medium">Prix (MAD) *</span>
         <Input
           type="text"
-          inputMode="numeric"
+          inputMode="decimal"
+          pattern="[0-9]+([.,][0-9]{1,2})?"
+          title="Montant en MAD, deux décimales maximum"
           value={price}
-          onChange={(e) => setPrice(limitPriceDigits(e.target.value))}
-          maxLength={PRICE_MAX_DIGITS}
+          onChange={(e) => setPrice(limitPriceInput(e.target.value))}
+          maxLength={PRICE_MAX_DIGITS + 3}
           required
           disabled={!canEditPrice}
         />
       </label>
 
-      <label className="block text-sm" data-services-tour="svc-form-duration">
+      <div className="block text-sm" data-services-tour="svc-form-duration">
         <span className="mb-1.5 block font-medium">Durée *</span>
         <div className="mb-2 flex flex-wrap gap-1.5">
           {DURATION_PRESETS.map((min) => (
             <button
               key={min}
+              aria-pressed={Number(durationMin) === min}
               type="button"
               onClick={() => setDurationMin(String(min))}
               className={cn(
@@ -236,34 +248,40 @@ export function ServiceForm({
         <Input
           type="text"
           inputMode="numeric"
+          aria-label="Durée en minutes"
           value={durationMin}
           onChange={(e) => setDurationMin(limitDurationDigits(e.target.value))}
           maxLength={4}
           required
         />
-      </label>
-
-      <div data-services-tour="svc-form-staff">
-        <span className="mb-1.5 block text-sm font-medium">Employées</span>
-        <p className="mb-2 text-[12px] leading-5 text-ink/50">
-          Toutes les employées de l’institut. Cochez celles qui réalisent ce soin.
-        </p>
-        <ServiceStaffSelector options={options.staff} value={staffIds} onChange={setStaffIds} />
       </div>
-
-      <div data-services-tour="svc-form-products">
-        <span className="mb-1.5 block text-sm font-medium">Produits consommés</span>
-        <p className="mb-2 text-[12px] leading-5 text-ink/50">
-          Produits habituellement utilisés. Le stock n’est déduit que lorsque vous validez la consommation sur le rendez-vous.
-        </p>
-        <ServiceProductSelector
-          options={options.products}
-          value={products}
-          onChange={setProducts}
-        />
-      </div>
-
-      <div className="flex items-center justify-between gap-3 rounded-xl bg-[#FFEFF8] p-3" data-services-tour="svc-form-status">
+      <FormSection compact={compact} title="Employées" count={String(staffIds.length)}>
+        <div data-services-tour="svc-form-staff">
+          <span className="mb-1.5 block text-sm font-medium">Employées</span>
+          <p className="mb-2 text-[12px] leading-5 text-ink/50">
+            Toutes les employées de l’institut. Cochez celles qui réalisent ce soin.
+          </p>
+          <ServiceStaffSelector options={options.staff} value={staffIds} onChange={setStaffIds} />
+        </div>
+      </FormSection>
+      <FormSection
+        compact={compact}
+        title="Produits consommés"
+        count={String(products.filter((p) => p.productId).length)}
+      >
+        <div data-services-tour="svc-form-products">
+          <span className="mb-1.5 block text-sm font-medium">Produits consommés</span>
+          <p className="mb-2 text-[12px] leading-5 text-ink/50">
+            Produits habituellement utilisés. Le stock n’est déduit que lorsque vous validez la consommation
+            sur le rendez-vous.
+          </p>
+          <ServiceProductSelector options={options.products} value={products} onChange={setProducts} />
+        </div>
+      </FormSection>
+      <div
+        className="flex items-center justify-between gap-3 rounded-xl bg-[#FFEFF8] p-3"
+        data-services-tour="svc-form-status"
+      >
         <div className="min-w-0">
           <p className="text-sm font-semibold text-ink">Statut du service</p>
           <p className="text-[12px] font-semibold text-ink">{active ? "Actif" : "Inactif"}</p>
@@ -290,7 +308,18 @@ export function ServiceForm({
       </div>
 
       <div className="flex flex-col gap-2 border-t border-line pt-4 sm:flex-row">
-        <Button type="button" variant="ghost" className="w-full sm:flex-1" onClick={onCancel}>
+        {compact && error && (
+          <p role="alert" className="w-full text-sm text-red-800">
+            {error}
+          </p>
+        )}
+        <Button
+          disabled={submitting}
+          type="button"
+          variant="ghost"
+          className="w-full sm:flex-1"
+          onClick={onCancel}
+        >
           Annuler
         </Button>
         <Button
@@ -304,5 +333,35 @@ export function ServiceForm({
         </Button>
       </div>
     </form>
+  );
+}
+
+function FormSection({
+  compact,
+  title,
+  count,
+  children,
+}: {
+  compact: boolean;
+  title: string;
+  count: string;
+  children: React.ReactNode;
+}) {
+  if (!compact) return <>{children}</>;
+  return (
+    // Un champ invalide dans une section repliée ne peut pas recevoir le focus :
+    // l'envoi échouerait sans message.
+    <details
+      className="rounded-xl border border-[#eadde4] px-3"
+      onInvalidCapture={(e) => {
+        e.currentTarget.open = true;
+      }}
+    >
+      <summary className="min-h-12 cursor-pointer py-3 text-sm font-semibold text-[#641331]">
+        {title}
+        <span className="float-right text-xs font-medium text-[#725d68]">{count}</span>
+      </summary>
+      <div className="pb-3">{children}</div>
+    </details>
   );
 }

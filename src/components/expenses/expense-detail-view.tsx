@@ -62,9 +62,22 @@ export function ExpenseDetailView({ expenseId }: { expenseId: string }) {
   if (!expense) {
     return (
       <div className="surface p-8 text-center">
-        <Link href="/expenses/" className="text-sm font-semibold text-primary">
+        <Link href="/expenses/" className="text-sm font-semibold text-primary max-lg:inline-flex max-lg:min-h-11 max-lg:items-center">
           ← Dépenses
         </Link>
+        <div className="lg:hidden" role="alert">
+          <p className="mt-2 text-sm">Dépense indisponible.</p>
+          <button
+            type="button"
+            className="min-h-11 text-sm font-semibold text-[#641331] underline"
+            onClick={() => {
+              setLoading(true);
+              refresh().finally(() => setLoading(false));
+            }}
+          >
+            Réessayer
+          </button>
+        </div>
       </div>
     );
   }
@@ -96,8 +109,8 @@ export function ExpenseDetailView({ expenseId }: { expenseId: string }) {
   }
 
   return (
-    <div className="space-y-4">
-      <Link href="/expenses/" className="inline-block text-[13px] font-semibold text-primary">
+    <div className="space-y-4 [overflow-wrap:anywhere] lg:[overflow-wrap:normal]">
+      <Link href="/expenses/" className="inline-block text-[13px] font-semibold text-primary max-lg:flex max-lg:min-h-11 max-lg:w-fit max-lg:items-center">
         ← Dépenses
       </Link>
 
@@ -106,7 +119,7 @@ export function ExpenseDetailView({ expenseId }: { expenseId: string }) {
           <p className="text-[11px] font-bold uppercase tracking-wider text-[#7B5900]">
             {expenseShortId(expense.id)}
           </p>
-          <h1 className="mt-1 text-[22px] font-semibold">
+          <h1 className="mt-1 text-[22px] font-semibold max-lg:!text-xl max-lg:!leading-snug">
             {expense.description ?? EXPENSE_CATEGORY_LABEL[expense.category]}
           </h1>
           <p className="mt-1 text-[22px] font-extrabold text-primary">{formatMad(expense.amount)}</p>
@@ -119,7 +132,7 @@ export function ExpenseDetailView({ expenseId }: { expenseId: string }) {
             })}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 max-lg:[overflow-wrap:normal] max-lg:[&>*]:h-11 max-lg:[&>*]:flex-1 max-lg:[&>*]:justify-center">
           {canEdit && expense.status === "RECORDED" ? (
             <button
               type="button"
@@ -130,8 +143,10 @@ export function ExpenseDetailView({ expenseId }: { expenseId: string }) {
             </button>
           ) : null}
           {canArchive && expense.status === "RECORDED" ? (
-            <Button type="button" variant="ghost" onClick={() => setVoidOpen(true)}>
-              Annuler
+            <Button type="button" variant="ghost" className="max-lg:bg-red-50 max-lg:text-red-800" onClick={() => setVoidOpen(true)}>
+              {/* Sur mobile, « Annuler » seul se confond avec la fermeture. */}
+              <span className="lg:hidden">Annuler la dépense</span>
+              <span className="hidden lg:inline">Annuler</span>
             </Button>
           ) : null}
         </div>

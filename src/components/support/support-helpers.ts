@@ -238,6 +238,8 @@ export type SupportViewModel = {
   userName: string;
   canWrite: boolean;
   loading: boolean;
+  /** Dernier chargement en échec (vue mobile : « Réessayer ») */
+  loadError?: boolean;
   items: SupportTicketListItem[];
   filtered: SupportTicketListItem[];
   counters: SupportCounters;

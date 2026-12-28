@@ -64,7 +64,7 @@ export default function ForgotPasswordPage() {
         )}
         {error ? <p className="mt-4 text-sm text-red-700">{error}</p> : null}
         <p className="mt-4 text-center text-sm">
-          <Link href="/connexion/" className="text-primary">
+          <Link href="/connexion/" className="text-primary max-lg:inline-flex max-lg:min-h-11 max-lg:items-center">
             Retour connexion
           </Link>
         </p>

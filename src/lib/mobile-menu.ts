@@ -3,6 +3,8 @@ import { pathnameToNavKey } from "@/lib/subscriptions/nav-features";
 
 type MoreLink = { href: string; label: string; planKey?: string };
 
+// Les modules masqués (commissions, campagnes, réactivation, cartes cadeaux) renvoient vers l’accueil : ils ne
+// sont pas proposés ici, comme dans la barre latérale.
 /** Entrée réservée au propriétaire : sa progression n'existe pas pour les autres rôles. */
 const OWNER_ONLY_HREFS = new Set(["/onboarding/", "/settings/subscription/"]);
 
@@ -27,7 +29,6 @@ const GROUPS: { title: string; links: MoreLink[] }[] = [
       { href: "/cash-register/", label: "Caisse & paiements" },
       { href: "/expenses/", label: "Dépenses" },
       { href: "/payments/", label: "Paiements" },
-      { href: "/commissions/", label: "Commissions" },
     ],
   },
   {
@@ -38,9 +39,6 @@ const GROUPS: { title: string; links: MoreLink[] }[] = [
       { href: "/promotions/", label: "Promotions" },
       { href: "/reviews/", label: "Avis" },
       { href: "/messages-whatsapp/", label: "WhatsApp" },
-      { href: "/marketing/", label: "Campagnes" },
-      { href: "/reactivation/", label: "Réactivation" },
-      { href: "/gift-cards/", label: "Cartes cadeaux" },
     ],
   },
   {

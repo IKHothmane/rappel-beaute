@@ -72,7 +72,8 @@ export function AgendaTutorial({ onOpenCreate, onCloseCreate, className }: { onO
   useEffect(() => {
     // L'agenda monte la mise en page mobile et la mise en page large : seule l'instance visible répond.
     const request = () => {
-      if ((triggerRef.current?.getClientRects().length ?? 0) > 0) void startRef.current();
+      // Le bouton est masqué sur mobile, mais la visite de bienvenue peut toujours demander la visite détaillée.
+      if ((triggerRef.current?.parentElement?.getClientRects().length ?? 0) > 0) void startRef.current();
     };
     window.addEventListener(AGENDA_TUTORIAL_REQUEST_EVENT, request);
     return () => window.removeEventListener(AGENDA_TUTORIAL_REQUEST_EVENT, request);
@@ -151,7 +152,7 @@ export function AgendaTutorial({ onOpenCreate, onCloseCreate, className }: { onO
   startRef.current = start;
 
   return <div className={className}>
-    <button ref={triggerRef} type="button" disabled={loading} onClick={() => void start()}
+    <button data-tutorial-launcher ref={triggerRef} type="button" disabled={loading} onClick={() => void start()}
       className="inline-flex h-11 items-center gap-2 rounded-xl border border-[#F0D9E3] bg-white/90 px-3 text-sm font-semibold text-[#7D3152] shadow-sm hover:bg-white disabled:opacity-60">
       <BookOpen size={17} aria-hidden /> {loading ? "Chargement…" : "Tutoriel"}
     </button>

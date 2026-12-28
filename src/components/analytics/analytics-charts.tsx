@@ -66,7 +66,13 @@ const STATUS_LABELS: Record<string, string> = {
   IN_PROGRESS: "En cours",
 };
 
+export type AnalyticsChartKey = "revenue" | "status" | "payments" | "hours" | "customers" | "services" | "staff";
+
+const MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+
 type Props = {
+  /** Graphiques à afficher ; tous si absent. */
+  only?: AnalyticsChartKey[];
   loading: boolean;
   periodLabel: string;
   revenue: RevenueAnalytics | null;
@@ -107,6 +113,15 @@ function Empty({ text }: { text: string }) {
   );
 }
 
+function SinglePoint({ value, label }: { value: string; label: string }) {
+  return (
+    <p className="py-6 text-center">
+      <span className="block text-2xl font-bold text-on-surface">{value}</span>
+      <span className="text-xs text-on-surface-variant">{label}</span>
+    </p>
+  );
+}
+
 function tipStyle() {
   return {
     borderRadius: 12,
@@ -125,14 +140,30 @@ export function AnalyticsCharts({
   services,
   staff,
   compact = false,
+  only,
 }: Props) {
+  const show = (key: AnalyticsChartKey) => !only || only.includes(key);
+  const byMonth = compact && (revenue?.daily?.length ?? 0) > 62;
+
   const daily = useMemo(() => {
     if (!revenue?.daily?.length) return [];
-    return revenue.daily.map((d) => ({
-      label: d.label || d.date.slice(5),
-      ca: d.revenue,
+    if (!compact) {
+      return revenue.daily.map((d) => ({
+        label: d.label || d.date.slice(5),
+        ca: d.revenue,
+      }));
+    }
+    // Sur téléphone : la date (l'API ne libelle que le jour de semaine) et, au-delà de deux mois, un point par mois.
+    const points = new Map<string, number>();
+    for (const d of revenue.daily) {
+      const key = byMonth ? d.date.slice(0, 7) : d.date;
+      points.set(key, (points.get(key) ?? 0) + d.revenue);
+    }
+    return Array.from(points, ([key, ca]) => ({
+      label: byMonth ? MONTHS[Number(key.slice(5, 7)) - 1] : `${key.slice(8)}/${key.slice(5, 7)}`,
+      ca,
     }));
-  }, [revenue]);
+  }, [byMonth, compact, revenue]);
 
   const payments = useMemo(() => {
     return (revenue?.byPaymentMethod ?? [])
@@ -195,7 +226,7 @@ export function AnalyticsCharts({
   if (loading) {
     return (
       <div className="grid gap-4 lg:grid-cols-2">
-        {[1, 2, 3, 4].map((i) => (
+        {[1, 2, 3, 4].slice(0, only?.length ?? 4).map((i) => (
           <div
             key={i}
             className="h-56 animate-pulse rounded-2xl bg-surface-container-low"
@@ -206,177 +237,25 @@ export function AnalyticsCharts({
   }
 
   return (
-    <div className="space-y-4">
-      <ChartCard
-        title="Évolution du chiffre d'affaires"
-        subtitle={`CA journalier · ${periodLabel}`}
-      >
-        {daily.length === 0 ? (
-          <Empty text="Aucun encaissement sur cette période." />
-        ) : (
-          <div className={chartHTall}>
-            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-              <AreaChart data={daily} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="analyticsPageCa" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor={COLORS.primary} stopOpacity={0.3} />
-                    <stop offset="100%" stopColor={COLORS.primary} stopOpacity={0.02} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid stroke={COLORS.muted} vertical={false} />
-                <XAxis
-                  dataKey="label"
-                  tickLine={false}
-                  axisLine={false}
-                  tick={{ fill: COLORS.ink, fillOpacity: 0.45, fontSize: 11 }}
-                  interval="preserveStartEnd"
-                />
-                <YAxis
-                  tickLine={false}
-                  axisLine={false}
-                  width={44}
-                  tick={{ fill: COLORS.ink, fillOpacity: 0.45, fontSize: 11 }}
-                />
-                <Tooltip
-                  contentStyle={tipStyle()}
-                  formatter={(value) => [formatMad(Number(value ?? 0)), "CA"]}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="ca"
-                  stroke={COLORS.primary}
-                  strokeWidth={2.5}
-                  fill="url(#analyticsPageCa)"
-                  animationDuration={700}
-                />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-        )}
-      </ChartCard>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <ChartCard title="Rendez-vous par statut" subtitle="Répartition sur la période">
-          {statusBars.length === 0 ? (
-            <Empty text="Aucun rendez-vous sur cette période." />
+    // Au toucher, le graphique ne doit pas garder un cadre noir ; le focus clavier reste visible.
+    <div className={compact ? "space-y-4 [&_:focus:not(:focus-visible)]:outline-none" : "space-y-4"}>
+      {show("revenue") ? (
+        <ChartCard
+          title="Évolution du chiffre d'affaires"
+          subtitle={`${byMonth ? "CA par mois" : "CA journalier"} · ${periodLabel}`}
+        >
+          {daily.length === 0 ? (
+            <Empty text="Aucun encaissement sur cette période." />
+          ) : compact && daily.length === 1 ? (
+            <SinglePoint value={formatMad(daily[0].ca)} label={`Encaissé · ${daily[0].label}`} />
           ) : (
-            <div className={chartH}>
+            <div className={chartHTall}>
               <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-                <BarChart data={statusBars} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
-                  <CartesianGrid stroke={COLORS.muted} vertical={false} />
-                  <XAxis
-                    dataKey="name"
-                    tickLine={false}
-                    axisLine={false}
-                    tick={{ fill: COLORS.ink, fillOpacity: 0.5, fontSize: 11 }}
-                  />
-                  <YAxis
-                    allowDecimals={false}
-                    tickLine={false}
-                    axisLine={false}
-                    width={28}
-                    tick={{ fill: COLORS.ink, fillOpacity: 0.45, fontSize: 11 }}
-                  />
-                  <Tooltip contentStyle={tipStyle()} formatter={(v) => [Number(v ?? 0), "RDV"]} />
-                  <Bar dataKey="count" radius={[6, 6, 0, 0]}>
-                    {statusBars.map((row) => (
-                      <Cell key={row.name} fill={row.fill} />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-        </ChartCard>
-
-        <ChartCard title="Modes de paiement" subtitle="Part du CA encaissé">
-          {payments.length === 0 ? (
-            <Empty text="Aucun paiement sur cette période." />
-          ) : (
-            <div className={`flex ${chartH} items-center gap-2`}>
-              <div className="h-full min-w-0 flex-1">
-                <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-                  <PieChart>
-                    <Pie
-                      data={payments}
-                      dataKey="value"
-                      nameKey="name"
-                      innerRadius={compact ? 42 : 52}
-                      outerRadius={compact ? 68 : 82}
-                      paddingAngle={2}
-                    >
-                      {payments.map((entry) => (
-                        <Cell key={entry.name} fill={entry.color} stroke="#fff" strokeWidth={3} />
-                      ))}
-                    </Pie>
-                    <Tooltip
-                      contentStyle={tipStyle()}
-                      formatter={(value, name) => [formatMad(Number(value ?? 0)), String(name)]}
-                    />
-                  </PieChart>
-                </ResponsiveContainer>
-              </div>
-              <ul className="w-[42%] space-y-1.5 text-xs sm:text-[13px]">
-                {payments.map((p) => (
-                  <li key={p.name} className="flex items-center justify-between gap-2">
-                    <span className="flex min-w-0 items-center gap-1.5">
-                      <span
-                        className="h-2.5 w-2.5 shrink-0 rounded-full"
-                        style={{ background: p.color }}
-                      />
-                      <span className="truncate text-on-surface-variant">{p.name}</span>
-                    </span>
-                    <span className="shrink-0 font-semibold text-on-surface">
-                      {p.percent.toLocaleString("fr-MA", { maximumFractionDigits: 0 })} %
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </ChartCard>
-
-        <ChartCard title="Affluence horaire" subtitle="RDV par heure d’ouverture">
-          {byHour.every((h) => h.count === 0) ? (
-            <Empty text="Pas assez de données d’affluence." />
-          ) : (
-            <div className={chartH}>
-              <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-                <BarChart data={byHour} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
-                  <CartesianGrid stroke={COLORS.muted} vertical={false} />
-                  <XAxis
-                    dataKey="label"
-                    tickLine={false}
-                    axisLine={false}
-                    tick={{ fill: COLORS.ink, fillOpacity: 0.45, fontSize: 10 }}
-                    interval={compact ? 2 : 1}
-                  />
-                  <YAxis
-                    allowDecimals={false}
-                    tickLine={false}
-                    axisLine={false}
-                    width={28}
-                    tick={{ fill: COLORS.ink, fillOpacity: 0.45, fontSize: 11 }}
-                  />
-                  <Tooltip contentStyle={tipStyle()} formatter={(v) => [Number(v ?? 0), "RDV"]} />
-                  <Bar dataKey="count" fill={COLORS.primary} radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-        </ChartCard>
-
-        <ChartCard title="Nouvelles clientes" subtitle="Inscriptions par mois">
-          {newCustomers.length === 0 ? (
-            <Empty text="Aucune nouvelle cliente sur la période." />
-          ) : (
-            <div className={chartH}>
-              <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-                <AreaChart data={newCustomers} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                <AreaChart data={daily} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                   <defs>
-                    <linearGradient id="analyticsNewCust" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor={COLORS.blue} stopOpacity={0.28} />
-                      <stop offset="100%" stopColor={COLORS.blue} stopOpacity={0.02} />
+                    <linearGradient id="analyticsPageCa" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor={COLORS.primary} stopOpacity={0.3} />
+                      <stop offset="100%" stopColor={COLORS.primary} stopOpacity={0.02} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid stroke={COLORS.muted} vertical={false} />
@@ -385,109 +264,280 @@ export function AnalyticsCharts({
                     tickLine={false}
                     axisLine={false}
                     tick={{ fill: COLORS.ink, fillOpacity: 0.45, fontSize: 11 }}
+                    interval="preserveStartEnd"
                   />
                   <YAxis
-                    allowDecimals={false}
                     tickLine={false}
                     axisLine={false}
-                    width={28}
+                    width={44}
                     tick={{ fill: COLORS.ink, fillOpacity: 0.45, fontSize: 11 }}
                   />
-                  <Tooltip contentStyle={tipStyle()} formatter={(v) => [Number(v ?? 0), "Clientes"]} />
+                  <Tooltip
+                    contentStyle={tipStyle()}
+                    formatter={(value) => [formatMad(Number(value ?? 0)), "CA"]}
+                  />
                   <Area
                     type="monotone"
-                    dataKey="count"
-                    stroke={COLORS.blue}
-                    strokeWidth={2}
-                    fill="url(#analyticsNewCust)"
+                    dataKey="ca"
+                    stroke={COLORS.primary}
+                    strokeWidth={2.5}
+                    fill="url(#analyticsPageCa)"
+                    animationDuration={700}
                   />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
           )}
         </ChartCard>
+      ) : null}
 
-        <ChartCard title="Top services" subtitle="CA par prestation">
-          {topServices.length === 0 ? (
-            <Empty text="Aucun service facturé sur la période." />
-          ) : (
-            <div className={chartHTall}>
-              <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-                <BarChart
-                  layout="vertical"
-                  data={topServices}
-                  margin={{ top: 4, right: 12, left: 4, bottom: 0 }}
-                >
-                  <CartesianGrid stroke={COLORS.muted} horizontal={false} />
-                  <XAxis
-                    type="number"
-                    tickLine={false}
-                    axisLine={false}
-                    tick={{ fill: COLORS.ink, fillOpacity: 0.45, fontSize: 11 }}
-                  />
-                  <YAxis
-                    type="category"
-                    dataKey="name"
-                    width={compact ? 88 : 110}
-                    tickLine={false}
-                    axisLine={false}
-                    tick={{ fill: COLORS.ink, fillOpacity: 0.65, fontSize: 11 }}
-                  />
-                  <Tooltip
-                    contentStyle={tipStyle()}
-                    formatter={(value) => [formatMad(Number(value ?? 0)), "CA"]}
-                    labelFormatter={(_, payload) => {
-                      const row = payload?.[0]?.payload as { fullName?: string } | undefined;
-                      return row?.fullName ?? "";
-                    }}
-                  />
-                  <Bar dataKey="ca" fill={COLORS.primary} radius={[0, 6, 6, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-        </ChartCard>
+      <div className="grid gap-4 empty:hidden lg:grid-cols-2">
+        {show("status") ? (
+          <ChartCard title="Rendez-vous par statut" subtitle="Répartition sur la période">
+            {statusBars.length === 0 ? (
+              <Empty text="Aucun rendez-vous sur cette période." />
+            ) : (
+              <div className={chartH}>
+                <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+                  <BarChart data={statusBars} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
+                    <CartesianGrid stroke={COLORS.muted} vertical={false} />
+                    <XAxis
+                      dataKey="name"
+                      tickLine={false}
+                      axisLine={false}
+                      tick={{ fill: COLORS.ink, fillOpacity: 0.5, fontSize: 11 }}
+                    />
+                    <YAxis
+                      allowDecimals={false}
+                      tickLine={false}
+                      axisLine={false}
+                      width={28}
+                      tick={{ fill: COLORS.ink, fillOpacity: 0.45, fontSize: 11 }}
+                    />
+                    <Tooltip contentStyle={tipStyle()} formatter={(v) => [Number(v ?? 0), "RDV"]} />
+                    <Bar dataKey="count" radius={[6, 6, 0, 0]}>
+                      {statusBars.map((row) => (
+                        <Cell key={row.name} fill={row.fill} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+          </ChartCard>
+        ) : null}
 
-        <ChartCard title="Top équipe" subtitle="CA par praticienne">
-          {topStaff.length === 0 ? (
-            <Empty text="Aucun CA équipe sur la période." />
-          ) : (
-            <div className={chartHTall}>
-              <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-                <BarChart
-                  layout="vertical"
-                  data={topStaff}
-                  margin={{ top: 4, right: 12, left: 4, bottom: 0 }}
-                >
-                  <CartesianGrid stroke={COLORS.muted} horizontal={false} />
-                  <XAxis
-                    type="number"
-                    tickLine={false}
-                    axisLine={false}
-                    tick={{ fill: COLORS.ink, fillOpacity: 0.45, fontSize: 11 }}
-                  />
-                  <YAxis
-                    type="category"
-                    dataKey="name"
-                    width={compact ? 88 : 110}
-                    tickLine={false}
-                    axisLine={false}
-                    tick={{ fill: COLORS.ink, fillOpacity: 0.65, fontSize: 11 }}
-                  />
-                  <Tooltip
-                    contentStyle={tipStyle()}
-                    formatter={(value) => [formatMad(Number(value ?? 0)), "CA"]}
-                    labelFormatter={(_, payload) => {
-                      const row = payload?.[0]?.payload as { fullName?: string } | undefined;
-                      return row?.fullName ?? "";
-                    }}
-                  />
-                  <Bar dataKey="ca" fill={COLORS.green} radius={[0, 6, 6, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-        </ChartCard>
+        {show("payments") ? (
+          <ChartCard title="Modes de paiement" subtitle="Part du CA encaissé">
+            {payments.length === 0 ? (
+              <Empty text="Aucun paiement sur cette période." />
+            ) : (
+              <div className={`flex ${chartH} items-center gap-2`}>
+                <div className="h-full min-w-0 flex-1">
+                  <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+                    <PieChart>
+                      <Pie
+                        data={payments}
+                        dataKey="value"
+                        nameKey="name"
+                        innerRadius={compact ? 42 : 52}
+                        outerRadius={compact ? 68 : 82}
+                        paddingAngle={2}
+                      >
+                        {payments.map((entry) => (
+                          <Cell key={entry.name} fill={entry.color} stroke="#fff" strokeWidth={3} />
+                        ))}
+                      </Pie>
+                      <Tooltip
+                        contentStyle={tipStyle()}
+                        formatter={(value, name) => [formatMad(Number(value ?? 0)), String(name)]}
+                      />
+                    </PieChart>
+                  </ResponsiveContainer>
+                </div>
+                <ul className="w-[42%] space-y-1.5 text-xs sm:text-[13px]">
+                  {payments.map((p) => (
+                    <li key={p.name} className="flex items-center justify-between gap-2">
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <span
+                          className="h-2.5 w-2.5 shrink-0 rounded-full"
+                          style={{ background: p.color }}
+                        />
+                        <span className="truncate text-on-surface-variant">{p.name}</span>
+                      </span>
+                      <span className="shrink-0 font-semibold text-on-surface">
+                        {p.percent.toLocaleString("fr-MA", { maximumFractionDigits: 0 })} %
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </ChartCard>
+        ) : null}
+
+        {show("hours") ? (
+          <ChartCard title="Affluence horaire" subtitle="RDV par heure d’ouverture">
+            {byHour.every((h) => h.count === 0) ? (
+              <Empty text="Pas assez de données d’affluence." />
+            ) : (
+              <div className={chartH}>
+                <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+                  <BarChart data={byHour} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
+                    <CartesianGrid stroke={COLORS.muted} vertical={false} />
+                    <XAxis
+                      dataKey="label"
+                      tickLine={false}
+                      axisLine={false}
+                      tick={{ fill: COLORS.ink, fillOpacity: 0.45, fontSize: 10 }}
+                      interval={compact ? 2 : 1}
+                    />
+                    <YAxis
+                      allowDecimals={false}
+                      tickLine={false}
+                      axisLine={false}
+                      width={28}
+                      tick={{ fill: COLORS.ink, fillOpacity: 0.45, fontSize: 11 }}
+                    />
+                    <Tooltip contentStyle={tipStyle()} formatter={(v) => [Number(v ?? 0), "RDV"]} />
+                    <Bar dataKey="count" fill={COLORS.primary} radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+          </ChartCard>
+        ) : null}
+
+        {show("customers") ? (
+          <ChartCard title="Nouvelles clientes" subtitle="Inscriptions par mois">
+            {newCustomers.length === 0 ? (
+              <Empty text="Aucune nouvelle cliente sur la période." />
+            ) : compact && newCustomers.length === 1 ? (
+              <SinglePoint value={String(newCustomers[0].count)} label={`Nouvelles clientes · ${newCustomers[0].label}`} />
+            ) : (
+              <div className={chartH}>
+                <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+                  <AreaChart data={newCustomers} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="analyticsNewCust" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor={COLORS.blue} stopOpacity={0.28} />
+                        <stop offset="100%" stopColor={COLORS.blue} stopOpacity={0.02} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid stroke={COLORS.muted} vertical={false} />
+                    <XAxis
+                      dataKey="label"
+                      tickLine={false}
+                      axisLine={false}
+                      tick={{ fill: COLORS.ink, fillOpacity: 0.45, fontSize: 11 }}
+                    />
+                    <YAxis
+                      allowDecimals={false}
+                      tickLine={false}
+                      axisLine={false}
+                      width={28}
+                      tick={{ fill: COLORS.ink, fillOpacity: 0.45, fontSize: 11 }}
+                    />
+                    <Tooltip contentStyle={tipStyle()} formatter={(v) => [Number(v ?? 0), "Clientes"]} />
+                    <Area
+                      type="monotone"
+                      dataKey="count"
+                      stroke={COLORS.blue}
+                      strokeWidth={2}
+                      fill="url(#analyticsNewCust)"
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+          </ChartCard>
+        ) : null}
+
+        {show("services") ? (
+          <ChartCard title="Top services" subtitle="CA par prestation">
+            {topServices.length === 0 ? (
+              <Empty text="Aucun service facturé sur la période." />
+            ) : (
+              <div className={chartHTall}>
+                <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+                  <BarChart
+                    layout="vertical"
+                    data={topServices}
+                    margin={{ top: 4, right: 12, left: 4, bottom: 0 }}
+                  >
+                    <CartesianGrid stroke={COLORS.muted} horizontal={false} />
+                    <XAxis
+                      type="number"
+                      tickLine={false}
+                      axisLine={false}
+                      tick={{ fill: COLORS.ink, fillOpacity: 0.45, fontSize: 11 }}
+                    />
+                    <YAxis
+                      type="category"
+                      dataKey="name"
+                      width={compact ? 88 : 110}
+                      tickLine={false}
+                      axisLine={false}
+                      tick={{ fill: COLORS.ink, fillOpacity: 0.65, fontSize: 11 }}
+                    />
+                    <Tooltip
+                      contentStyle={tipStyle()}
+                      formatter={(value) => [formatMad(Number(value ?? 0)), "CA"]}
+                      labelFormatter={(_, payload) => {
+                        const row = payload?.[0]?.payload as { fullName?: string } | undefined;
+                        return row?.fullName ?? "";
+                      }}
+                    />
+                    <Bar dataKey="ca" fill={COLORS.primary} radius={[0, 6, 6, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+          </ChartCard>
+        ) : null}
+
+        {show("staff") ? (
+          <ChartCard title="Top équipe" subtitle="CA par praticienne">
+            {topStaff.length === 0 ? (
+              <Empty text="Aucun CA équipe sur la période." />
+            ) : (
+              <div className={chartHTall}>
+                <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+                  <BarChart
+                    layout="vertical"
+                    data={topStaff}
+                    margin={{ top: 4, right: 12, left: 4, bottom: 0 }}
+                  >
+                    <CartesianGrid stroke={COLORS.muted} horizontal={false} />
+                    <XAxis
+                      type="number"
+                      tickLine={false}
+                      axisLine={false}
+                      tick={{ fill: COLORS.ink, fillOpacity: 0.45, fontSize: 11 }}
+                    />
+                    <YAxis
+                      type="category"
+                      dataKey="name"
+                      width={compact ? 88 : 110}
+                      tickLine={false}
+                      axisLine={false}
+                      tick={{ fill: COLORS.ink, fillOpacity: 0.65, fontSize: 11 }}
+                    />
+                    <Tooltip
+                      contentStyle={tipStyle()}
+                      formatter={(value) => [formatMad(Number(value ?? 0)), "CA"]}
+                      labelFormatter={(_, payload) => {
+                        const row = payload?.[0]?.payload as { fullName?: string } | undefined;
+                        return row?.fullName ?? "";
+                      }}
+                    />
+                    <Bar dataKey="ca" fill={COLORS.green} radius={[0, 6, 6, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+          </ChartCard>
+        ) : null}
       </div>
     </div>
   );

@@ -14,6 +14,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { useCurrentUser } from "@/components/auth/session-provider";
+import { canAccessNav } from "@/lib/rbac";
 import { appointmentWhatsappMessage, whatsappHref } from "@/components/customers/customers-helpers";
 import type { Appointment, AppointmentStatus, CreateAppointmentInput } from "@/types/appointment";
 import type { CustomerDetail } from "@/types/customer";
@@ -79,6 +80,7 @@ export function AppointmentDetails({
   const start = new Date(appointment.startAt);
   const end = new Date(appointment.endAt);
   const transitions = STATUS_TRANSITIONS[appointment.status] ?? [];
+  const splitCancel = transitions.includes("NO_SHOW") && transitions.includes("CANCELLED");
   const canComplete =
     appointment.status !== "COMPLETED" &&
     appointment.status !== "CANCELLED" &&
@@ -298,7 +300,7 @@ export function AppointmentDetails({
             ) : null}
           </div>
           {phone ? (
-            <a href={`tel:${phone}`} className="flex items-center gap-1 text-sm text-ink/50 hover:text-primary">
+            <a href={`tel:${phone}`} className="flex items-center gap-1 text-sm text-ink/50 hover:text-primary max-lg:min-h-11">
               <Phone size={13} />
               {phone}
             </a>
@@ -347,7 +349,7 @@ export function AppointmentDetails({
         ) : (
           <Link
             href={`/cash-register/?appointmentId=${appointment.id}`}
-            className="flex items-center justify-center gap-1 rounded-lg bg-[#FBF4F6] py-2.5 text-sm font-semibold text-ink hover:bg-[#F0DDE9]"
+            className={cn("flex items-center justify-center gap-1 rounded-lg bg-[#FBF4F6] py-2.5 text-sm font-semibold text-ink hover:bg-[#F0DDE9]", !canAccessNav(user.role, "cash-register") && "max-lg:hidden")}
           >
             <Wallet size={16} />
             {appointment.paymentState === "partial"
@@ -368,7 +370,10 @@ export function AppointmentDetails({
         <button
           type="button"
           onClick={onEdit}
-          className="flex items-center justify-center gap-1 rounded-lg bg-[#FBF4F6] py-2 text-sm font-semibold text-ink/70 hover:text-ink"
+          className={cn(
+            "flex items-center justify-center gap-1 rounded-lg bg-[#FBF4F6] py-2 text-sm font-semibold text-ink/70 hover:text-ink max-lg:min-h-11",
+            splitCancel && "max-lg:col-span-2",
+          )}
         >
           <Pencil size={14} />
           Modifier
@@ -377,7 +382,10 @@ export function AppointmentDetails({
           <button
             type="button"
             onClick={transitions.includes("NO_SHOW") ? () => onStatusChange("NO_SHOW") : onCancel}
-            className="flex items-center justify-center gap-1 rounded-lg bg-[#FBF4F6] py-2 text-sm font-semibold text-red-600 hover:bg-red-50"
+            className={cn(
+              "flex items-center justify-center gap-1 rounded-lg bg-[#FBF4F6] py-2 text-sm font-semibold text-red-600 hover:bg-red-50 max-lg:min-h-11",
+              splitCancel && "max-lg:hidden",
+            )}
           >
             <UserX size={14} />
             {transitions.includes("NO_SHOW") ? "No-show / Annuler" : "Annuler"}
@@ -385,6 +393,26 @@ export function AppointmentDetails({
         ) : (
           <span />
         )}
+        {/* Mobile : le bouton commun marquait un no-show sans permettre d'annuler. */}
+        {splitCancel ? (
+          <>
+            <button
+              type="button"
+              onClick={() => onStatusChange("NO_SHOW")}
+              className="flex min-h-11 items-center justify-center gap-1 rounded-lg bg-[#FBF4F6] py-2 text-sm font-semibold text-red-600 lg:hidden"
+            >
+              <UserX size={14} />
+              No-show
+            </button>
+            <button
+              type="button"
+              onClick={onCancel}
+              className="flex min-h-11 items-center justify-center gap-1 rounded-lg bg-[#FBF4F6] py-2 text-sm font-semibold text-red-600 lg:hidden"
+            >
+              Annuler le RDV
+            </button>
+          </>
+        ) : null}
       </div>
 
       {noShows >= 2 ? (
@@ -650,12 +678,12 @@ export function AppointmentDetails({
                 onChange={(event) => setPromoCode(event.target.value.toUpperCase())}
                 placeholder="Ex : E4FB"
                 autoComplete="off"
-                className="h-10 min-w-0 flex-1 rounded-xl border border-line bg-white px-3 text-sm font-semibold uppercase tracking-wide outline-none focus:border-primary"
+                className="h-10 min-w-0 flex-1 rounded-xl border border-line bg-white px-3 text-sm font-semibold uppercase tracking-wide outline-none focus:border-primary max-sm:flex-none max-lg:h-11"
               />
               <button
                 type="submit"
                 disabled={busy || !promoCode.trim()}
-                className="h-10 shrink-0 rounded-xl bg-primary px-4 text-sm font-semibold text-white disabled:opacity-50"
+                className="h-10 shrink-0 rounded-xl bg-primary px-4 text-sm font-semibold text-white disabled:opacity-50 max-lg:h-11"
               >
                 Appliquer
               </button>
@@ -692,7 +720,7 @@ export function AppointmentDetails({
             href={waHref}
             target="_blank"
             rel="noreferrer"
-            className="flex items-center justify-center gap-2 rounded-lg bg-emerald-700 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
+            className="flex items-center justify-center gap-2 rounded-lg bg-emerald-700 py-2 text-sm font-semibold text-white hover:bg-emerald-800 max-lg:min-h-11"
           >
             Ouvrir WhatsApp
           </a>

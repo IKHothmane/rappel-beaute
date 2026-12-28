@@ -1,8 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { ROLE_LABEL, useCurrentUser } from "@/components/auth/session-provider";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCurrentUser } from "@/components/auth/session-provider";
+import { usePlanFeatures } from "@/components/subscriptions/plan-features-provider";
 import CustomersDashboard, {
   type Customer,
   type CustomerFilter,
@@ -15,7 +16,7 @@ import {
   whatsappHref,
 } from "@/components/customers/customers-helpers";
 import { useToast } from "@/components/ui/toast";
-import { canEditCustomerMarketing, canReadAnalytics, canSendWhatsapp, canWriteFeatureLimited } from "@/lib/rbac";
+import { canAccessNav, canEditCustomerMarketing, canReadAnalytics, canSendWhatsapp, canWriteFeatureLimited } from "@/lib/rbac";
 import { getAnalyticsOverview } from "@/modules/analytics/service";
 import {
   createCustomer,
@@ -111,6 +112,15 @@ export function CustomersPageView() {
   const router = useRouter();
   const { toast } = useToast();
   const user = useCurrentUser();
+  const { isNavBlocked } = usePlanFeatures();
+  const [desktop, setDesktop] = useState(false);
+  useEffect(() => {
+    const media = window.matchMedia("(min-width: 1024px)");
+    const sync = () => setDesktop(media.matches);
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, []);
   const canWrite = canWriteFeatureLimited(user.role, "customers");
   const canMarketing = canEditCustomerMarketing(user.role);
   const financeHidden = user.role === "STAFF" || user.role === "CASHIER";
@@ -133,6 +143,11 @@ export function CustomersPageView() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editing, setEditing] = useState<CustomerDetail | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  // Une réponse plus ancienne ne doit pas écraser la recherche en cours ; un échec n'est signalé à la place de la
+  // liste que si les lignes affichées ne correspondent pas à la demande.
+  const requestRef = useRef(0);
+  const shownRef = useRef("");
   useEffect(() => {
     const url = new URL(window.location.href);
     if (url.searchParams.get("action") !== "new") return;
@@ -154,8 +169,13 @@ export function CustomersPageView() {
   }, [searchInput]);
 
   const refresh = useCallback(async () => {
+    const request = ++requestRef.current;
+    const key = `${segment}|${page}|${search}`;
     try {
       const res = await listCustomers({ search, segment, page, limit: PAGE_SIZE });
+      if (request !== requestRef.current) return;
+      shownRef.current = key;
+      setLoadFailed(false);
       setRows(res.data);
       setKpis({ ...EMPTY_KPIS, ...res.kpis });
       setTotal(res.pagination.total);
@@ -166,6 +186,8 @@ export function CustomersPageView() {
         return res.data[0]?.id ?? null;
       });
     } catch {
+      if (request !== requestRef.current) return;
+      if (shownRef.current !== key) setLoadFailed(true);
       toast("Impossible de charger les clientes.", "error");
     }
   }, [search, segment, page, toast]);
@@ -201,7 +223,7 @@ export function CustomersPageView() {
   }, [financeHidden]);
 
   useEffect(() => {
-    if (!selectedId) return;
+    if (!desktop || !selectedId) return;
     let cancelled = false;
 
     void (async () => {
@@ -251,9 +273,7 @@ export function CustomersPageView() {
     return () => {
       cancelled = true;
     };
-  }, [selectedId, dataRevision]);
-
-  const selected = useMemo(() => rows.find((r) => r.id === selectedId) ?? null, [rows, selectedId]);
+  }, [desktop, selectedId, dataRevision]);
 
   const mappedCustomers = useMemo(
     () => rows.map((row) => mapListItem(row, profileExtras[row.id])),
@@ -322,7 +342,8 @@ export function CustomersPageView() {
       <CustomersMobile
         orgName={user.orgName}
         canSendWhatsApp={canSendWhatsapp(user.role)}
-        roleLabel={ROLE_LABEL[user.role] ?? user.role}
+        canBook={canWriteFeatureLimited(user.role, "agenda") && !isNavBlocked("agenda")}
+        canCash={canAccessNav(user.role, "cash-register") && !isNavBlocked("cash-register")}
         kpis={kpis}
         overview={overview}
         reactivationPotential={reactivationPotential}
@@ -343,11 +364,14 @@ export function CustomersPageView() {
         page={page}
         totalPages={totalPages}
         onPageChange={setPage}
-        onSelect={setSelectedId}
-        selected={selected}
         onNewCustomer={openCreate}
         onEdit={openEdit}
         onExport={() => openReportExport("customers", "csv", { preset: "year" })}
+        loadFailed={loadFailed}
+        onRetry={() => {
+          setLoading(true);
+          void refresh().finally(() => setLoading(false));
+        }}
       />
 
       <div className="hidden lg:block">

@@ -94,3 +94,8 @@ export function limitDecimalInput(raw: string, maxDigits = PRICE_MAX_DIGITS): st
   const decPart = cleaned.slice(comma + 1).replace(/,/g, "").slice(0, 3);
   return `${intPart},${decPart}`;
 }
+
+/** Prix MAD : deux décimales au plus, comme la colonne Decimal(10,2). */
+export function limitPriceInput(raw: string): string {
+  return limitDecimalInput(raw).replace(/(,\d{2})\d+$/, "$1");
+}

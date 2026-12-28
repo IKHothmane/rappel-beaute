@@ -138,7 +138,7 @@ export function AppLoginForm() {
         <input type="checkbox" name="remember" defaultChecked /> Se souvenir de moi pendant 30 jours
       </label>
       <p className="mt-3 text-right text-sm">
-        <Link href="/forgot-password/" className="font-semibold text-primary">
+        <Link href="/forgot-password/" className="font-semibold text-primary max-lg:inline-flex max-lg:min-h-11 max-lg:items-center">
           Mot de passe oublié ?
         </Link>
       </p>
@@ -152,7 +152,7 @@ export function AppLoginForm() {
       ) : null}
       <p className="mt-6 border-t border-line pt-4 text-center text-sm text-ink/70">
         Pas encore de compte ?{" "}
-        <a href={signupHref} className="font-semibold text-primary">
+        <a href={signupHref} className="font-semibold text-primary max-lg:inline-flex max-lg:min-h-11 max-lg:items-center">
           Créer mon institut
         </a>
       </p>

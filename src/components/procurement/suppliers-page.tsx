@@ -55,7 +55,9 @@ export function SuppliersPageView() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editing, setEditing] = useState<SupplierDetail | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [loadError, setLoadError] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
+  const latestLoad = useRef(0);
 
   useEffect(() => {
     const t = setTimeout(() => setSearch(searchInput.trim()), 250);
@@ -63,17 +65,32 @@ export function SuppliersPageView() {
   }, [searchInput]);
 
   const refresh = useCallback(async () => {
+    const load = ++latestLoad.current;
     try {
       const active = status === "all" ? null : status === "active";
       const [res, products] = await Promise.all([
         listSuppliers({ search, active, limit: 50 }),
         listProducts({ limit: 100, active: true }).catch(() => null),
       ]);
-      setRows(res.data);
+      const all = [...res.data];
+      // La liste mobile défile d'un seul tenant : toutes les pages sont chargées.
+      if (window.matchMedia("(max-width: 1023px)").matches) {
+        for (let page = 2; page <= res.pagination.totalPages; page++) {
+          const next = await listSuppliers({ search, active, limit: 50, page });
+          if (!next.data.length) break;
+          all.push(...next.data);
+        }
+      }
+      // Une recherche plus récente est partie entre-temps : ce résultat est périmé.
+      if (load !== latestLoad.current) return;
+      setRows(Array.from(new Map(all.map((row) => [row.id, row])).values()));
       setKpis(res.kpis);
       setTotal(res.pagination.total);
       if (products) setCatalog(products.data);
+      setLoadError(false);
     } catch {
+      if (load !== latestLoad.current) return;
+      setLoadError(true);
       toast("Impossible de charger les fournisseurs.", "error");
     }
   }, [search, status, toast]);
@@ -114,6 +131,11 @@ export function SuppliersPageView() {
     setDrawerOpen(true);
   }
 
+  function retry() {
+    setLoading(true);
+    refresh().finally(() => setLoading(false));
+  }
+
   async function openEdit(id?: string) {
     const sid = id ?? selectedId;
     if (!sid) return;
@@ -147,25 +169,22 @@ export function SuppliersPageView() {
       <SuppliersMobile
         orgName={user.orgName}
         kpis={kpis}
-        productLinks={productLinks}
         inactiveCount={inactiveCount}
         canWrite={canWrite}
         financeHidden={financeHidden}
         showPurchases={showPurchases}
         searchInput={searchInput}
         onSearchChange={setSearchInput}
-        searchRef={searchRef}
         status={status}
         onStatus={setStatus}
         rows={rows}
         total={total}
         loading={loading}
-        selectedId={selectedId}
-        onSelect={setSelectedId}
-        selected={selected}
+        loadError={loadError}
+        onRetry={retry}
         catalog={catalog}
         onCreate={() => void openCreate()}
-        onEdit={() => void openEdit()}
+        onEdit={(id) => void openEdit(id)}
       />
 
       <div className="hidden flex-col gap-5 lg:flex">

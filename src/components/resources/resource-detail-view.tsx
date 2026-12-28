@@ -98,7 +98,7 @@ export function ResourceDetailView({ resourceId }: { resourceId: string }) {
 
   return (
     <div>
-      <Link href="/resources/" className="mb-4 inline-block text-sm text-primary">
+      <Link href="/resources/" className="mb-4 inline-block text-sm text-primary max-lg:inline-flex max-lg:min-h-11 max-lg:items-center">
         ← Ressources
       </Link>
 
@@ -150,7 +150,7 @@ export function ResourceDetailView({ resourceId }: { resourceId: string }) {
             {canWrite ? (
               <button
                 type="button"
-                className="text-sm text-primary hover:underline"
+                className="text-sm text-primary hover:underline max-lg:min-h-11"
                 onClick={async () => {
                   const result = await updateResource(resourceId, { active: !resource.active });
                   if (!result.ok) toast(result.error, "error");

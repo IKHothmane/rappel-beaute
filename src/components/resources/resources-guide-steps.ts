@@ -27,7 +27,7 @@ export const RESOURCES_STEPS: readonly GuideStep[] = [
     id: "res-metrics", target: "res-metrics",
     title: "L’état de vos espaces",
     description: "Ces indicateurs donnent le nombre de ressources, celles qui sont disponibles, celles en cours d’utilisation et les maintenances prévues.",
-    mobileDescription: "Ces indicateurs donnent le nombre de ressources, celles qui sont libres ou en soin en ce moment, et le chiffre d’affaires du mois (masqué selon vos droits).",
+    mobileDescription: "Ces compteurs donnent le nombre de ressources, celles qui sont libres ou en soin en ce moment et celles avec une maintenance prévue ; ils filtrent aussi la liste. Bilan affiche l’activité du jour et, selon vos droits, le chiffre d’affaires du mois.",
   },
   {
     id: "res-search", target: "res-search",
@@ -39,6 +39,7 @@ export const RESOURCES_STEPS: readonly GuideStep[] = [
     id: "res-filters", target: "res-filters",
     title: "Filtrer par type",
     description: "Affichez toutes les ressources, ou seulement un type (cabine, salle, fauteuil, table, machine, équipement…) parmi ceux de votre catalogue. Ces filtres restent inchangés pendant la visite.",
+    mobileDescription: "Le bouton Filtres permet de n’afficher qu’un type de ressource (cabine, salle, fauteuil, table, machine, équipement…) parmi ceux de votre catalogue. Ces filtres restent inchangés pendant la visite.",
   },
   {
     id: "res-list", target: "res-list",
@@ -50,7 +51,7 @@ export const RESOURCES_STEPS: readonly GuideStep[] = [
     id: "res-card", target: "res-card",
     title: "Une carte de ressource",
     description: "Voici la première ressource de votre liste. Cliquez sur une carte pour afficher sa fiche détaillée. Aucune ressource n’est modifiée pendant cette visite.",
-    mobileDescription: "Voici la première ressource de votre liste. Le bouton Voir la fiche affiche son détail et Planning ouvre le planning de l’équipe. Aucune ressource n’est modifiée pendant cette visite.",
+    mobileDescription: "Voici la première ressource de votre liste. Le bouton Fiche affiche son détail : créneaux du jour, prestations, maintenances et lien vers le planning de l’équipe. Aucune ressource n’est modifiée pendant cette visite.",
   },
   {
     id: "res-card-status", target: "res-card-status",
@@ -61,7 +62,7 @@ export const RESOURCES_STEPS: readonly GuideStep[] = [
     id: "res-card-edit", target: "res-card-edit", write: true,
     title: "Modifier une ressource",
     description: "Modifier rouvre le formulaire pré-rempli pour changer le nom, le type ou les prestations associées.",
-    mobileDescription: "Le bouton ⋯ ouvre un menu : Modifier, Désactiver ou Réactiver la ressource, ou la Supprimer.",
+    mobileDescription: "Modifier rouvre le formulaire pré-rempli. Pour désactiver, réactiver ou supprimer la ressource, ouvrez sa Fiche.",
   },
   {
     id: "res-focus", target: "res-focus",
@@ -77,6 +78,7 @@ export const RESOURCES_STEPS: readonly GuideStep[] = [
     id: "res-maintenance", target: "res-maintenance", write: true,
     title: "Planifier une maintenance",
     description: "Le bouton Maintenance ouvre le panneau d’intervention de la ressource sélectionnée : le créneau est bloqué dans l’agenda pendant l’intervention. Il n’est pas ouvert pendant cette visite.",
+    mobileDescription: "Le bouton Maintenance d’une carte ouvre le panneau d’intervention de cette ressource : le créneau est bloqué dans l’agenda pendant l’intervention. Il n’est pas ouvert pendant cette visite.",
   },
   {
     id: "res-add", target: "res-add", write: true, opens: true,

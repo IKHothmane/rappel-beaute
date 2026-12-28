@@ -51,7 +51,7 @@ export function InstituteLogoField({
             type="button"
             disabled={busy}
             onClick={() => inputRef.current?.click()}
-            className="mt-2 h-9 rounded-lg bg-white px-3 text-[13px] font-semibold text-ink shadow-sm disabled:opacity-50"
+            className="mt-2 h-9 rounded-lg bg-white px-3 text-[13px] font-semibold text-ink shadow-sm disabled:opacity-50 max-lg:h-11"
           >
             {busy ? "Envoi…" : logoUrl ? "Changer le logo" : "Ajouter un logo"}
           </button>

@@ -15,6 +15,7 @@ export function RestartTutorialButton({
   return (
     <button
       {...props}
+      data-tutorial-launcher
       type="button"
       aria-busy={busy || undefined}
       aria-disabled={busy || !restart || undefined}

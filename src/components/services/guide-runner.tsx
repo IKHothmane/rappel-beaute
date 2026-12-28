@@ -246,7 +246,7 @@ export function PageGuide({ lockId, attr, rootTarget, steps: allSteps, canWrite,
   }
 
   return (
-    <div className="min-w-0 max-sm:w-full max-sm:[&>button]:w-full max-sm:[&>button]:justify-center">
+    <div data-tutorial-launcher className="min-w-0">
       <button
         ref={triggerRef}
         type="button"

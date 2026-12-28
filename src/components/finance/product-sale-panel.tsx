@@ -292,7 +292,7 @@ export function ProductSalePanel({
   const promosCollapsed = embedded && !keepOpen && !showAllPromos && !searching;
 
   const cartBlock = (
-    <div>
+    <div className={cart.length ? undefined : "rb-empty-cart"}>
       <div className="mb-1.5 flex items-center justify-between gap-2">
         <p className="text-[12px] font-bold uppercase tracking-wider text-ink/45">
           Panier{cart.length > 0 ? ` (${cart.length})` : ""}
@@ -352,7 +352,7 @@ export function ProductSalePanel({
   );
 
   return (
-    <div className={cn("space-y-4", embedded && "rounded-xl border border-dashed border-primary/25 bg-white p-3")}>
+    <div className={cn("space-y-4", embedded && "rb-cart-panel rounded-xl border border-dashed border-primary/25 bg-white p-3")}>
       {embedded ? (
         <p className="text-[12px] font-bold uppercase tracking-wider text-ink/45">
           Produits & codes promo produits

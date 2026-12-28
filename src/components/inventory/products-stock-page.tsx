@@ -51,6 +51,9 @@ export function ProductsStockPage() {
   const canExport = canReadAnalytics(user.role) && !financeHidden;
   const currentTab = useMemo(() => parseTab(searchParams.get("tab")), [searchParams]);
   const [createRequestId, setCreateRequestId] = useState(0);
+  useEffect(() => {
+    if (currentTab === "catalogue" && createRequestId) setCreateRequestId(0);
+  }, [currentTab, createRequestId]);
   const [catalog, setCatalog] = useState<ProductListItem[]>([]);
   const [kpis, setKpis] = useState<StockKpis | null>(null);
   const [total, setTotal] = useState(0);
@@ -138,7 +141,7 @@ export function ProductsStockPage() {
 
   return (
     <div
-      className="w-full min-w-0 space-y-6"
+      className="rb-products-page w-full min-w-0 space-y-6"
       data-products-tour="prd-root"
       data-loading={overviewLoading || (currentTab === "catalogue" && catalogueLoading) ? "true" : "false"}
     >
@@ -156,7 +159,7 @@ export function ProductsStockPage() {
           <h1 className="font-serif text-2xl font-bold tracking-tight text-[#58152F] sm:text-3xl">
             Produits & Stock
           </h1>
-          <p className="mt-1 max-w-lg text-sm leading-5 text-[#654254]">
+          <p className="mt-1 hidden lg:block max-w-lg text-sm leading-5 text-[#654254]">
             Gérez le catalogue, les niveaux de stock, les mouvements, l’inventaire et les alertes
             dans un seul espace.
           </p>
@@ -173,10 +176,11 @@ export function ProductsStockPage() {
               type="button"
               onClick={handleCreateProduct}
               data-products-tour="prd-add"
-              className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#AC0E4C] px-5 text-sm font-semibold text-white shadow-lg shadow-[#AC0E4C]/15 transition hover:bg-[#850F3C] max-sm:w-full"
+              aria-haspopup="dialog"
+              className="rb-mobile-fab inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#AC0E4C] px-5 text-sm font-semibold text-white shadow-lg shadow-[#AC0E4C]/15 transition hover:bg-[#850F3C]"
             >
-              <Plus size={17} />
-              Nouveau produit
+              <Plus size={17} aria-hidden />
+              <span className="max-lg:sr-only">Nouveau produit</span>
             </button>
           ) : null}
         </div>
@@ -209,6 +213,7 @@ export function ProductsStockPage() {
             <button
               key={tab.id}
               type="button"
+              aria-current={active ? "page" : undefined}
               onClick={() => setTab(tab.id)}
               className={cn(
                 "inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-[13px] font-semibold transition-all duration-200",
@@ -216,7 +221,7 @@ export function ProductsStockPage() {
               )}
             >
               <Icon size={15} />
-              {tab.label}
+              <span>{tab.label}</span>
             </button>
           );
         })}

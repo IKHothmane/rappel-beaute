@@ -1,44 +1,51 @@
 "use client";
-import { MetricCard } from "@/components/ui/metric-card";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   BadgePercent,
-  Bot,
   CalendarDays,
+  ChevronRight,
   Copy,
-  Gift,
-  Percent,
   Plus,
   Receipt,
   Search,
-  Sparkles,
-  Users,
-  Wallet,
+  SlidersHorizontal,
   Zap,
 } from "lucide-react";
 import {
-  type PromoSimulation,
+  type PromoStatusFilter,
   type PromoTab,
+  type PromoTypeFilter,
   discountLabel,
   fillRatio,
   perimeterLabel,
   promoShortId,
+  simulationFor,
   statusChip,
+  validityLabel,
 } from "@/components/promo/promo-helpers";
+import { Dropdown } from "@/components/ui/dropdown";
+import { PremiumSidePanel } from "@/components/ui/premium-side-panel";
 import { cn, formatMad } from "@/lib/utils";
 import type { CustomerListItem } from "@/types/customer";
-import type { PromotionKpis, PromotionListItem } from "@/types/promo";
+import {
+  PROMOTION_CREATABLE_TYPES,
+  PROMOTION_TYPE_LABEL,
+  PROMOTION_TYPES,
+  type PromotionKpis,
+  type PromotionListItem,
+} from "@/types/promo";
+import type { ServiceListItem } from "@/types/service";
 
 type Insight = {
   headline: string;
   recommendation: string;
   conflict: string;
-  best: PromotionListItem | null;
 };
 
 type Props = {
+  orgName: string;
   kpis: PromotionKpis | null;
   kpiHints: { pos: string; revenue: string; conversion: string };
   effort: number | null;
@@ -49,18 +56,23 @@ type Props = {
   tab: PromoTab;
   onTab: (t: PromoTab) => void;
   counts: Record<PromoTab, number>;
+  status: PromoStatusFilter;
+  onStatus: (s: PromoStatusFilter) => void;
+  type: PromoTypeFilter;
+  onType: (t: PromoTypeFilter) => void;
+  onReset: () => void;
   loading: boolean;
+  loadError: boolean;
+  onRetry: () => void;
   rows: PromotionListItem[];
-  selected: PromotionListItem | null;
-  onSelect: (id: string) => void;
+  /** Toutes les offres chargées : la fiche ouverte y reste même si un filtre la retire de la liste. */
+  allRows: PromotionListItem[];
+  services: ServiceListItem[];
+  simCustomer: CustomerListItem | null;
   canWrite: boolean;
+  canAgenda: boolean;
   onAdd: () => void;
   onDeploy: () => void;
-  canPos: boolean;
-  canAgenda: boolean;
-  sim: PromoSimulation | null;
-  simCustomer: CustomerListItem | null;
-  simLines: { name: string; price: number }[];
   onCopy: (text: string, label: string) => void;
   onToggleStatus: (p: PromotionListItem) => void;
 };
@@ -72,7 +84,18 @@ const TABS: { id: PromoTab; label: string }[] = [
   { id: "audit", label: "Historique" },
 ];
 
+const STATUS_OPTIONS = [
+  { value: "all", label: "Tous les statuts" },
+  { value: "active", label: "Actives", dotClassName: "bg-emerald-500" },
+  { value: "scheduled", label: "Programmées", dotClassName: "bg-amber-500" },
+  { value: "archived", label: "Archivées", dotClassName: "bg-gray-400" },
+];
+
+const fr = (n: number) => String(n).replace(".", ",");
+const money = (n: number | undefined) => (n === undefined ? "—" : formatMad(n));
+
 export function PromotionsMobile({
+  orgName,
   kpis,
   kpiHints,
   effort,
@@ -83,347 +106,399 @@ export function PromotionsMobile({
   tab,
   onTab,
   counts,
+  status,
+  onStatus,
+  type,
+  onType,
+  onReset,
   loading,
+  loadError,
+  onRetry,
   rows,
-  selected,
-  onSelect,
+  allRows,
+  services,
+  simCustomer,
   canWrite,
+  canAgenda,
   onAdd,
   onDeploy,
-  canPos,
-  canAgenda,
-  sim,
-  simCustomer,
-  simLines,
   onCopy,
   onToggleStatus,
 }: Props) {
-  const [view, setView] = useState<"list" | "focus">("list");
-  const chip = selected ? statusChip(selected) : null;
-
-  if (view === "focus" && selected) {
-    return (
-      <div className="rb-mobile-module w-full space-y-4 pb-8 lg:hidden">
-        <button
-          type="button"
-          className="text-[13px] font-semibold text-primary"
-          onClick={() => {
-            setView("list");
-            window.scrollTo({ top: 0, behavior: "instant" });
-          }}
-        >
-          ← Offres
-        </button>
-        <section className="space-y-3 rounded-[26px] border border-[#F0E7EB] bg-white p-4 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#981C52]">
-              Inspection
-            </span>
-            <span className="font-mono text-[11px] text-[#765E6B]">{promoShortId(selected.id)}</span>
-          </div>
-          <div className="flex items-center justify-between rounded-2xl border border-[#F1E8EC] bg-[#FFF7FB] p-3">
-            <div>
-              <p className="text-[18px] font-bold text-[#30202C]">{selected.code ?? selected.name}</p>
-              <p className="text-[13px] text-[#765E6B]">
-                {selected.name} · {discountLabel(selected)}
-              </p>
-            </div>
-            {selected.code ? (
-              <button
-                type="button"
-                onClick={() => onCopy(selected.code!, "Code copié")}
-                className="inline-flex h-8 items-center gap-1 rounded-xl bg-white px-2.5 text-[12px] font-semibold text-[#981C52] shadow-sm"
-              >
-                <Copy size={14} />
-                Copier
-              </button>
-            ) : null}
-          </div>
-          <span className={cn("inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold", chip?.className)}>
-            {chip?.label}
-          </span>
-          <div className="grid grid-cols-2 gap-2 text-[12px] text-ink/70">
-            <div className="rounded-lg bg-[#FFF7F9] p-2">
-              {selected.maxUsesPerCustomer === 1 ? "Une seule fois" : "Plusieurs fois"}
-            </div>
-          </div>
-          {sim ? (
-            <div className="space-y-2 rounded-xl bg-[#FCE9F4] p-3">
-              <p className="flex items-center gap-1.5 text-[14px] font-semibold">
-                <Receipt size={16} className="text-primary" />
-                Simulation ticket
-              </p>
-              {simCustomer ? (
-                <p className="text-[13px]">
-                  {simCustomer.firstName} {simCustomer.lastName}
-                </p>
-              ) : (
-                <p className="text-[12px] text-ink/45">Testez le code au POS pour le ticket réel.</p>
-              )}
-              {simLines.map((l) => (
-                <div key={l.name} className="flex justify-between text-[13px]">
-                  <span>{l.name}</span>
-                  <span className="font-medium">{formatMad(l.price)}</span>
-                </div>
-              ))}
-              <div className="flex justify-between text-[12px] text-ink/45">
-                <span>Sous-total</span>
-                <span>{formatMad(sim.subtotal)}</span>
-              </div>
-              <div className="flex justify-between font-semibold text-primary">
-                <span>Remise</span>
-                <span>-{formatMad(sim.discount)}</span>
-              </div>
-              <div className="flex justify-between text-[18px] font-bold">
-                <span>Net</span>
-                <span className="text-primary">{formatMad(sim.net)}</span>
-              </div>
-              <ul className="space-y-1 text-[11px]">
-                {sim.checks.map((c) => (
-                  <li key={c.label} className={c.ok ? "text-emerald-800" : "text-amber-800"}>
-                    {c.ok ? "✓" : "!"} {c.label}
-                  </li>
-                ))}
-              </ul>
-              <div className="grid grid-cols-2 gap-2">
-                {canAgenda ? (
-                  <Link
-                    href="/agenda/"
-                    className="flex h-10 items-center justify-center gap-1 rounded-lg bg-white text-[12px] font-semibold shadow-sm"
-                  >
-                    <CalendarDays size={15} className="text-[#7B5900]" />
-                    Agenda
-                  </Link>
-                ) : null}
-              </div>
-            </div>
-          ) : null}
-          {canWrite ? (
-            <button
-              type="button"
-              onClick={() => onToggleStatus(selected)}
-              className="h-11 w-full rounded-xl bg-[#981C52] text-[13px] font-semibold text-white transition hover:bg-[#78133E]"
-            >
-              {selected.status === "ACTIVE" ? "Désactiver" : "Activer"}
-            </button>
-          ) : null}
-        </section>
-      </div>
-    );
-  }
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const open = openId ? (allRows.find((p) => p.id === openId) ?? null) : null;
+  const filterCount = (status !== "all" ? 1 : 0) + (type !== "all" ? 1 : 0);
+  const filtered = Boolean(search.trim()) || filterCount > 0 || tab !== "all";
+  const failed = loadError && !kpis;
+  const perimeter = (p: PromotionListItem) =>
+    perimeterLabel(p, p.serviceId ? (services.find((s) => s.id === p.serviceId)?.name ?? "Prestation liée") : null);
 
   return (
-    <div className="rb-mobile-module w-full space-y-4 pb-8 lg:hidden">
-      <section className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#54112F] via-[#831D4A] to-[#B83E72] px-5 py-7 text-white shadow-lg">
-        <div className="pointer-events-none absolute -right-12 -top-16 h-48 w-48 rounded-full border-[32px] border-white/5" />
-        <div className="relative space-y-3">
-          <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold">
-            <BadgePercent size={13} />
-            Marketing & fidélisation
-          </div>
-          <h1 className="text-[28px] font-bold leading-9 tracking-tight">Promotions & offres</h1>
-          <p className="text-[13px] leading-relaxed text-pink-100">
-            Créez des offres et suivez vos campagnes commerciales.
+    <div className="rb-mobile-module flex flex-col gap-3 text-[#321d29] lg:hidden">
+      <header>
+        <h1>Promotions</h1>
+        <p className="mt-1 text-xs text-[#735b68]">
+          {orgName || "Votre institut"}
+          {!canWrite && " · Lecture seule"}
+        </p>
+        {canWrite && (
+          <button type="button" onClick={onAdd} aria-haspopup="dialog" className="rb-mobile-fab">
+            <Plus aria-hidden />
+            <span className="sr-only">Nouvelle promotion</span>
+          </button>
+        )}
+      </header>
+
+      <section className="rounded-[22px] bg-gradient-to-br from-[#4b0e2a] via-[#681537] to-[#86244c] p-3 text-white shadow-md">
+        <div className="flex flex-wrap items-end justify-between gap-x-3 px-1">
+          <p>
+            <span className="block text-[11px] font-medium">CA généré ce mois</span>
+            <strong className="block text-2xl tabular-nums">{money(kpis?.estimatedRevenueMonth)}</strong>
           </p>
-          <div className="flex items-center gap-3 rounded-2xl border border-white/20 bg-white/10 px-4 py-3">
-            <Gift size={22} className="text-pink-100" />
-            <div>
-              <p className="text-2xl font-extrabold">{kpis?.activeCount ?? "—"}</p>
-              <p className="text-[11px] text-pink-100">Promotions actives</p>
+          {kpis && <p className="pb-1 text-xs text-rose-100">{kpiHints.revenue}</p>}
+        </div>
+        <dl className="mt-2 grid grid-cols-3 gap-1 text-center">
+          {(
+            [
+              ["Actives", kpis?.activeCount],
+              ["Clientes", kpis?.customersTouchedMonth],
+              ["Passages", kpis?.usedThisMonth],
+            ] as const
+          ).map(([label, n]) => (
+            <div key={label} className="flex min-w-0 flex-col-reverse rounded-xl bg-white/10 py-2">
+              <dt className="text-[11px] font-medium">{label}</dt>
+              <dd className="text-xl font-bold tabular-nums">{n ?? (loading ? "…" : "—")}</dd>
+            </div>
+          ))}
+        </dl>
+        <details className="mt-2 border-t border-white/20 text-sm">
+          <summary className="min-h-11 cursor-pointer pt-3 font-semibold">Bilan</summary>
+          <div className="space-y-1 pb-2 text-rose-50">
+            <p>
+              Remises accordées · <strong>{money(kpis?.discountTotalMonth)}</strong>
+              {effort != null ? ` (taux ${fr(effort)} %)` : ""}
+            </p>
+            <p>
+              Utilisation des plafonds · <strong>{conversion != null ? `${fr(conversion)} %` : "—"}</strong>
+            </p>
+            {kpis && kpiHints.pos !== "vs mois dernier" && (
+              <p>
+                Passages POS · <strong>{kpiHints.pos}</strong>
+              </p>
+            )}
+            <p>
+              Archivées · <strong>{kpis?.archivedCount ?? "—"}</strong>
+            </p>
+            <div className="mt-2 border-t border-white/20 pt-2">
+              <p className="font-semibold">Copilote</p>
+              <p>{insight.headline}</p>
+              <p className="mt-1 text-xs text-rose-100">{insight.recommendation}</p>
+              <p className="mt-1 text-xs text-rose-100">{insight.conflict}</p>
             </div>
           </div>
-          {canWrite ? (
-            <div className="grid gap-2 pt-1">
-              <button
-                type="button"
-                onClick={onAdd}
-                className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-white text-[14px] font-bold text-[#831D4A] shadow-md"
-              >
-                <Plus size={17} />
-                Nouvelle promotion
-              </button>
-              <button
-                type="button"
-                onClick={onDeploy}
-                className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-white/30 bg-white/10 text-[14px] font-semibold text-white"
-              >
-                <Zap size={16} />
-                Préparer une offre
-              </button>
-            </div>
-          ) : null}
-        </div>
+        </details>
       </section>
 
-      <section className="relative overflow-hidden rounded-[24px] border border-[#EAD5DF] bg-gradient-to-r from-[#FFF4F8] via-white to-[#FFF8FB] p-4 text-[#382633] shadow-sm">
-        <div className="flex items-center justify-between">
-          <span className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-[#831D4A]">
-            <Bot size={14} />
-            Copilote
-          </span>
-          <Sparkles size={14} className="text-[#B83E72]" />
-        </div>
-        <p className="mt-2 text-[13px] leading-snug text-[#382633]">{insight.headline}</p>
-        <p className="mt-2 text-[12px] text-[#765E6B]">{insight.recommendation}</p>
-        <p className="mt-1.5 rounded-lg bg-white/80 px-2 py-1.5 text-[11px] text-[#765E6B]">{insight.conflict}</p>
-      </section>
-
-      <section>
-        <div className="mb-2 flex items-center justify-between">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-ink/45">Performances du mois</span>
-        </div>
-        <div className="grid grid-cols-2 gap-2.5 rb-metric-row">
-          <KpiMini
-            label="Promos actives"
-            value={kpis ? String(kpis.activeCount) : "—"}
-            hint={`${kpis?.archivedCount ?? 0} archivées`}
-            icon={<Gift size={16} className="text-primary" />}
-          />
-          <KpiMini
-            label="Clientes touchées"
-            value={kpis ? String(kpis.customersTouchedMonth) : "—"}
-            hint="Usages distincts"
-            icon={<Users size={16} className="text-[#7B5900]" />}
-          />
-          <KpiMini
-            label="Passages POS"
-            value={kpis ? String(kpis.usedThisMonth) : "—"}
-            hint={kpiHints.pos}
-            icon={<Receipt size={16} className="text-primary" />}
-          />
-          <KpiMini
-            label="CA généré"
-            value={kpis ? formatMad(kpis.estimatedRevenueMonth) : "—"}
-            hint={kpiHints.revenue}
-            icon={<Wallet size={16} className="text-[#7B5900]" />}
-          />
-          <KpiMini
-            label="Effort remise"
-            value={kpis ? formatMad(kpis.discountTotalMonth) : "—"}
-            hint={effort != null ? `Taux ${String(effort).replace(".", ",")} %` : "Remises accordées"}
-            icon={<BadgePercent size={16} />}
-          />
-          <KpiMini
-            label="Utilisation"
-            value={conversion != null ? `${String(conversion).replace(".", ",")} %` : "—"}
-            hint={kpiHints.conversion}
-            icon={<Percent size={16} className="text-primary" />}
-          />
-        </div>
-      </section>
-
-      <section className="space-y-2.5">
-        <div className="flex gap-1.5 overflow-x-auto rounded-2xl border border-[#F1E8EC] bg-white p-2 shadow-sm">
-          {TABS.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => onTab(t.id)}
-              className={cn(
-                "shrink-0 rounded-xl px-3.5 py-2 text-[13px] font-semibold transition-all duration-200",
-                tab === t.id ? "bg-[#981C52] text-white shadow-sm" : "text-[#765E6B] hover:bg-[#FAF0F5]",
-              )}
-            >
-              {t.label}
-              <span className="ml-1 text-[11px] opacity-80">({counts[t.id]})</span>
-            </button>
-          ))}
-        </div>
-        <div className="relative">
-          <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+      <div className="flex gap-2">
+        <label className="relative block min-w-0 flex-1">
+          <Search size={18} className="absolute left-3 top-3.5 text-[#795c6c]" aria-hidden />
           <input
+            type="search"
             value={search}
             onChange={(e) => onSearch(e.target.value)}
-            placeholder="Promotion, code, soin…"
-            className="h-11 w-full rounded-xl border border-[#F0E4EA] bg-[#FCF8FA] pl-10 pr-4 text-[13px] outline-none transition focus:border-[#C95483] focus:ring-2 focus:ring-pink-100"
+            aria-label="Rechercher une promotion, un code ou un soin"
+            placeholder="Offre, code, soin"
+            className="h-11 w-full rounded-xl bg-white pl-9 pr-2 text-base"
           />
+        </label>
+        <button
+          type="button"
+          aria-expanded={filtersOpen}
+          onClick={() => setFiltersOpen((value) => !value)}
+          className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-white px-3 text-sm font-semibold text-[#641331]"
+        >
+          <SlidersHorizontal size={16} aria-hidden />
+          Filtres{filterCount ? ` (${filterCount})` : ""}
+        </button>
+      </div>
+
+      {filtersOpen && (
+        <div className="space-y-3 rounded-2xl bg-white p-3 [&_button]:min-h-11">
+          <div>
+            <p className="mb-1 text-xs font-semibold text-[#725d68]">Statut</p>
+            <Dropdown
+              ariaLabel="Statut des promotions"
+              value={status}
+              onChange={(v) => onStatus(v as PromoStatusFilter)}
+              options={STATUS_OPTIONS}
+            />
+          </div>
+          <div>
+            <p className="mb-1 text-xs font-semibold text-[#725d68]">Type de promotion</p>
+            <Dropdown
+              ariaLabel="Type de promotion"
+              value={type}
+              onChange={(v) => onType(v as PromoTypeFilter)}
+              options={[
+                { value: "all", label: "Tous les types" },
+                ...PROMOTION_TYPES.filter(
+                  (t) => PROMOTION_CREATABLE_TYPES.includes(t) || allRows.some((p) => p.type === t),
+                ).map((t) => ({ value: t, label: PROMOTION_TYPE_LABEL[t] })),
+              ]}
+            />
+          </div>
         </div>
-      </section>
+      )}
+
+      <div className="grid grid-cols-4 gap-1 rounded-2xl bg-white p-1" role="group" aria-label="Catégories d’offres">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            aria-pressed={tab === t.id}
+            onClick={() => onTab(t.id)}
+            className="min-h-11 min-w-0 rounded-xl py-1 text-[13px] font-semibold text-[#765E6B] aria-pressed:bg-[#641331] aria-pressed:text-white"
+          >
+            {t.label}
+            <span className="block text-[11px] tabular-nums">{loading ? "…" : failed ? "—" : counts[t.id]}</span>
+          </button>
+        ))}
+      </div>
+
+      <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-2">
+        <h2 className="text-lg font-bold" aria-live="polite">
+          Offres {!loading && !failed && <span className="text-sm font-medium text-[#725d68]">({rows.length})</span>}
+        </h2>
+        <div className="flex items-center gap-3">
+          {filtered && (
+            <button type="button" onClick={onReset} className="min-h-11 text-sm font-semibold text-[#641331] underline">
+              Réinitialiser
+            </button>
+          )}
+          {canWrite && (
+            <button
+              type="button"
+              onClick={onDeploy}
+              aria-haspopup="dialog"
+              className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-[#641331]"
+            >
+              <Zap size={15} aria-hidden />
+              Préparer une offre
+            </button>
+          )}
+        </div>
+      </div>
 
       <section className="space-y-3">
         {loading ? (
-          <p className="rounded-[22px] border border-[#F1E8EC] bg-white p-6 text-center text-[13px] text-[#765E6B]">
-            Chargement…
-          </p>
-        ) : rows.length === 0 ? (
-          <p className="rounded-[22px] border border-[#F1E8EC] bg-white p-6 text-center text-[13px] text-[#765E6B]">
-            Aucune promotion.
+          <p role="status">Chargement…</p>
+        ) : failed ? (
+          <div role="alert" className="rounded-2xl bg-white p-5 text-center text-sm">
+            <p>Impossible de charger les promotions.</p>
+            <button type="button" onClick={onRetry} className={cn(action, "mt-3 flex-none px-4")}>
+              Réessayer
+            </button>
+          </div>
+        ) : !rows.length ? (
+          <p className="rounded-2xl bg-white p-5 text-center text-sm">
+            {filtered
+              ? "Aucune promotion ne correspond à ces filtres."
+              : canWrite
+                ? "Aucune promotion pour le moment. Créez la première avec le bouton +."
+                : "Aucune promotion pour le moment."}
           </p>
         ) : (
           rows.map((p) => {
-            const st = statusChip(p);
+            const chip = statusChip(p);
             const f = fillRatio(p);
-            const peri = perimeterLabel(p);
             return (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => {
-                  onSelect(p.id);
-                  setView("focus");
-                }}
-                className="flex w-full flex-col gap-2.5 rounded-[22px] border border-[#F1E8EC] bg-white p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#E7B9CD] hover:shadow-md"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <h2 className="text-[18px] font-semibold">{p.name}</h2>
-                      <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-bold", st.className)}>
-                        {st.label}
+              <article key={p.id} className="rounded-2xl border border-[#efdee6] bg-white p-3 shadow-sm [overflow-wrap:anywhere]">
+                <button type="button" aria-haspopup="dialog" onClick={() => setOpenId(p.id)} className="flex w-full items-start gap-3 text-left">
+                  <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-[#f9ecf2] text-[#781842]">
+                    <BadgePercent size={20} aria-hidden />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-center gap-1">
+                      <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold", chip.className)}>{chip.label}</span>
+                      <span className="whitespace-nowrap rounded-full bg-[#f9ecf2] px-2 py-0.5 text-[11px] font-semibold text-[#781842]">
+                        {discountLabel(p)}
                       </span>
-                    </div>
-                    {p.code ? (
-                      <p className="text-[11px] font-bold tracking-wider text-primary">CODE : {p.code}</p>
-                    ) : (
-                      <p className="text-[11px] text-ink/45">Sans code · automatique</p>
-                    )}
+                    </span>
+                    <strong className="mt-1 block text-base leading-snug">{p.name}</strong>
+                    <span className="block text-xs text-[#725d68]">
+                      {p.code ? `Code ${p.code}` : "Sans code · automatique"} · {perimeter(p).primary}
+                    </span>
+                  </span>
+                  <ChevronRight size={18} className="mt-1 shrink-0 text-[#a98b99]" aria-hidden />
+                </button>
+                <p className="mt-2 flex flex-wrap items-baseline justify-between gap-x-3 text-xs text-[#725d68]">
+                  <span>
+                    {f.max != null
+                      ? `${f.used} / ${f.max} utilisations`
+                      : `${p.usageCount} utilisation${p.usageCount > 1 ? "s" : ""}`}
+                  </span>
+                  <span>
+                    CA du mois{" "}
+                    <strong className="whitespace-nowrap text-sm text-[#641331]">
+                      {p.monthRevenue > 0 ? formatMad(p.monthRevenue) : "—"}
+                    </strong>
+                  </span>
+                </p>
+                {f.max != null && (
+                  <div aria-hidden className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#FCE9F4]">
+                    <div className="h-full rounded-full bg-primary" style={{ width: `${f.pct}%` }} />
                   </div>
-                  <div className="text-right">
-                    <p className="text-[16px] font-bold">{p.monthRevenue > 0 ? formatMad(p.monthRevenue) : "—"}</p>
-                    <p className="text-[11px] text-ink/40">CA du mois</p>
-                  </div>
-                </div>
-                <div className="flex items-center justify-between rounded-lg bg-[#FFEFF8] p-2 text-[13px] text-ink/55">
-                  <span className="truncate">{peri.primary}</span>
-                  <span className="shrink-0 font-semibold text-primary">{discountLabel(p)}</span>
-                </div>
-                {f.max != null ? (
-                  <div>
-                    <div className="flex justify-between text-[11px] text-ink/55">
-                      <span>
-                        {f.used} / {f.max}
-                      </span>
-                      <span>{f.pct} %</span>
-                    </div>
-                    <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#FCE9F4]">
-                      <div className="h-full rounded-full bg-primary" style={{ width: `${f.pct}%` }} />
-                    </div>
-                  </div>
-                ) : (
-                  <p className="text-[11px] text-ink/45">
-                    {p.usageCount} utilisation{p.usageCount > 1 ? "s" : ""} · sans plafond
-                  </p>
                 )}
-              </button>
+                <div className="mt-3 flex gap-2 [overflow-wrap:normal]">
+                  <button type="button" onClick={() => setOpenId(p.id)} aria-haspopup="dialog" className={action}>
+                    Détails
+                  </button>
+                  {p.code && (
+                    <button type="button" onClick={() => onCopy(p.code!, "Code copié")} className={action}>
+                      <Copy size={15} className="shrink-0 max-[359px]:hidden" aria-hidden />
+                      Copier le code
+                    </button>
+                  )}
+                </div>
+              </article>
             );
           })
         )}
       </section>
 
+      <PremiumSidePanel open={!!open} onClose={() => setOpenId(null)} title="Fiche promotion" size="md">
+        {open && (
+          <PromoSheet
+            p={open}
+            perimeter={perimeter(open)}
+            services={services}
+            simCustomer={simCustomer}
+            canWrite={canWrite}
+            canAgenda={canAgenda}
+            onCopy={onCopy}
+            onToggleStatus={onToggleStatus}
+          />
+        )}
+      </PremiumSidePanel>
     </div>
   );
 }
 
-function KpiMini({
-  label,
-  value,
-  hint,
-  icon,
+function PromoSheet({
+  p,
+  perimeter,
+  services,
+  simCustomer,
+  canWrite,
+  canAgenda,
+  onCopy,
+  onToggleStatus,
 }: {
-  label: string;
-  value: string;
-  hint: string;
-  icon: React.ReactNode;
+  p: PromotionListItem;
+  perimeter: { primary: string; secondary: string };
+  services: ServiceListItem[];
+  simCustomer: CustomerListItem | null;
+  canWrite: boolean;
+  canAgenda: boolean;
+  onCopy: (text: string, label: string) => void;
+  onToggleStatus: (p: PromotionListItem) => void;
 }) {
-  return <MetricCard title={label} value={value} icon={icon} hint={hint}></MetricCard>;
+  const chip = statusChip(p);
+  const validity = validityLabel(p);
+  const f = fillRatio(p);
+  const { lines, sim } = simulationFor(p, services);
+
+  return (
+    <div className="space-y-4 text-sm [overflow-wrap:anywhere]">
+      <div>
+        <p className="flex flex-wrap items-center gap-2">
+          <span className="font-mono text-xs font-bold text-[#781842]">{promoShortId(p.id)}</span>
+          <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold", chip.className)}>{chip.label}</span>
+        </p>
+        <p className="mt-1 text-2xl font-bold text-[#641331]">{p.code ?? p.name}</p>
+        {p.code && <p className="mt-1 font-semibold">{p.name}</p>}
+      </div>
+      <dl className="space-y-2 rounded-2xl bg-[#FFF0F6] p-3">
+        <Row label="Remise" value={discountLabel(p)} />
+        <Row label="Cible" value={`${perimeter.primary} · ${perimeter.secondary}`} />
+        <Row label="Validité" value={`${validity.primary} · ${validity.secondary}`} />
+        <Row
+          label="Utilisations"
+          value={f.max != null ? `${f.used} / ${f.max} (${f.pct} %)` : `${p.usageCount} · sans plafond`}
+        />
+        <Row label="Par cliente" value={p.maxUsesPerCustomer === 1 ? "Une seule fois" : "Plusieurs fois"} />
+        <Row label="CA du mois" value={p.monthRevenue > 0 ? formatMad(p.monthRevenue) : "—"} />
+      </dl>
+      <div className="space-y-2 rounded-2xl border border-[#efdee6] p-3">
+        <p className="flex items-center gap-1.5 font-semibold">
+          <Receipt size={16} className="text-[#781842]" aria-hidden />
+          Simulation ticket
+        </p>
+        <p className="text-xs text-[#725d68]">
+          {simCustomer
+            ? `Cliente : ${simCustomer.firstName} ${simCustomer.lastName}`
+            : "Testez le code au POS pour le ticket réel."}
+        </p>
+        <dl className="space-y-1">
+          {lines.map((l) => (
+            <div key={l.name} className="flex items-start justify-between gap-3">
+              <dt className="min-w-0">{l.name}</dt>
+              <dd className="shrink-0 whitespace-nowrap font-semibold">{formatMad(l.price)}</dd>
+            </div>
+          ))}
+          <Row label="Sous-total" value={formatMad(sim.subtotal)} />
+          <Row label="Remise" value={`-${formatMad(sim.discount)}`} />
+        </dl>
+        <p className="flex justify-between gap-3 border-t border-[#efdee6] pt-2 text-lg font-bold">
+          <span>Net</span>
+          <span className="whitespace-nowrap text-[#641331]">{formatMad(sim.net)}</span>
+        </p>
+        <ul className="space-y-1 text-xs">
+          {sim.checks.map((c) => (
+            <li key={c.label} className={c.ok ? "text-emerald-800" : "text-amber-800"}>
+              {c.ok ? "✓" : "!"} {c.label}
+            </li>
+          ))}
+        </ul>
+      </div>
+      {(p.code || canAgenda) && (
+        <div className="flex gap-2 [overflow-wrap:normal]">
+          {p.code && (
+            <button type="button" onClick={() => onCopy(p.code!, "Code copié")} className={action}>
+              <Copy size={15} className="shrink-0 max-[359px]:hidden" aria-hidden />
+              Copier le code
+            </button>
+          )}
+          {canAgenda && (
+            <Link href="/agenda/" className={action}>
+              <CalendarDays size={15} className="shrink-0 max-[359px]:hidden" aria-hidden />
+              Agenda
+            </Link>
+          )}
+        </div>
+      )}
+      {canWrite && (
+        <button
+          type="button"
+          onClick={() => onToggleStatus(p)}
+          className={cn(action, "w-full flex-none", p.status === "ACTIVE" ? "bg-red-50 text-red-800" : "bg-[#641331] text-white")}
+        >
+          {p.status === "ACTIVE" ? "Désactiver" : "Activer"}
+        </button>
+      )}
+    </div>
+  );
+}
+
+const action =
+  "inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1 rounded-xl bg-[#f8ebf1] px-1 text-center text-[13px] font-semibold text-[#641331]";
+
+function Row({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <div className="flex items-start justify-between gap-3">
+      <dt className="shrink-0 text-[#725d68]">{label}</dt>
+      <dd className="min-w-0 text-right font-semibold">{value}</dd>
+    </div>
+  );
 }

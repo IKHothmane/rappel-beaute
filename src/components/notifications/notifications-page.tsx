@@ -56,6 +56,7 @@ export function NotificationsPageView() {
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [channelRules, setChannelRules] = useState<ChannelRule[]>(DEFAULT_CHANNEL_RULES);
   const [allForCounts, setAllForCounts] = useState<NotificationItem[]>([]);
 
@@ -75,7 +76,9 @@ export function NotificationsPageView() {
         const all = await listNotifications({ category: "all", limit: 100 });
         setAllForCounts(all.data);
       }
+      setLoadError(false);
     } catch {
+      setLoadError(true);
       toast("Impossible de charger les notifications.", "error");
     }
   }, [status, category, toast]);
@@ -193,6 +196,7 @@ export function NotificationsPageView() {
     userName: [user.firstName, user.lastName].filter(Boolean).join(" ") || user.email,
     roleLabel: ROLE_LABEL[user.role] ?? user.role,
     loading,
+    loadError,
     items,
     filtered,
     groups,
@@ -224,9 +228,9 @@ export function NotificationsPageView() {
 
   return (
     <>
-      <div className="mb-4 lg:hidden">
-        <h1 className="font-semibold text-on-surface">Notifications</h1>
-        <p className="mt-1 text-sm text-on-surface-variant">Retrouvez les alertes et les nouvelles de votre institut.</p>
+      <div className="mb-3 text-[#321d29] lg:hidden">
+        <h1 className="font-semibold">Notifications</h1>
+        <p className="mt-1 text-sm text-[#725d68]">{user.orgName || "Votre institut"}</p>
       </div>
       <StaffPushCard />
       <NotificationsMobile vm={vm} />

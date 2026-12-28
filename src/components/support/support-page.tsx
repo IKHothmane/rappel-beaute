@@ -34,6 +34,7 @@ export function SupportPageView() {
   const canWrite = canWriteFeatureLimited(user.role, "support");
 
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [items, setItems] = useState<SupportTicketListItem[]>([]);
   const [filter, setFilter] = useState<TicketFilter>("all");
   const [sort, setSort] = useState<SortKey>("recent");
@@ -51,7 +52,9 @@ export function SupportPageView() {
     try {
       const res = await listSupportTickets();
       setItems(res.items);
+      setLoadError(false);
     } catch {
+      setLoadError(true);
       toast("Impossible de charger les demandes.", "error");
     }
   }, [toast]);
@@ -142,6 +145,7 @@ export function SupportPageView() {
     userName: [user.firstName, user.lastName].filter(Boolean).join(" ") || user.email,
     canWrite,
     loading,
+    loadError,
     items,
     filtered,
     counters,
@@ -179,7 +183,7 @@ export function SupportPageView() {
   return (
     <>
       {user.role === "OWNER" ? (
-        <div className="mb-3 flex justify-end">
+        <div className="mb-3 hidden justify-end lg:flex">
           <RestartTutorialButton className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[#E7B9CD] bg-white px-4 text-sm font-semibold text-[#831D4A] transition hover:bg-[#FFF7FA] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A40E49]" />
         </div>
       ) : null}

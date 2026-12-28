@@ -326,3 +326,88 @@
     transform: none;
   }
 }
+
+/* MOBILE — même présentation que les autres pages (Services, Clientes) */
+
+@media (max-width: 1023px) {
+  .rb-team-hero {
+    min-height: 0;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    overflow: visible;
+  }
+
+  .rb-team-hero-glow,
+  .rb-team-hero p,
+  .rb-team-hero-btn-secondary {
+    display: none;
+  }
+
+  .rb-team-hero h1 {
+    margin: 0;
+    color: #321d29;
+    font-family: inherit;
+    font-size: clamp(27px, 7.8vw, 35px);
+    font-weight: 750;
+    letter-spacing: -0.04em;
+    line-height: 1.16;
+  }
+
+  .rb-team-hero-actions {
+    width: auto;
+  }
+
+  .rb-team-tabs {
+    gap: 4px;
+    padding: 4px;
+    border: 1px solid #efdee6;
+    border-radius: 16px;
+    background: #fff;
+  }
+
+  .rb-team-tab {
+    min-height: 44px;
+    justify-content: center;
+    padding: 8px;
+    border: 0;
+    border-radius: 12px;
+    box-shadow: none;
+  }
+
+  .rb-team-tab-active {
+    background: #641331;
+    color: #fff;
+  }
+
+  .rb-team-tab-icon,
+  .rb-team-tab-text small,
+  .rb-team-tab-indicator {
+    display: none;
+  }
+
+  .rb-team-tab-text strong {
+    color: inherit;
+    font-size: 14px;
+  }
+}
+
+/* Planning sur mobile : cibles tactiles d'au moins 44 px (les jours du calendrier gardent leur taille). */
+@media (max-width: 1023px) {
+  .rb-team-content [data-staff-tour="pl-root"] button:not([data-staff-tour="pl-calendar"] button) {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
+/* « + » ajoute une employée : sur l'onglet Planning, il recouvrait le bouton d'ajout d'un congé. */
+@media (max-width: 1023px) {
+  .rb-team-workspace[data-staff-tab="planning"] .rb-mobile-fab {
+    display: none;
+  }
+}

@@ -4,9 +4,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   CalendarDays,
-  House,
+  LayoutDashboard,
   Lock,
-  LayoutGrid,
+  Menu,
   Users,
 } from "lucide-react";
 import { canAccessNav, useCurrentUser } from "@/components/auth/session-provider";
@@ -14,10 +14,10 @@ import { usePlanFeatures } from "@/components/subscriptions/plan-features-provid
 import { cn } from "@/lib/utils";
 
 const items = [
-  { label: "Accueil", href: "/dashboard/", icon: House, match: "/dashboard", key: "dashboard" },
+  { label: "Accueil", href: "/dashboard/", icon: LayoutDashboard, match: "/dashboard", key: "dashboard" },
   { label: "Agenda", href: "/agenda/", icon: CalendarDays, match: "/agenda", key: "agenda" },
   { label: "Clientes", href: "/customers/", icon: Users, match: "/customers", key: "customers" },
-  { label: "Menu", href: "/more/", icon: LayoutGrid, match: "/more", key: "dashboard" },
+  { label: "Menu", href: "/more/", icon: Menu, match: "/more", key: "dashboard" },
 ] as const;
 
 function normalize(pathname: string) {

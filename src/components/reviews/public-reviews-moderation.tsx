@@ -1,8 +1,10 @@
 "use client";
 import { MetricCard } from "@/components/ui/metric-card";
+import { RatingStars, formatReviewDate, initials, type Review } from "@/components/reviews/review-helpers";
+import { ReviewsMobile } from "@/components/reviews/reviews-mobile";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   AlertCircle,
   Clock3,
@@ -19,17 +21,6 @@ import {
 } from "lucide-react";
 import type { StaffReviewScore } from "@/types/review";
 
-type Review = {
-  id: string;
-  rating: number | null;
-  comment: string;
-  status: string;
-  createdAt: string;
-  customerName: string;
-  phone?: string;
-  serviceName: string;
-  reportReason: string | null;
-};
 
 export type PublicReviewsInternalStats = {
   internalCount: number;
@@ -39,40 +30,8 @@ export type PublicReviewsInternalStats = {
 };
 
 
-function initials(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "C";
-  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
-  return `${parts[0]![0] ?? ""}${parts[1]![0] ?? ""}`.toUpperCase();
-}
-
-function formatReviewDate(iso: string) {
-  return new Date(iso).toLocaleDateString("fr-FR", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    timeZone: "Africa/Casablanca",
-  });
-}
-
 function monthKey(d: Date) {
   return `${d.getFullYear()}-${d.getMonth()}`;
-}
-
-function RatingStars({ rating, size = 14 }: { rating: number; size?: number }) {
-  return (
-    <div className="flex items-center gap-0.5" aria-label={`${rating} étoiles sur 5`}>
-      {Array.from({ length: 5 }, (_, i) => (
-        <Star
-          key={i}
-          size={size}
-          className={i < rating ? "text-amber-400" : "text-slate-200"}
-          fill={i < rating ? "currentColor" : "none"}
-          aria-hidden
-        />
-      ))}
-    </div>
-  );
 }
 
 function StatCard({
@@ -96,10 +55,16 @@ function StatCard({
 export function PublicReviewsModeration({
   internal,
   staffScores = [],
+  google,
+  internalReady = true,
+  internalFailed = false,
 }: {
   internal?: PublicReviewsInternalStats;
   staffScores?: StaffReviewScore[];
   onAskReview?: () => void;
+  google?: ReactNode;
+  internalReady?: boolean;
+  internalFailed?: boolean;
 }) {
   const [items, setItems] = useState<Review[]>([]);
   const [loading, setLoading] = useState(true);
@@ -172,7 +137,7 @@ export function PublicReviewsModeration({
     });
   }, [items, search]);
 
-  async function moderate(reviewId: string, action: "publish" | "reject" | "report") {
+  async function moderate(reviewId: string, action: "publish" | "reject" | "report", reason?: string) {
     setBusyId(reviewId);
     setMenuId(null);
     try {
@@ -180,19 +145,45 @@ export function PublicReviewsModeration({
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reviewId, action }),
+        body: JSON.stringify({ reviewId, action, reason }),
       });
       if (!res.ok) throw new Error("Action impossible");
       await load();
+      return true;
     } catch {
       setError("Impossible de modérer cet avis.");
+      return false;
     } finally {
       setBusyId(null);
     }
   }
 
   return (
-    <div className="w-full min-w-0 space-y-5 pb-6">
+    <>
+    <ReviewsMobile
+      items={items}
+      filtered={filtered}
+      search={search}
+      onSearch={setSearch}
+      loading={loading}
+      error={error}
+      busyId={busyId}
+      onModerate={moderate}
+      onRetry={() => {
+        setLoading(true);
+        void load();
+      }}
+      total={stats.total}
+      pending={stats.pending}
+      thisMonth={stats.thisMonth}
+      growthPct={stats.growthPct}
+      distribution={distribution}
+      internal={internalReady && internal ? internal : null}
+      internalFailed={internalFailed}
+      staffScores={staffScores}
+      google={google}
+    />
+    <div className="hidden w-full min-w-0 space-y-5 pb-6 lg:block">
       <header
         className="relative flex min-h-[96px] items-center overflow-hidden rounded-[20px] border border-[#EFD9E1] bg-[#F9E8E7] px-5 py-4 shadow-sm sm:min-h-[108px] sm:px-7"
         style={{
@@ -441,5 +432,6 @@ export function PublicReviewsModeration({
         </aside>
       </div>
     </div>
+    </>
   );
 }

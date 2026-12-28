@@ -53,9 +53,10 @@ export function ServiceProductSelector({
         return (
           <div
             key={`product-row-${index}`}
-            className="grid grid-cols-[1fr_88px_72px_auto] gap-2"
+            className="rb-service-product-row grid grid-cols-[1fr_88px_72px_auto] gap-2"
           >
             <Select
+              aria-label="Produit consommé"
               value={item.productId}
               onChange={(e) => {
                 const nextId = e.target.value;
@@ -94,6 +95,7 @@ export function ServiceProductSelector({
             </div>
             <button
               type="button"
+              aria-label={`Retirer ${product?.name ?? "le produit"}`}
               onClick={() => remove(index)}
               disabled={disabled}
               className="text-sm text-ink/50 hover:text-red-600"

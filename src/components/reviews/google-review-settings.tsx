@@ -8,7 +8,7 @@ import type { ReviewSettings } from "@/types/review";
 export function GoogleReviewSettings({settings}:{settings:ReviewSettings}) {
   const savedLink = settings.googleReviewUrl ? googleReviewLink(settings.googleReviewUrl) : null;
   return (
-    <section id="avis-google" className="mb-4 scroll-mt-24 rounded-2xl border border-[#EADCE3] bg-white p-4 lg:hidden" aria-labelledby="avis-google-title">
+    <section id="avis-google" className="scroll-mt-24 rounded-2xl border border-[#EADCE3] bg-white p-4 lg:hidden" aria-labelledby="avis-google-title">
       <div className="flex items-center gap-3">
         <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#FAEDF3] text-[#B60050]"><Star size={22} aria-hidden/></span>
         <div className="min-w-0"><h2 id="avis-google-title" className="text-lg font-bold text-[#30202C]">Avis Google</h2><p className="text-xs text-[#725D69]">Retrouvez directement votre fiche d’établissement.</p></div>

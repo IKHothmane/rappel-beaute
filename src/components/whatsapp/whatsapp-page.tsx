@@ -1,5 +1,6 @@
 "use client";
 
+import { Plus } from "lucide-react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { useCallback, useEffect, useState } from "react";
@@ -12,6 +13,7 @@ import { Drawer } from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
+import { WhatsappMobile } from "@/components/whatsapp/whatsapp-mobile";
 import { canSendWhatsapp, canWriteFeatureLimited, canWriteWhatsappTemplates } from "@/lib/rbac";
 import {
   createWhatsAppTemplate,
@@ -74,6 +76,7 @@ export function WhatsappPageView() {
   const [tplType, setTplType] = useState<WhatsAppTaskType>("APPOINTMENT_REMINDER");
   const [tplBody, setTplBody] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [loadError, setLoadError] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -86,7 +89,9 @@ export function WhatsappPageView() {
         const tpls = await listWhatsAppTemplates();
         setTemplates(tpls ?? []);
       }
+      setLoadError(false);
     } catch {
+      setLoadError(true);
       toast("Impossible de charger WhatsApp.", "error");
     }
   }, [tab, canEditTemplates, toast]);
@@ -177,12 +182,13 @@ export function WhatsappPageView() {
 
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
+      <div className="hidden lg:block">
       <AppPageHeader
         title="WhatsApp"
         description="Ouvrez le message préparé dans WhatsApp, puis envoyez-le depuis la conversation."
         action={
           canEditTemplates && tab === "Modèles" ? (
-            <Button onClick={openCreateTemplate}>Nouveau modèle</Button>
+            <Button className="rb-mobile-fab" onClick={openCreateTemplate}><Plus className="lg:hidden" aria-hidden /><span className="max-lg:sr-only">Nouveau modèle</span></Button>
           ) : null
         }
       />
@@ -202,11 +208,36 @@ export function WhatsappPageView() {
       ) : null}
 
       <Tabs tabs={tabs} value={tab} onChange={setTab} />
+      </div>
 
-      {loading && tab !== "Générer IA" ? (
-        <p className="text-sm text-ink/50">Chargement…</p>
-      ) : tab === "Générer IA" ? (
-        <div className="surface p-5">
+      <WhatsappMobile
+        orgName={user.orgName ?? ""}
+        canSend={canSend}
+        canEditTemplates={canEditTemplates}
+        tabs={tabs}
+        tab={tab}
+        onTab={setTab}
+        kpis={kpis}
+        loading={loading}
+        loadError={loadError}
+        onRetry={() => {
+          setLoading(true);
+          refresh().finally(() => setLoading(false));
+        }}
+        tasks={tasks ?? []}
+        view={view}
+        templates={templates ?? []}
+        submitting={submitting}
+        onMarkSent={handleMarkSent}
+        onSkip={handleSkip}
+        onOutcome={handleOutcome}
+        onPreview={setPreview}
+        onCreateTemplate={openCreateTemplate}
+        onEditTemplate={openEditTemplate}
+      />
+
+      {tab === "Générer IA" ? (
+        <div className="surface p-5 max-lg:mt-3 max-lg:p-4">
           <AIMessageComposer
             onTaskCreated={() => {
               setTab("À envoyer");
@@ -214,6 +245,10 @@ export function WhatsappPageView() {
             }}
           />
         </div>
+      ) : (
+      <div className="hidden lg:block">
+      {loading ? (
+        <p className="text-sm text-ink/50">Chargement…</p>
       ) : tab === "Modèles" ? (
         <ul className="space-y-3">
           {(templates ?? []).map((tpl) => (
@@ -345,6 +380,8 @@ export function WhatsappPageView() {
           ))}
         </ul>
       )}
+      </div>
+      )}
 
       <Drawer
         open={!!preview}
@@ -368,7 +405,7 @@ export function WhatsappPageView() {
                 {preview.status === "PENDING" ? (
                   <OpenWhatsAppLink
                     task={preview}
-                    className="inline-flex items-center justify-center rounded-xl bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700"
+                    className="inline-flex items-center justify-center rounded-xl bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 max-lg:min-h-11"
                   />
                 ) : null}
                 {preview.status === "PENDING" ? (

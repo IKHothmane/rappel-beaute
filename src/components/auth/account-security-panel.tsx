@@ -57,7 +57,7 @@ function Card({ id, title, status, children }: { id: string; title: string; stat
         <h2 id={`${id}-title`} className="font-medium text-ink">
           {title}
         </h2>
-        {status ? <p className="text-xs text-ink/55">{status}</p> : null}
+        {status ? <p className="text-xs text-ink/55 max-lg:[overflow-wrap:anywhere]">{status}</p> : null}
       </div>
       {children}
     </section>
@@ -339,7 +339,7 @@ function PasswordCard({ security, onChanged }: { security: Security; onChanged: 
           <button type="submit" className="btn-primary w-full sm:w-auto" disabled={blockedByEmail || busy} aria-busy={busy}>
             {busy ? "Enregistrement…" : security.hasPassword ? "Modifier le mot de passe" : "Définir le mot de passe"}
           </button>
-          <a href="/forgot-password/" className="text-center text-sm font-semibold text-primary sm:text-left">
+          <a href="/forgot-password/" className="text-center text-sm font-semibold text-primary sm:text-left max-lg:inline-flex max-lg:min-h-11 max-lg:items-center max-lg:justify-center">
             Mot de passe oublié ?
           </a>
         </div>

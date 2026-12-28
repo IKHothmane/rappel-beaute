@@ -31,7 +31,7 @@ describe("page Produits : repères du balisage", () => {
         supplierCount={0} lowMarginCount={0} canWrite={canWrite} financeHidden={financeHidden} posRevenue={null}
         posMargin={null} insight="" searchInput="" onSearchChange={noop} searchRef={{ current: null }} category=""
         onCategory={noop} alert="" onAlert={noop} usage="all" onUsage={noop} categoryCounts={[["CONSOMMABLE", filtered.length]]}
-        filtered={filtered} loading={false} selectedId={null} onSelect={noop} selected={null} onCreate={noop}
+        filtered={filtered} loading={false} selectedId={null} onSelect={noop} selected={null}
         onEdit={noop} onToggle={noop} onDelete={noop} onAdjustIn={noop} onAdjustOut={noop} onStepIn={noop} onStepOut={noop}
       />,
     );
@@ -99,6 +99,18 @@ describe("page Produits : repères du balisage", () => {
     expect(demo).toMatch(/<button[^>]*disabled=""[^>]*data-products-tour="prd-form-save"|<button[^>]*data-products-tour="prd-form-save"[^>]*disabled=""/);
     const normal = renderToStaticMarkup(<ProductForm onSubmit={noop} onCancel={noop} />);
     expect(normal).not.toMatch(/<button[^>]*disabled=""[^>]*data-products-tour="prd-form-save"|<button[^>]*data-products-tour="prd-form-save"[^>]*disabled=""/);
+  });
+
+  it("création mobile : seuls le fournisseur et les seuils sont repliés", () => {
+    const html = renderToStaticMarkup(<ProductForm compact onSubmit={noop} onCancel={noop} />);
+    const details = html.match(/<details[^>]*>[\s\S]*?<\/details>/)?.[0] ?? "";
+    expect(details).not.toMatch(/<details[^>]* open/);
+    for (const field of ["min", "max", "supplier"]) {
+      expect(count(details, `prd-form-${field}`)).toBe(1);
+    }
+    for (const field of ["name", "purchase", "sale", "initial", "save"]) {
+      expect(count(html.replace(details, ""), `prd-form-${field}`)).toBe(1);
+    }
   });
 
   it("formulaire de modification : pas de champ Stock initial (réservé à la création)", () => {

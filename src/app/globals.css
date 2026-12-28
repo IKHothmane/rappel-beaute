@@ -58,6 +58,7 @@
 
 html {
   scroll-behavior: smooth;
+  --rb-nav-bordeaux: linear-gradient(180deg, #54112f 0%, #641331 65%, #470e26 100%);
   --rb-ui-zoom: 0.8;
   zoom: var(--rb-ui-zoom);
   /* Compense le zoom : sans ça la page n'occupe que 80 % de la fenêtre (vide à droite et en bas) */
@@ -249,7 +250,7 @@ body {
 
 /* Sidebar propriétaire — thème luxe bordeaux */
 .app-sidebar {
-  background: linear-gradient(180deg, #54112f 0%, #641331 65%, #470e26 100%) !important;
+  background: var(--rb-nav-bordeaux) !important;
   border-right: 1px solid #792445 !important;
   color: #fff;
   scrollbar-width: thin;

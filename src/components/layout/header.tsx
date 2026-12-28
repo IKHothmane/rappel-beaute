@@ -32,8 +32,8 @@ export function Header({ onMenuOpen }: HeaderProps) {
           <div className="flex min-w-0 flex-1 items-center gap-2 lg:hidden">
             <OrgLogo url={user.orgLogoUrl} name={user.orgName} size={32} />
             <div className="min-w-0">
-              <p className="truncate text-xs text-ink/70">{user.orgName}</p>
-              <p className="text-[15px] font-bold text-ink">Rappel Beauty</p>
+              <p className="rb-header-org truncate text-xs text-ink/70">{user.orgName}</p>
+              <p className="rb-header-brand text-[15px] font-bold text-ink">Rappel Beauty</p>
             </div>
           </div>
         </div>
@@ -46,7 +46,7 @@ export function Header({ onMenuOpen }: HeaderProps) {
           <div className="hidden h-7 w-px bg-line sm:block" />
 
           <div className="flex items-center gap-3">
-            <div className="hidden text-right sm:block">
+            <div className="rb-header-user hidden text-right sm:block">
               <div className="text-sm font-semibold">{user.firstName}</div>
               <div className="text-xs text-ink/45">{user.orgName}</div>
             </div>

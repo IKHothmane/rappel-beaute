@@ -384,6 +384,8 @@ export function LoyaltyPageView({ mergeEnabled }: { mergeEnabled: boolean }) {
         onShowMore={cardsLimit < CARDS_LIMIT_MAX ? handleShowMore : undefined}
         membersThisMonth={kpis?.membersThisMonth ?? 0}
         onRefresh={handleBoardRefresh}
+        loading={loading}
+        canOpenProfile={canCustomers}
       />
 
       <Drawer open={rewardOpen} onClose={() => setRewardOpen(false)} title="Nouvelle récompense">

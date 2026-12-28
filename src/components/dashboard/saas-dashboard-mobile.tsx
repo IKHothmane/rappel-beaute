@@ -1,8 +1,8 @@
 "use client";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useCurrentUser } from "@/components/auth/session-provider";
 import { usePlanFeatures } from "@/components/subscriptions/plan-features-provider";
-import { canAccessNav, canWriteFeatureLimited } from "@/lib/rbac";
+import { canAccessNav, canReadFeature, canWriteFeatureLimited, getAnalyticsScope } from "@/lib/rbac";
 import { MobileDashboardCharts } from "@/components/dashboard/mobile-dashboard-charts";
 import { PwaInstallCard } from "@/components/app/pwa-provider";
 import { CustomerReviews } from "@/components/dashboard/customer-reviews";
@@ -44,7 +44,6 @@ type SaasDashboardMobileProps = {
   firstName: string;
   orgName: string;
   todayLabel: string;
-  tutorialAction: ReactNode;
   period: DashboardPeriodKey;
   onPeriodChange: (p: DashboardPeriodKey) => void;
   loading: boolean;
@@ -66,10 +65,13 @@ type SaasDashboardMobileProps = {
   appointmentsAnalytics: AppointmentAnalytics | null;
   daily: RevenueDailyPoint[];
   revenueTotals: { periodNet: number; prevMonth: number } | null;
+  /** La liste des rendez-vous du jour n'a pas pu être lue (à distinguer d'une journée vide). */
+  todayFailed: boolean;
+  onRetry: () => void;
 };
 
 export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
-  const [view, setView] = useState<"today" | "activity" | "manage">("today");
+  const [view, setView] = useState<"today" | "activity" | "manage">("activity");
   const palette = useStaffPalette();
   const user = useCurrentUser();
   const { isNavBlocked, isNavEnabled } = usePlanFeatures();
@@ -79,7 +81,6 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
     firstName,
     orgName,
     todayLabel,
-    tutorialAction,
     period,
     onPeriodChange,
     loading,
@@ -101,14 +102,26 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
     appointmentsAnalytics,
     revenueTotals,
     daily,
+    todayFailed,
+    onRetry,
   } = props;
 
+  // Une carte dont la page est refusée au rôle n'est pas proposée.
+  const showAgenda = canAccessNav(user.role, "agenda");
+  const showCash = canAccessNav(user.role, "cash-register");
+  const showStock = canAccessNav(user.role, "products");
+  const showSupport = canAccessNav(user.role, "support");
+  const showReviews = canReadFeature(user.role, "reviews");
+  const cashOnly = getAnalyticsScope(user.role) === "cash_only";
+  const noToday = todayFailed || Boolean(error);
+  const cashValue = (amount: number | undefined) => (cash ? formatMad(amount ?? 0) : "—");
+
   const actionCount = [
-    todayCount > 0,
-    imminent.length > 0,
-    billable.count > 0,
-    stockAlerts > 0,
-    openTickets > 0,
+    showAgenda && todayCount > 0,
+    showAgenda && imminent.length > 0,
+    showCash && billable.count > 0,
+    showStock && stockAlerts > 0,
+    showSupport && openTickets > 0,
   ].filter(Boolean).length;
   const session = cash?.session;
   const payments = session?.paymentsToday;
@@ -130,6 +143,12 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
 
   return (
     <div className="rb-mobile-dashboard rb-native-home flex flex-col lg:hidden">
+      {canCreateAppointment ? (
+        <Link href="/agenda/?action=new" className="rb-mobile-fab">
+          <CalendarPlus size={22} aria-hidden />
+          <span className="sr-only">Nouveau rendez-vous</span>
+        </Link>
+      ) : null}
       <section className="flex flex-col gap-3">
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -147,7 +166,12 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
           </span>
         </div>
 
-        {error ? <p role="alert" className="text-sm text-red-600">{error}</p> : null}
+        {!loading && (error || (showAgenda && todayFailed)) ? (
+          <div role="alert" className="flex items-center justify-between gap-3 rounded-xl bg-red-50 p-3 text-sm text-red-700">
+            <span className="min-w-0 [overflow-wrap:anywhere]">{error ?? "Les rendez-vous du jour n’ont pas pu être chargés."}</span>
+            <button type="button" onClick={onRetry} className="min-h-11 shrink-0 rounded-xl bg-white px-3 text-sm font-semibold text-[#641331]">Réessayer</button>
+          </div>
+        ) : null}
         <nav className="rb-native-tabs" aria-label="Sections de l’accueil">
           {([{ id: "today", label: "Aujourd’hui", icon: CalendarDays }, { id: "activity", label: "Activité", icon: BarChart3 }, { id: "manage", label: "Gestion", icon: LayoutGrid }] as const).map(({ id, label, icon: Icon }) => (
             <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)}>
@@ -157,18 +181,18 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
         </nav>
       </section>
       {view === "today" ? <div className="rb-native-panel" role="region" aria-label="Aujourd’hui">
-        <section className="rb-native-glance" aria-label="Votre journée">
-          <div>
+        {showAgenda || showCash ? <section className="rb-native-glance" aria-label="Votre journée">
+          {showAgenda ? <div className="only:col-span-2">
             <span>Rendez-vous aujourd’hui</span>
-            <strong>{loading ? "…" : todayCount}</strong>
-            <small>{loading ? "Chargement" : `${imminent.length} dans les 2 h`}</small>
-          </div>
-          <div>
+            <strong>{loading ? "…" : noToday ? "—" : todayCount}</strong>
+            <small>{loading ? "Chargement" : noToday ? "Indisponible" : `${imminent.length} dans les 2 h`}</small>
+          </div> : null}
+          {showCash ? <div className="only:col-span-2">
             <span>Encaissements du jour</span>
             <strong>{loading || !cash ? "—" : formatMad(payments?.total ?? 0)}</strong>
             <small>{session?.status === "OPEN" ? "Caisse ouverte" : "Caisse du jour"}</small>
-          </div>
-        </section>
+          </div> : null}
+        </section> : null}
 
       <section className="rb-native-tools" aria-label="Accès rapides">
         <h2 className="rb-native-heading">Mon institut</h2>
@@ -189,12 +213,12 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
           ))}
         </div>
       </section>
-      <section className="rb-upcoming-section" aria-label="Prochains rendez-vous">
+      {showAgenda ? <section className="rb-upcoming-section" aria-label="Prochains rendez-vous">
         <div className="rb-mobile-section-heading">
           <h2>Prochains rendez-vous</h2>
           <Link href="/agenda/" className="rb-heading-link" aria-label="Agenda complet"><ChevronRight size={21} aria-hidden /></Link>
         </div>
-        {loading ? <p className="rb-appointment-empty">Chargement…</p> : appointments.length === 0 ? (
+        {loading ? <p className="rb-appointment-empty">Chargement…</p> : noToday ? <p className="rb-appointment-empty">Rendez-vous indisponibles.</p> : appointments.length === 0 ? (
           <div className="rb-appointment-empty"><CalendarDays size={22} aria-hidden /><span>Aucun rendez-vous prévu aujourd&apos;hui.</span></div>
         ) : (
           <div className="rb-upcoming-list">
@@ -217,10 +241,10 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
             })}
           </div>
         )}
-        {canCreateAppointment ? <Link href="/agenda/?action=new" className="rb-mobile-create"><CalendarPlus size={22} aria-hidden /><span>Nouveau rendez-vous</span><ChevronRight size={20} aria-hidden /></Link> : null}
-      </section>
 
-      <section className="flex flex-col gap-2">
+      </section> : null}
+
+      {showAgenda || showCash || showStock || showSupport ? <section className="flex flex-col gap-2">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-semibold text-ink">Raccourcis</h2>
           <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-bold text-primary">
@@ -228,10 +252,11 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
           </span>
         </div>
         <div className="rb-native-action-list">
+          {showAgenda ? <>
           <MobileActionCard
             href="/agenda/"
             kicker="Planning"
-            title={loading ? "…" : `${todayCount} RDV`}
+            title={loading ? "…" : noToday ? "—" : `${todayCount} RDV`}
             subtitle="Prévus pour la journée"
             cta="Voir planning"
             icon={CalendarCheck}
@@ -239,20 +264,21 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
           <MobileActionCard
             href="/agenda/"
             kicker="< 2h"
-            title={loading ? "…" : `${imminent.length} soin${imminent.length > 1 ? "s" : ""}`}
+            title={loading ? "…" : noToday ? "—" : `${imminent.length} soin${imminent.length > 1 ? "s" : ""}`}
             subtitle="Cabines à préparer"
             cta="Préparer"
             icon={Clock3}
           />
-          <MobileActionCard
+          </> : null}
+          {showCash ? <MobileActionCard
             href="/cash-register/"
             kicker={`${billable.count} solde${billable.count > 1 ? "s" : ""}`}
             title={loading ? "…" : formatMad(billable.remaining)}
             subtitle="En attente paiement"
             cta="Encaisser"
             icon={Wallet}
-          />
-          <MobileActionCard
+          /> : null}
+          {showStock ? <MobileActionCard
             href="/inventory/"
             kicker={stockAlerts > 0 ? "Urgent" : "Stock"}
             kickerDanger={stockAlerts > 0}
@@ -260,21 +286,21 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
             subtitle="Stock sous seuil min."
             cta="Commander"
             icon={Package}
-          />
-          <MobileActionCard
+          /> : null}
+          {showSupport ? <MobileActionCard
             href="/support/"
             kicker="VIP"
-            title={loading ? "…" : `${openTickets} message${openTickets > 1 ? "s" : ""}`}
+            title={loading ? "…" : `${openTickets} ticket${openTickets > 1 ? "s" : ""}`}
             subtitle={platformReplyTickets > 0 ? "Réponse reçue" : "Support"}
             cta={platformReplyTickets > 0 ? "Répondre" : "Ouvrir"}
             icon={Headphones}
-          />
+          /> : null}
         </div>
-      </section>
+      </section> : null}
 
       <PwaInstallCard />
       {allowed("analytics") ? (
-        <MobileDashboardCharts period={period} onPeriodChange={onPeriodChange} loading={loading} error={error} daily={daily} revenuePeriod={overview?.period} appointments={appointmentsAnalytics} staffRows={staffRows} />
+        <MobileDashboardCharts period={period} onPeriodChange={onPeriodChange} loading={loading} error={error} daily={daily} revenuePeriod={overview?.period} appointments={appointmentsAnalytics} staffRows={staffRows} revenueOnly={cashOnly} />
       ) : null}
       </div> : null}
       {view === "activity" ? <div className="rb-native-panel" role="region" aria-label="Activité">
@@ -370,7 +396,7 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
             <InsightCard
               label="Journée star"
               gold
-              text={`Le ${peak.label} est votre créneau le plus chargé (${peak.count} RDV sur la semaine).`}
+              text={`Le ${peak.label} est votre jour le plus chargé (${peak.count} RDV sur la période).`}
             />
           ) : null}
           {stockWarn > 0 ? (
@@ -389,7 +415,7 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
         </div>
       </section>
 
-      <section className="flex flex-col gap-3 rounded-xl bg-white p-4 shadow-sm">
+      {cashOnly ? null : <section className="flex flex-col gap-3 rounded-xl bg-white p-4 shadow-sm">
         <div>
           <h2 className="text-lg font-semibold text-ink">Performance de l&apos;équipe</h2>
           <p className="text-[11px] text-ink/45">Chiffre généré et commissions</p>
@@ -431,9 +457,9 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
             })}
           </div>
         )}
-      </section>
+      </section>}
 
-      <section className="flex flex-col gap-3">
+      {cashOnly ? null : <section className="flex flex-col gap-3">
         <div className="flex flex-col gap-3 rounded-xl bg-[#FFF1F6] p-4 shadow-sm">
           <div className="flex items-center justify-between">
             <div>
@@ -447,12 +473,12 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
           <div className="flex items-center justify-between gap-3 rounded-lg bg-white p-3 shadow-sm">
             <div>
               <p className="text-[11px] text-ink/45">Clientes actives</p>
-              <p className="text-xl font-bold text-primary">{customers?.kpis.active ?? 0}</p>
+              <p className="text-xl font-bold text-primary">{customers?.kpis.active ?? "—"}</p>
             </div>
             <div className="h-8 w-px bg-line" />
             <div className="text-right">
               <p className="text-[11px] text-ink/45">Absences recensées</p>
-              <p className="text-xl font-semibold text-ink">{appointmentsAnalytics?.noShow.count ?? 0}</p>
+              <p className="text-xl font-semibold text-ink">{appointmentsAnalytics?.noShow.count ?? "—"}</p>
             </div>
           </div>
           <p className="flex items-center gap-1.5 text-[13px] text-ink/55">
@@ -462,12 +488,12 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
               : "Les rappels WhatsApp réduisent les absences."}
           </p>
         </div>
-      </section>
-      <CustomerReviews kpis={props.reviewKpis} analytics={props.reviewsAnalytics} loading={loading} />
+      </section>}
+      {showReviews ? <CustomerReviews kpis={props.reviewKpis} analytics={props.reviewsAnalytics} loading={loading} /> : null}
       </div> : null}
       {view === "manage" ? <div className="rb-native-panel" role="region" aria-label="Gestion">
         <h2 className="rb-native-heading">Gérer mon institut</h2>
-      <section className="flex flex-col gap-3 rounded-xl bg-[#FFF1F6] p-4 shadow-sm">
+      {showCash ? <section className="flex flex-col gap-3 rounded-xl bg-[#FFF1F6] p-4 shadow-sm">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white text-primary shadow-sm">
@@ -476,24 +502,24 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
             <div>
               <h2 className="text-lg font-semibold text-ink">Caisse du jour</h2>
               <p className="text-[11px] text-ink/45">
-                {session?.status === "OPEN" ? "Session ouverte" : "Aucune session ouverte"}
+                {!cash ? (loading ? "Chargement…" : "Caisse indisponible") : session?.status === "OPEN" ? "Session ouverte" : "Aucune session ouverte"}
               </p>
             </div>
           </div>
           <div className="text-right">
-            <p className="text-xl font-bold text-primary">{formatMad(payments?.total ?? 0)}</p>
+            <p className="text-xl font-bold text-primary">{cashValue(payments?.total)}</p>
             <p className="text-[11px] text-ink/45">Total encaissé</p>
           </div>
         </div>
         <div className="grid grid-cols-3 gap-2">
-          <PayChip label="Espèces" value={formatMad(payments?.cash ?? 0)} />
-          <PayChip label="Carte" value={formatMad(payments?.card ?? 0)} />
-          <PayChip label="Virement" value={formatMad(payments?.transfer ?? 0)} />
+          <PayChip label="Espèces" value={cashValue(payments?.cash)} />
+          <PayChip label="Carte" value={cashValue(payments?.card)} />
+          <PayChip label="Virement" value={cashValue(payments?.transfer)} />
         </div>
         <div className="flex items-center justify-between rounded-lg bg-white/80 px-2.5 py-2 text-[13px]">
-          <span className="text-red-600">Dépenses : −{formatMad(session?.cashOut ?? 0)}</span>
+          <span className="text-red-600">Dépenses : −{cashValue(session?.cashOut)}</span>
           <span className="font-semibold text-ink">
-            Tiroir : <span className="font-bold text-primary">{formatMad(session?.theoreticalBalance ?? 0)}</span>
+            Tiroir : <span className="font-bold text-primary">{cashValue(session?.theoreticalBalance)}</span>
           </span>
         </div>
         <Link
@@ -502,9 +528,9 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
         >
           Gérer la caisse / Clôture
         </Link>
-      </section>
+      </section> : null}
 
-      <section className="flex flex-col gap-3">
+      {showStock ? <section className="flex flex-col gap-3">
         <div className="flex flex-col gap-3 rounded-xl bg-white p-4 shadow-sm">
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-semibold text-ink">Santé du stock</h2>
@@ -512,15 +538,15 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
           </div>
           <div className="grid grid-cols-3 gap-2 text-center">
             <div className="rounded-lg bg-[#FBF4F6] p-2">
-              <p className="text-xl font-bold text-ink">{normalStock}</p>
+              <p className="text-xl font-bold text-ink">{stock ? normalStock : "—"}</p>
               <p className="mt-0.5 text-[11px] text-ink/50">Normaux</p>
             </div>
             <div className="rounded-lg bg-[#FFF1D6]/70 p-2">
-              <p className="text-xl font-bold text-gold">{stock?.lowStockCount ?? 0}</p>
+              <p className="text-xl font-bold text-gold">{stock?.lowStockCount ?? "—"}</p>
               <p className="mt-0.5 text-[11px] text-gold">Faibles</p>
             </div>
             <div className="rounded-lg bg-red-50 p-2">
-              <p className="text-xl font-bold text-red-600">{stock?.outOfStockCount ?? 0}</p>
+              <p className="text-xl font-bold text-red-600">{stock?.outOfStockCount ?? "—"}</p>
               <p className="mt-0.5 text-[11px] text-red-600">Critiques</p>
             </div>
           </div>
@@ -531,7 +557,7 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
           </div>
         </div>
 
-      </section>
+      </section> : null}
       <section className="flex flex-col gap-3">
         <div className="flex items-center justify-between rounded-xl bg-[#FFF1F6] p-3 shadow-sm">
           <div className="flex min-w-0 items-center gap-2">
@@ -552,7 +578,6 @@ export function SaasDashboardMobile(props: SaasDashboardMobileProps) {
           <Star size={14} className="shrink-0 fill-gold text-gold" />
         </div>
 
-        {tutorialAction}
       </section>
 
       </div> : null}
@@ -578,6 +603,7 @@ function RevenueTrend({ values }: { values: number[] }) {
 function peakWeekday(analytics: AppointmentAnalytics | null) {
   if (!analytics?.heatmap.length) return null;
   const days = [
+    { dow: 0, label: "dimanche" },
     { dow: 1, label: "lundi" },
     { dow: 2, label: "mardi" },
     { dow: 3, label: "mercredi" },

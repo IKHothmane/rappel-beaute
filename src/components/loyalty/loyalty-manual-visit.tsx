@@ -80,6 +80,7 @@ export function LoyaltyManualVisit({
   /** Seule la réponse de la dernière identification est affichée. */
   const identifyRef = useRef(0);
   const confirmingRef = useRef(false);
+  const previewRef = useRef<HTMLDivElement>(null);
 
   function reset() {
     identifyRef.current += 1;
@@ -120,6 +121,13 @@ export function LoyaltyManualVisit({
     // Un nouveau clic (seq) est le seul déclencheur.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pickRequest?.seq]);
+
+  // Sur téléphone, l'aperçu s'ouvre sous l'écran : on amène le bouton de confirmation à portée.
+  useEffect(() => {
+    if (preview && window.matchMedia?.("(max-width: 1023px)").matches) {
+      previewRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+  }, [preview]);
 
   async function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -253,7 +261,7 @@ export function LoyaltyManualVisit({
       ))}
 
       {preview && (
-        <div className="mt-4 space-y-4">
+        <div ref={previewRef} className="mt-4 space-y-4 max-lg:scroll-mb-[calc(var(--rb-nav-space,88px)+16px)]">
           <div className="space-y-3 rounded-2xl bg-[#FCF7F9] p-4">
             <div>
               <p role="status" className="text-xs font-semibold text-[#765E6B]">

@@ -115,7 +115,7 @@ export function StaffDetailView({ staffId }: { staffId: string }) {
 
   return (
     <div>
-      <Link href="/staff/" className="mb-4 inline-block text-sm text-primary">
+      <Link href="/staff/" className="mb-4 inline-block text-sm text-primary max-lg:inline-flex max-lg:min-h-11 max-lg:items-center">
         ← Employées
       </Link>
 

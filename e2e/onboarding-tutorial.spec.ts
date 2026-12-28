@@ -169,6 +169,9 @@ for (const mode of ["Bureau", "Mobile"] as const) {
 
           const restart = page.getByRole("main").getByRole("button", { name: "Revoir le tutoriel" });
           if (mobile) {
+            await expect(page.getByRole("main")).toBeVisible();
+            await expect(restart).toHaveCount(0);
+            await page.setViewportSize({ width: 1440, height: 900 });
             await restart.tap();
             await restart.tap({ force: true });
           } else {
@@ -180,10 +183,10 @@ for (const mode of ["Bureau", "Mobile"] as const) {
           await resetStarted.wait;
           expect(resets).toBe(1);
 
-          const navigation = mobile ? page.locator('nav[class~="lg:hidden"]') : page.getByRole("complementary");
+          const navigation = page.getByRole("complementary");
           await navigation.getByRole("link", { name: "Agenda", exact: true }).click();
           await expect(page).toHaveURL(/\/agenda\//);
-          await navigation.getByRole("link", { name: mobile ? "Accueil" : "Tableau de bord", exact: true }).click();
+          await navigation.getByRole("link", { name: "Tableau de bord", exact: true }).click();
           await expect(page).toHaveURL(/\/dashboard\//);
           await expect(restart).toBeDisabled();
           expect(resets).toBe(1);
@@ -225,8 +228,13 @@ for (const mode of ["Bureau", "Mobile"] as const) {
         await authenticate(context, baseURL!, email);
         await expectNoAutoTutorial(page);
 
+        const restart = page.getByRole("main").getByRole("button", { name: "Revoir le tutoriel" });
+        if (mobile) {
+          await expect(restart).toHaveCount(0);
+          await page.setViewportSize({ width: 1440, height: 900 });
+        }
         const restarted = actionSaved(page, "reset");
-        await page.getByRole("main").getByRole("button", { name: "Revoir le tutoriel" }).click();
+        await restart.click();
         await restarted;
         await expectPopoverInViewport(page);
       });
@@ -298,6 +306,10 @@ for (const mode of ["Bureau", "Mobile"] as const) {
         await expect(page.getByRole("dialog", { name: welcome })).toBeHidden();
 
         const restartFromDashboard = page.getByRole("main").getByRole("button", { name: "Revoir le tutoriel" });
+        if (mobile) {
+          await expect(restartFromDashboard).toHaveCount(0);
+          await page.setViewportSize({ width: 1440, height: 900 });
+        }
         await expect(restartFromDashboard).toBeInViewport();
         const dashboardRestarted = actionSaved(page, "reset");
         if (mobile) await restartFromDashboard.tap();
@@ -311,11 +323,14 @@ for (const mode of ["Bureau", "Mobile"] as const) {
         await openDashboard(page);
 
         if (mobile) {
-          // La barre mobile expose désormais le menu directement, sans ouvrir les actions rapides.
+          await page.setViewportSize(pixel.viewport);
           await page.getByRole("navigation", { name: "Navigation principale" }).getByRole("link", { name: "Menu", exact: true }).click();
           await expect(page).toHaveURL(/\/more\//);
+          await expect(page.getByRole("button", { name: "Revoir le tutoriel" })).toHaveCount(0);
           await page.getByRole("main").getByRole("link", { name: "Aide & Support" }).click();
           await expect(page).toHaveURL(/\/support\//);
+          await expect(page.getByRole("button", { name: "Revoir le tutoriel" })).toHaveCount(0);
+          await page.setViewportSize({ width: 1440, height: 900 });
         }
         const restarted = actionSaved(page, "reset");
         const restartScope = mobile ? page.getByRole("main") : page.getByRole("complementary");

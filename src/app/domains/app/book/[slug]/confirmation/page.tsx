@@ -57,13 +57,13 @@ export default scopedPage("public", async function BookingConfirmationPage({ par
           <p className="mt-4 text-sm text-ink/60">Référence : {id}</p>
         )}
         <div className="mt-6 flex flex-col gap-2 text-sm">
-          <Link href={`/book/${slug}/reschedule/?id=${id}`} className="text-primary">
+          <Link href={`/book/${slug}/reschedule/?id=${id}`} className="text-primary max-lg:flex max-lg:min-h-11 max-lg:items-center max-lg:justify-center">
             Reprogrammer
           </Link>
-          <Link href={`/book/${slug}/cancel/?id=${id}`} className="text-red-600">
+          <Link href={`/book/${slug}/cancel/?id=${id}`} className="text-red-600 max-lg:flex max-lg:min-h-11 max-lg:items-center max-lg:justify-center">
             Annuler
           </Link>
-          <Link href={`/book/${slug}/`} className="text-ink/45">
+          <Link href={`/book/${slug}/`} className="text-ink/45 max-lg:flex max-lg:min-h-11 max-lg:items-center max-lg:justify-center">
             Nouvelle réservation
           </Link>
         </div>

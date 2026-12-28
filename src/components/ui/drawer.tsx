@@ -1,5 +1,7 @@
 "use client";
 
+import { useMobileSheet } from "@/components/ui/use-mobile-sheet";
+
 import { AnimatePresence, motion } from "framer-motion";
 import { X } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
@@ -43,6 +45,7 @@ export function Drawer({
   }, [open, onClose]);
 
   const isBottom = side === "bottom";
+  const { panelProps } = useMobileSheet(open && !isBottom && !preserveHeader);
 
   return (
     <AnimatePresence>
@@ -66,6 +69,7 @@ export function Drawer({
           />
           <motion.aside
             role="dialog"
+            aria-label={title}
             aria-modal
             className={cn(
               "fixed z-[70] flex flex-col border-line bg-white shadow-soft",
@@ -77,9 +81,7 @@ export function Drawer({
               !isBottom && preserveHeader && "h-[calc((100dvh-64px)/var(--rb-ui-zoom,0.8))] sm:h-[calc((100dvh-72px)/var(--rb-ui-zoom,0.8))]",
               className,
             )}
-            initial={isBottom ? { y: "100%" } : { x: "100%" }}
-            animate={isBottom ? { y: 0 } : { x: 0 }}
-            exit={isBottom ? { y: "100%" } : { x: "100%" }}
+            {...(isBottom ? { initial: { y: "100%" }, animate: { y: 0 }, exit: { y: "100%" } } : panelProps)}
             transition={{ type: "spring", damping: 28, stiffness: 320 }}
           >
             <div className="flex shrink-0 items-center justify-between border-b border-line px-5 py-4">
@@ -87,7 +89,7 @@ export function Drawer({
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-xl p-2 text-ink/50 hover:bg-[#FBF4F6]"
+                className="rounded-xl p-2 text-ink/50 hover:bg-[#FBF4F6] max-lg:grid max-lg:h-11 max-lg:w-11 max-lg:place-items-center"
                 aria-label="Fermer le panneau"
               >
                 <X size={18} />

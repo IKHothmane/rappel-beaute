@@ -50,17 +50,17 @@ export function PublicSiteShell({ org, children }: Props) {
             {org.phone ? (
               <div className="flex gap-3">
                 <Phone size={17} className="shrink-0" />
-                <a href={`tel:${org.phone}`}>{org.phone}</a>
+                <a href={`tel:${org.phone}`} className="max-lg:-my-2 max-lg:inline-flex max-lg:min-h-11 max-lg:items-center">{org.phone}</a>
               </div>
             ) : null}
             {org.email ? (
               <div className="flex gap-3">
                 <Mail size={17} className="shrink-0" />
-                <a href={`mailto:${org.email}`}>{org.email}</a>
+                <a href={`mailto:${org.email}`} className="max-lg:-my-2 max-lg:inline-flex max-lg:min-h-11 max-lg:min-w-0 max-lg:items-center max-lg:[overflow-wrap:anywhere]">{org.email}</a>
               </div>
             ) : null}
             {wa ? (
-              <a href={wa} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 font-semibold text-[#B76E79]">
+              <a href={wa} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 font-semibold text-[#B76E79] max-lg:min-h-11">
                 <MessageCircle size={17} />
                 WhatsApp
               </a>

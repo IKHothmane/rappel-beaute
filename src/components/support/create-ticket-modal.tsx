@@ -45,7 +45,7 @@ const BUG_AREAS = [
 ];
 
 const FIELD =
-  "rounded-lg bg-surface-container-low px-3 text-[13px] text-on-surface focus:outline-none focus:ring-2 focus:ring-primary";
+  "rounded-lg bg-surface-container-low px-3 text-[13px] text-on-surface focus:outline-none focus:ring-2 focus:ring-primary max-lg:text-base";
 const LABEL = "text-[11px] font-bold uppercase tracking-wide text-on-surface";
 
 function PriorityPicker({
@@ -73,7 +73,7 @@ function PriorityPicker({
               aria-checked={active}
               onClick={() => onChange(o.value)}
               className={cn(
-                "flex flex-col items-start rounded-lg border px-3 py-2 text-left transition",
+                "flex flex-col items-start rounded-lg border px-3 py-2 text-left transition max-lg:px-2",
                 active
                   ? "border-primary bg-primary-container/30 text-on-surface"
                   : "border-transparent bg-surface-container-low text-on-surface-variant hover:bg-surface-container",
@@ -162,7 +162,7 @@ export function CreateTicketModal({
             type="button"
             onClick={onClose}
             disabled={creating}
-            className="rounded-lg px-4 py-2.5 text-sm font-bold text-on-surface-variant hover:bg-surface-container disabled:opacity-50"
+            className="rounded-lg px-4 py-2.5 text-sm font-bold text-on-surface-variant hover:bg-surface-container disabled:opacity-50 max-lg:min-h-11"
           >
             Annuler
           </button>
@@ -170,7 +170,7 @@ export function CreateTicketModal({
             type="submit"
             form={formId}
             disabled={creating || !valid}
-            className="flex items-center gap-2 rounded-lg bg-primary-container px-6 py-2.5 text-sm font-bold text-on-primary-container shadow-sm hover:bg-primary disabled:opacity-50"
+            className="flex items-center gap-2 rounded-lg bg-primary-container px-6 py-2.5 text-sm font-bold text-on-primary-container shadow-sm hover:bg-primary disabled:opacity-50 max-lg:min-h-11 max-lg:px-4"
           >
             <Send className="h-[18px] w-[18px]" aria-hidden="true" />
             {creating ? "Envoi…" : isBug ? "Envoyer le signalement" : "Créer le ticket"}

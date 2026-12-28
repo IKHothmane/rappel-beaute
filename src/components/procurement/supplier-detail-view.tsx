@@ -121,12 +121,12 @@ export function SupplierDetailView({ supplierId }: { supplierId: string }) {
 
   return (
     <div>
-      <Link href="/suppliers/" className="mb-4 inline-block text-sm text-primary">
+      <Link href="/suppliers/" className="mb-4 inline-block text-sm text-primary max-lg:mb-1 max-lg:flex max-lg:min-h-11 max-lg:w-fit max-lg:items-center max-lg:font-semibold">
         ← Fournisseurs
       </Link>
       <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:justify-between">
         <div>
-          <h1 className="font-display text-2xl font-semibold">{supplier.name}</h1>
+          <h1 className="font-display text-2xl font-semibold max-lg:!text-[22px] max-lg:!leading-tight max-lg:[overflow-wrap:anywhere]">{supplier.name}</h1>
           <p className="text-sm text-ink/55">
             {supplier.contactName ?? "—"} · {supplier.phone ?? "—"}
           </p>
@@ -146,7 +146,9 @@ export function SupplierDetailView({ supplierId }: { supplierId: string }) {
         </div>
       </div>
 
-      <Tabs tabs={TABS} value={tab} onChange={setTab} />
+      <div className="max-lg:[&>div]:grid max-lg:[&>div]:grid-cols-4 max-lg:[&>div]:gap-0 max-lg:[&_button]:min-h-11 max-lg:[&_button]:px-0 max-lg:[&_button]:text-[13px] max-[359px]:[&_button]:text-xs">
+        <Tabs tabs={TABS} value={tab} onChange={setTab} />
+      </div>
 
       <div className="surface p-5">
         {tab === "Profil" ? (
@@ -163,7 +165,7 @@ export function SupplierDetailView({ supplierId }: { supplierId: string }) {
                 ) : null}
               </div>
             ) : null}
-            <p>Email · {supplier.email ?? "—"}</p>
+            <p className="max-lg:[overflow-wrap:anywhere]">Email · {supplier.email ?? "—"}</p>
             <p>Adresse · {supplier.address ?? "—"}</p>
             <p>Notes · {supplier.notes ?? "—"}</p>
             <p>
@@ -204,7 +206,7 @@ export function SupplierDetailView({ supplierId }: { supplierId: string }) {
                   />
                   Préféré
                 </label>
-                <Button type="submit" variant="primary" disabled={submitting}>
+                <Button type="submit" variant="primary" className="max-lg:min-h-11 max-lg:bg-[#641331] max-lg:hover:bg-[#641331]" disabled={submitting}>
                   Lier
                 </Button>
               </form>
@@ -225,12 +227,20 @@ export function SupplierDetailView({ supplierId }: { supplierId: string }) {
                       <p className="text-xs text-ink/45">{p.productSku}</p>
                     </div>
                     <div className="flex items-center gap-3">
-                      <span className="font-mono">{formatMad(p.purchasePrice)}</span>
+                      <span className="font-mono max-lg:whitespace-nowrap">{formatMad(p.purchasePrice)}</span>
                       {canWrite ? (
                         <button
                           type="button"
-                          className="text-ink/40 hover:text-red-600"
+                          aria-label={`Retirer ${p.productName}`}
+                          className="text-ink/40 hover:text-red-600 max-lg:grid max-lg:h-11 max-lg:w-11 max-lg:shrink-0 max-lg:place-items-center max-lg:rounded-xl max-lg:bg-red-50 max-lg:text-xl max-lg:text-red-800"
                           onClick={async () => {
+                            // Au doigt, la croix se touche facilement par erreur : confirmer sur mobile.
+                            if (
+                              window.matchMedia("(max-width: 1023px)").matches &&
+                              !window.confirm(`Retirer « ${p.productName} » de ce fournisseur ?`)
+                            ) {
+                              return;
+                            }
                             const r = await unlinkProductSupplier(supplierId, p.productId);
                             if (!r.ok) toast(r.error, "error");
                             else {
@@ -257,11 +267,11 @@ export function SupplierDetailView({ supplierId }: { supplierId: string }) {
             <ul className="divide-y divide-line text-sm">
               {supplier.recentPurchases.map((p) => (
                 <li key={p.id} className="flex justify-between gap-3 py-3">
-                  <Link href={`/purchases/${p.id}/`} className="text-primary">
+                  <Link href={`/purchases/${p.id}/`} className="text-primary max-lg:-my-3 max-lg:flex max-lg:min-h-11 max-lg:items-center max-lg:whitespace-nowrap max-lg:font-semibold">
                     {p.number}
                   </Link>
-                  <span>{PURCHASE_STATUS_LABEL[p.status]}</span>
-                  <span className="font-mono">{formatMad(p.total)}</span>
+                  <span className="max-lg:min-w-0 max-lg:self-center max-lg:text-center">{PURCHASE_STATUS_LABEL[p.status]}</span>
+                  <span className="font-mono max-lg:self-center max-lg:whitespace-nowrap">{formatMad(p.total)}</span>
                 </li>
               ))}
             </ul>

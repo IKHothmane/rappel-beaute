@@ -40,7 +40,7 @@ export default scopedPage("public", async function PublicReviewsPage({ params }:
           )}
         </ul>
         <p className="mt-6 text-center">
-          <Link href={`/book/${slug}/`} className="text-sm font-semibold text-primary">
+          <Link href={`/book/${slug}/`} className="text-sm font-semibold text-primary max-lg:inline-flex max-lg:min-h-11 max-lg:items-center">
             Retour à l&apos;institut
           </Link>
         </p>

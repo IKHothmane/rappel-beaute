@@ -144,13 +144,13 @@ export function StaffScheduleForm({
             <button
               type="button"
               onClick={() => setBreaks((prev) => prev.filter((_, i) => i !== index))}
-              className="text-xs text-ink/50 hover:text-red-600"
+              className="text-xs text-ink/50 hover:text-red-600 max-lg:min-h-11 max-lg:px-2"
             >
               Retirer
             </button>
           </div>
         ))}
-        <button type="button" onClick={addBreak} className="text-sm text-primary hover:underline">
+        <button type="button" onClick={addBreak} className="text-sm text-primary hover:underline max-lg:min-h-11">
           + Ajouter une pause
         </button>
       </div>

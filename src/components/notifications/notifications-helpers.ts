@@ -434,6 +434,8 @@ export type NotificationsViewModel = {
   userName: string;
   roleLabel: string;
   loading: boolean;
+  /** Dernier chargement en échec (affiché par la vue mobile avec « Réessayer ») */
+  loadError?: boolean;
   items: NotificationItem[];
   filtered: NotificationItem[];
   groups: DayGroup[];

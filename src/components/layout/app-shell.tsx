@@ -96,7 +96,7 @@ export function AppShell({ children }: AppShellProps) {
 
       <div
         className={cn(
-          "min-h-dvh min-w-0 overflow-x-hidden transition-[margin] duration-300",
+          "min-h-dvh min-w-0 overflow-x-clip lg:overflow-x-hidden transition-[margin] duration-300",
           isOwner
             ? collapsed
               ? "lg:ml-[76px]"

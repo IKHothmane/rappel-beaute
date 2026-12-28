@@ -110,7 +110,7 @@ export function SupportTicketDetailView({ ticketId }: Props) {
                     {new Date(m.createdAt).toLocaleString("fr-FR")}
                   </p>
                 </div>
-                <p className="whitespace-pre-wrap text-sm text-ink/85">{m.message}</p>
+                <p className="whitespace-pre-wrap text-sm text-ink/85 max-lg:[overflow-wrap:anywhere]">{m.message}</p>
               </div>
             );
           })}

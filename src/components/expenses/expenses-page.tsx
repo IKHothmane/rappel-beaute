@@ -3,7 +3,7 @@ import { MetricCard } from "@/components/ui/metric-card";
 import { ExpenseBanner, ExpenseFilters } from "@/components/expenses/expense-toolbar";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 // restyle-v3 prestige expenses — registre, KPI réels, VOID, MAD
 import {
   Banknote,
@@ -81,6 +81,13 @@ export function ExpensesPageView({ createSignal = 0 }: { createSignal?: number }
   const [voidTarget, setVoidTarget] = useState<ExpenseListItem | null>(null);
   const [voidReason, setVoidReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  // Liste mobile : échec signalé avec reprise, et « Afficher plus » au-delà des 80 premières écritures.
+  const [loadError, setLoadError] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const latestLoad = useRef(0);
+  const pagesRef = useRef(1);
+  const loadedRef = useRef<ExpenseListItem[]>([]);
 
   useEffect(() => {
     if (createSignal > 0 && canCreate) {
@@ -93,10 +100,10 @@ export function ExpensesPageView({ createSignal = 0 }: { createSignal?: number }
     return () => clearTimeout(t);
   }, [searchInput]);
 
-  const refresh = useCallback(async () => {
-    try {
+  const fetchPage = useCallback(
+    (page: number) => {
       const range = periodRange(period);
-      const res = await listExpenses({
+      return listExpenses({
         search: search || undefined,
         category: category || undefined,
         method: method || undefined,
@@ -104,21 +111,71 @@ export function ExpensesPageView({ createSignal = 0 }: { createSignal?: number }
         to: range.to,
         includeVoid: true,
         limit: 80,
+        page,
       });
-      const recorded = res.data.filter((e) => e.status === "RECORDED");
-      const voided = res.data.filter((e) => e.status === "VOID");
+    },
+    [search, category, method, period],
+  );
+
+  const showRows = useCallback(
+    (data: ExpenseListItem[]) => {
+      loadedRef.current = data;
+      const recorded = data.filter((e) => e.status === "RECORDED");
+      const voided = data.filter((e) => e.status === "VOID");
       setTabCounts({ recorded: recorded.length, voided: voided.length });
       setRows(tab === "void" ? voided : recorded);
-      setKpis(res.kpis);
+    },
+    [tab],
+  );
+
+  const refresh = useCallback(async () => {
+    const load = ++latestLoad.current;
+    try {
+      const first = await fetchPage(1);
+      const data = [...first.data];
+      // Les pages déjà affichées avec « Afficher plus » sont rechargées.
+      for (let page = 2; page <= Math.min(pagesRef.current, first.pagination.totalPages); page++) {
+        data.push(...(await fetchPage(page)).data);
+      }
+      // Une recherche plus récente est partie entre-temps : ce résultat est périmé.
+      if (load !== latestLoad.current) return;
+      showRows(data);
+      setKpis(first.kpis);
+      setHasMore(pagesRef.current < first.pagination.totalPages);
+      setLoadError(false);
     } catch {
+      if (load !== latestLoad.current) return;
+      setLoadError(true);
       toast("Impossible de charger les dépenses.", "error");
     }
-  }, [search, category, method, period, tab, toast]);
+  }, [fetchPage, showRows, toast]);
 
   useEffect(() => {
+    pagesRef.current = 1;
     setLoading(true);
     refresh().finally(() => setLoading(false));
   }, [refresh]);
+
+  function retry() {
+    setLoading(true);
+    refresh().finally(() => setLoading(false));
+  }
+
+  async function loadMore() {
+    const load = latestLoad.current;
+    setLoadingMore(true);
+    try {
+      const next = await fetchPage(pagesRef.current + 1);
+      if (load !== latestLoad.current) return;
+      pagesRef.current += 1;
+      showRows(Array.from(new Map([...loadedRef.current, ...next.data].map((e) => [e.id, e])).values()));
+      setHasMore(pagesRef.current < next.pagination.totalPages);
+    } catch {
+      toast("Impossible de charger la suite.", "error");
+    } finally {
+      setLoadingMore(false);
+    }
+  }
 
   useEffect(() => {
     listSuppliers({ active: true, limit: 100 })
@@ -226,9 +283,13 @@ export function ExpensesPageView({ createSignal = 0 }: { createSignal?: number }
         canCash={canCash}
         canPurchases={canPurchases}
         loading={loading}
+        loadError={loadError}
+        onRetry={retry}
+        hasMore={hasMore}
+        loadingMore={loadingMore}
+        onMore={() => void loadMore()}
+        onReset={resetFilters}
         rows={filtered}
-        selected={selected}
-        onSelect={setSelectedId}
         onNew={() => setCreateOpen(true)}
         onEdit={setEditTarget}
         onVoid={(e) => {

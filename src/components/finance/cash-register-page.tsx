@@ -7,7 +7,6 @@ import { ROLE_LABEL, useCurrentUser } from "@/components/auth/session-provider";
 import { AppointmentPromoNote } from "@/components/finance/appointment-promo-note";
 import {
   type CashTab,
-  cashInsight,
   closedHistoryLabel,
   exportCashCsv,
   filterCashTxns,
@@ -18,6 +17,7 @@ import {
 } from "@/components/finance/cash-helpers";
 import { formatPaymentServices } from "@/components/finance/payment-helpers";
 import { CashRegisterHero } from "@/components/finance/cash-register-hero";
+import { CashMobileChoices } from "@/components/finance/cash-mobile-choices";
 import { CashRegisterMobile } from "@/components/finance/cash-register-mobile";
 import { PaymentMethodPicker } from "@/components/finance/payment-method-picker";
 import { PaymentsPageView } from "@/components/finance/payments-page";
@@ -32,6 +32,7 @@ import {
   newPosIdempotencyKey,
 } from "@/modules/pos/service";
 import { Button } from "@/components/ui/button";
+import { useMobileApp } from "@/components/ui/use-mobile-sheet";
 import { Input } from "@/components/ui/input";
 import { PremiumSidePanel } from "@/components/ui/premium-side-panel";
 import { Select } from "@/components/ui/select";
@@ -57,6 +58,10 @@ import type { PurchaseListItem } from "@/types/procurement";
 
 type Billable = Awaited<ReturnType<typeof listBillableAppointments>>[number];
 
+function validPaymentAmount(value: string) {
+  return /^(?:\d+|\d*\.\d{1,2})$/.test(value) && Number(value)>0 && Number.isFinite(Number(value));
+}
+
 export function CashRegisterPageView() {
   const { toast } = useToast();
   const user = useCurrentUser();
@@ -71,6 +76,12 @@ export function CashRegisterPageView() {
   const [tab, setTab] = useState<CashTab>("overview");
   const [search, setSearch] = useState("");
 
+  const mobile = useMobileApp();
+  const [showPromo, setShowPromo] = useState(false);
+  const [promoPending, setPromoPending] = useState(false);
+  const [loadingPay, setLoadingPay] = useState(false);
+  const [purchaseStatus, setPurchaseStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [choosingPurchase, setChoosingPurchase] = useState(false);
   const [payOpen, setPayOpen] = useState(false);
   const [outOpen, setOutOpen] = useState(false);
   const [outKind, setOutKind] = useState<"out" | "bank">("out");
@@ -130,10 +141,9 @@ export function CashRegisterPageView() {
 
   const selectedApt = billable.find((b) => b.id === aptId) ?? null;
   const session = state?.session ?? null;
-  const txns = state?.transactions ?? [];
+  const txns = useMemo(() => state?.transactions ?? [], [state?.transactions]);
   const recentClosed = state?.recentClosed ?? [];
   const isOpen = session?.status === "OPEN";
-  const insight = useMemo(() => cashInsight(session, txns), [session, txns]);
   const filtered = useMemo(() => filterCashTxns(txns, tab, search), [txns, tab, search]);
   const refunds = sumAbsTypes(txns, ["REFUND_OUT"]);
   const ops = opsCount(txns);
@@ -154,23 +164,34 @@ export function CashRegisterPageView() {
     toast("Caisse ouverte.", "success");
   }
 
+  function selectAppointment(row?: Billable) {
+    setShowPromo(false);
+    setAptId(row?.id ?? "");
+    setPayAmount(row ? String(row.remaining) : "");
+    setAddonCart({ lines: [], total: 0, discount: 0, promoCode: null });
+    setAddonReset(n=>n+1);
+    payKeyRef.current = newIdempotencyKey();
+  }
+
   async function openPayDrawer(presetId?: string) {
-    const id = typeof presetId === "string" ? presetId : undefined;
+    if (loadingPay || submitting || !canWrite) return;
+    setLoadingPay(true);
     try {
-      const list = await listBillableAppointments(id);
-      const chosen = id && list.some((item) => item.id === id) ? id : "";
-      const selectedOnly = chosen ? list.filter((item) => item.id === chosen) : [];
-      setBillable(selectedOnly);
-      setAptId(chosen);
-      setPayMode(chosen ? "service" : "products");
-      const found = selectedOnly[0];
-      setPayAmount(found ? String(found.remaining) : "");
-      setAddonCart({ lines: [], total: 0, discount: 0, promoCode: null });
-      setAddonReset((n) => n + 1);
-      payKeyRef.current = newIdempotencyKey();
+      const list = await listBillableAppointments(presetId);
+      const found = list.find(row => row.id === presetId);
+      const smallScreen = window.matchMedia("(max-width: 1023px)").matches;
+      if (smallScreen && presetId && (!found || found.remaining <= 0)) {
+        toast("Ce rendez-vous est déjà réglé ou indisponible.", "error");
+        return;
+      }
+      setBillable(list);
+      selectAppointment(found);
+      setPayMode(found || (smallScreen && list.length) ? "service" : "products");
       setPayOpen(true);
     } catch {
       toast("Impossible de charger les RDV.", "error");
+    } finally {
+      setLoadingPay(false);
     }
   }
 
@@ -182,25 +203,31 @@ export function CashRegisterPageView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function applyServicePromo(
+  const applyServicePromo = useCallback(async (
     code: string,
-  ): Promise<{ ok: true } | { ok: false; error: string }> {
+  ): Promise<{ ok: true } | { ok: false; error: string }> => {
     if (!aptId) return { ok: false, error: "Choisissez un rendez-vous." };
-    const result = await applyAppointmentPromo(aptId, code);
-    if (!result.ok) return result;
+    setPromoPending(true);
     try {
-      const list = await listBillableAppointments(aptId);
-      const found = list.find((item) => item.id === aptId) ?? list[0];
-      if (found) {
-        setBillable([found]);
+      const result = await applyAppointmentPromo(aptId, code);
+      if (!result.ok) return result;
+      try {
+        const list = await listBillableAppointments(aptId);
+        const found = list.find((item) => item.id === aptId);
+        if (!found) throw new Error("Rendez-vous indisponible");
+        setBillable(list);
         setPayAmount(String(found.remaining));
+      } catch {
+        setPayOpen(false);
+        toast("Code appliqué. Rouvrez l’encaissement pour vérifier le nouveau solde.", "error");
+        return { ok: true };
       }
-    } catch {
-      /* montant mis à jour au prochain rechargement */
+      toast("Code promo appliqué sur le service.", "success");
+      return { ok: true };
+    } finally {
+      setPromoPending(false);
     }
-    toast("Code promo appliqué sur le service.", "success");
-    return { ok: true };
-  }
+  }, [aptId, toast]);
 
   async function handlePay() {
     const amount = Number(payAmount);
@@ -273,13 +300,18 @@ export function CashRegisterPageView() {
     setPurchaseId("");
     setOutAmount("");
     setOutReason(kind === "bank" ? "Dépôt banque / coffre" : "");
+    setChoosingPurchase(false);
+    setPurchaseStatus("loading");
+    setPurchases([]);
     setOutOpen(true);
     try {
       const res = await listPurchases({ limit: 50 });
+      setPurchaseStatus("ready");
       setPurchases(
         res.data.filter((p) => p.status !== "DRAFT" && p.status !== "CANCELLED"),
       );
     } catch {
+      setPurchaseStatus("error");
       setPurchases([]);
     }
   }
@@ -343,12 +375,12 @@ export function CashRegisterPageView() {
           canWrite={canWrite}
           showExpenses={showExpenses}
           showPayments={showPayments}
-          insight={insight}
+          loadingPay={loadingPay}
+          payments={<PaymentsPageView embedded refreshKey={paymentsRefreshKey} onCashPay={openPayDrawer} onCashRefund={refresh} paying={loadingPay} />}
           tab={tab}
           onTab={setTab}
           search={search}
           onSearch={setSearch}
-          txns={txns}
           filtered={filtered}
           recentClosed={recentClosed}
           float={float}
@@ -364,10 +396,12 @@ export function CashRegisterPageView() {
           onClose={handleClose}
           onTicket={(paymentId) => void openTicket(paymentId)}
           ticketLoadingId={ticketLoadingId}
+          failed={state === null}
+          onRetry={() => {
+            setLoading(true);
+            void refresh().finally(() => setLoading(false));
+          }}
         />
-        {tab === "overview" && showPayments ? (
-          <PaymentsPageView embedded refreshKey={paymentsRefreshKey} />
-        ) : null}
       </div>
 
       {ticketPayment ? (
@@ -578,7 +612,7 @@ export function CashRegisterPageView() {
                 )}
               </div>
             </div>
-          ) : showPayments ? (
+          ) : mobile ? null : showPayments ? (
             <PaymentsPageView embedded refreshKey={paymentsRefreshKey} />
           ) : (
             <p className="rounded-2xl bg-white p-6 text-[13px] text-ink/50 shadow-sm">
@@ -589,8 +623,11 @@ export function CashRegisterPageView() {
       </div>
 
       <PremiumSidePanel
+        className="rb-cash-sheet"
         open={payOpen}
-        onClose={() => setPayOpen(false)}
+        onClose={() => {
+          if (!submitting && !promoPending) setPayOpen(false);
+        }}
         title="Encaisser"
         description="Encaissez un rendez-vous ou des produits."
       >
@@ -605,6 +642,8 @@ export function CashRegisterPageView() {
               <button
                 key={id}
                 type="button"
+                aria-pressed={payMode === id}
+                disabled={submitting || promoPending}
                 onClick={() => setPayMode(id)}
                 className={cn(
                   "rounded-lg py-2 text-[12px] font-semibold",
@@ -668,129 +707,251 @@ export function CashRegisterPageView() {
 
           {payMode === "service" ? (
             <>
-              <p className="text-[13px] text-ink/55">
+              <p className="hidden text-[13px] text-ink/55 lg:block">
                 Encaissez le rendez-vous. Pour ajouter des produits, passez sur l’onglet Produits.
               </p>
-              {selectedApt ? (
-                <div className="rounded-xl bg-[#FFEFF8] px-3 py-3">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-ink/45">
-                    Rendez-vous
-                  </p>
-                  <p className="mt-1 text-[15px] font-semibold text-ink">
-                    {selectedApt.customerName}
-                  </p>
-                  <p className="mt-0.5 text-[13px] text-ink/55">
-                    {formatPaymentServices(selectedApt.serviceName)} · reste{" "}
-                    {formatMad(selectedApt.remaining)}
-                  </p>
-                </div>
-              ) : (
-                <p className="rounded-xl bg-[#FFEFF8] px-3 py-3 text-[13px] text-ink/60">
-                  Aucun rendez-vous sélectionné. Choisissez-en un dans le journal.
-                </p>
-              )}
-              <AppointmentPromoNote
-                promotionCode={selectedApt?.promotionCode}
-                promotionName={selectedApt?.promotionName}
-                discount={selectedApt?.discount}
-                canApply={Boolean(aptId)}
-                disabled={!canWrite || submitting}
-                serviceId={selectedApt?.serviceId}
-                onApply={applyServicePromo}
-              />
-              <label className="block text-sm">
-                <span className="mb-1.5 block font-medium">Montant service</span>
-                <Input
-                  type="number"
-                  min={0.01}
-                  step={0.01}
-                  value={payAmount}
-                  onChange={(e) => setPayAmount(e.target.value)}
+              {!selectedApt && (
+                <CashMobileChoices
+                  label="Cliente, téléphone, prestation"
+                  empty="Aucun rendez-vous à régler. Choisissez Produits pour une vente."
+                  disabled={submitting}
+                  rows={billable
+                    .filter((row) => row.remaining > 0)
+                    .map((row) => ({
+                      id: row.id,
+                      title: row.customerName,
+                      amount: row.remaining,
+                      keywords: row.customerPhone ?? "",
+                      detail:
+                        formatPaymentServices(row.serviceName) + " · " + formatCashDateTime(row.startAt),
+                    }))}
+                  onChoose={(id) => selectAppointment(billable.find((row) => row.id === id))}
                 />
-              </label>
-              <PaymentMethodPicker
-                value={payMethod}
-                onChange={setPayMethod}
-                disabled={submitting}
-              />
-
-              {aptId ? (
-                <button
-                  type="button"
-                  disabled={!canWrite || submitting}
-                  onClick={() => setPayMode("products")}
-                  className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-primary/35 bg-white text-[13px] font-semibold text-primary transition hover:bg-primary/5 disabled:opacity-40"
-                >
-                  {addonCart.lines.length > 0
-                    ? `Produits ajoutés (${addonCart.lines.length}) · modifier`
-                    : "Ajouter des produits"}
-                </button>
-              ) : null}
-
-              {addonCart.lines.length > 0 ? (
-                <div className="space-y-2 rounded-xl bg-[#FFEFF8] px-3 py-3">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-ink/45">
-                    Produits ajoutés
-                  </p>
-                  <ul className="space-y-1.5">
-                    {addonCart.lines.map((line) => (
-                      <li
-                        key={line.productId}
-                        className="flex items-center justify-between gap-2 text-[13px]"
-                      >
-                        <span className="min-w-0 truncate font-medium text-ink">
-                          {line.name}
-                          <span className="text-ink/45"> × {line.quantity}</span>
-                        </span>
-                        <span className="shrink-0 font-semibold text-ink">
-                          {formatMad(line.unitPrice * line.quantity)}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                  {addonCart.discount > 0 ? (
-                    <p className="text-[12px] text-primary">
-                      Remise
-                      {addonCart.promoCode ? ` (${addonCart.promoCode})` : ""} −
-                      {formatMad(addonCart.discount)}
+              )}
+              <div className={cn("space-y-4", !selectedApt && "hidden lg:block")}>
+                {selectedApt ? (
+                  <div className="rounded-xl bg-[#FFEFF8] px-3 py-3">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-ink/45">
+                      Rendez-vous
                     </p>
-                  ) : null}
-                  <p className="border-t border-primary/10 pt-2 text-[12px] text-ink/60">
-                    Total à encaisser : service {formatMad(Number(payAmount) || 0)} + produits{" "}
-                    {formatMad(addonCart.total)} ={" "}
-                    <strong className="text-ink">
-                      {formatMad((Number(payAmount) || 0) + addonCart.total)}
-                    </strong>
+                    <p className="mt-1 text-[15px] font-semibold text-ink">{selectedApt.customerName}</p>
+                    <p className="mt-0.5 text-[13px] text-ink/55">
+                      {formatPaymentServices(selectedApt.serviceName)} · reste{" "}
+                      {formatMad(selectedApt.remaining)}
+                    </p>
+                    <p className="mt-1 text-xs lg:hidden">{formatCashDateTime(selectedApt.startAt)}</p>
+                    {!addonCart.lines.length && (
+                      <button
+                        type="button"
+                        disabled={submitting || promoPending}
+                        className="text-sm font-semibold text-[#641331] underline lg:hidden"
+                        onClick={() => selectAppointment()}
+                      >
+                        Changer de rendez-vous
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <p className="rounded-xl bg-[#FFEFF8] px-3 py-3 text-[13px] text-ink/60">
+                    Aucun rendez-vous sélectionné. Choisissez-en un dans le journal.
                   </p>
-                </div>
-              ) : null}
+                )}
+                {mobile && !selectedApt?.promotionCode && (
+                  <button
+                    type="button"
+                    className="w-full rounded-xl border border-dashed border-[#dcbdcb] text-sm font-semibold text-[#641331]"
+                    disabled={promoPending || submitting}
+                    aria-expanded={showPromo}
+                    onClick={() => setShowPromo(!showPromo)}
+                  >
+                    {showPromo ? "Masquer le code promo" : "+ Code promo service"}
+                  </button>
+                )}
+                {(!mobile || showPromo || selectedApt?.promotionCode) && (
+                  <AppointmentPromoNote
+                    key={aptId}
+                    promotionCode={selectedApt?.promotionCode}
+                    promotionName={selectedApt?.promotionName}
+                    discount={selectedApt?.discount}
+                    canApply={Boolean(aptId)}
+                    disabled={!canWrite || submitting}
+                    serviceId={selectedApt?.serviceId}
+                    onApply={applyServicePromo}
+                  />
+                )}
+                <label className="block text-sm">
+                  <span className="mb-1.5 block font-medium">Montant service</span>
+                  <Input
+                    type="number"
+                    inputMode="decimal"
+                    disabled={submitting || promoPending}
+                    min={0.01}
+                    step={0.01}
+                    value={payAmount}
+                    aria-invalid={mobile && !!payAmount && !validPaymentAmount(payAmount)}
+                    onChange={(e) => setPayAmount(e.target.value)}
+                  />
+                </label>
+                {mobile && payAmount && !validPaymentAmount(payAmount) && (
+                  <p role="alert" className="text-sm text-red-800">
+                    Montant positif, deux décimales maximum.
+                  </p>
+                )}
+                {selectedApt && Number(payAmount) > selectedApt.remaining && (
+                  <p role="alert" className="text-sm text-red-800 lg:hidden">
+                    Le montant dépasse le solde de {formatMad(selectedApt.remaining)}.
+                  </p>
+                )}
+                <PaymentMethodPicker value={payMethod} onChange={setPayMethod} disabled={submitting} />
 
-              <Button
-                type="button"
-                variant="primary"
-                className="w-full"
-                disabled={submitting || !aptId || !payAmount || Number(payAmount) <= 0}
-                onClick={() => void handlePay()}
-              >
-                {submitting
-                  ? "Encaissement…"
-                  : addonCart.lines.length > 0
-                    ? `Encaisser service + produits · ${formatMad((Number(payAmount) || 0) + addonCart.total)}`
-                    : "Encaisser le service"}
-              </Button>
+                {aptId ? (
+                  <button
+                    type="button"
+                    disabled={!canWrite || submitting || promoPending}
+                    onClick={() => setPayMode("products")}
+                    className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-primary/35 bg-white text-[13px] font-semibold text-primary transition hover:bg-primary/5 disabled:opacity-40"
+                  >
+                    {addonCart.lines.length > 0
+                      ? `Produits ajoutés (${addonCart.lines.length}) · modifier`
+                      : "Ajouter des produits"}
+                  </button>
+                ) : null}
+
+                {addonCart.lines.length > 0 ? (
+                  <div className="space-y-2 rounded-xl bg-[#FFEFF8] px-3 py-3">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-ink/45">
+                      Produits ajoutés
+                    </p>
+                    <ul className="space-y-1.5">
+                      {addonCart.lines.map((line) => (
+                        <li
+                          key={line.productId}
+                          className="flex items-center justify-between gap-2 text-[13px]"
+                        >
+                          <span className="min-w-0 truncate font-medium text-ink">
+                            {line.name}
+                            <span className="text-ink/45"> × {line.quantity}</span>
+                          </span>
+                          <span className="shrink-0 font-semibold text-ink">
+                            {formatMad(line.unitPrice * line.quantity)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                    {addonCart.discount > 0 ? (
+                      <p className="text-[12px] text-primary">
+                        Remise
+                        {addonCart.promoCode ? ` (${addonCart.promoCode})` : ""} −
+                        {formatMad(addonCart.discount)}
+                      </p>
+                    ) : null}
+                    <p className="border-t border-primary/10 pt-2 text-[12px] text-ink/60">
+                      Total à encaisser : service {formatMad(Number(payAmount) || 0)} + produits{" "}
+                      {formatMad(addonCart.total)} ={" "}
+                      <strong className="text-ink">
+                        {formatMad((Number(payAmount) || 0) + addonCart.total)}
+                      </strong>
+                    </p>
+                  </div>
+                ) : null}
+
+                <Button
+                  type="button"
+                  variant="primary"
+                  className="w-full"
+                  disabled={
+                    submitting ||
+                    promoPending ||
+                    !aptId ||
+                    !payAmount ||
+                    Number(payAmount) <= 0 ||
+                    (mobile &&
+                      (Number(payAmount) > (selectedApt?.remaining ?? 0) || !validPaymentAmount(payAmount)))
+                  }
+                  onClick={() => void handlePay()}
+                >
+                  <span className="lg:hidden">
+                    {submitting
+                      ? "Encaissement…"
+                      : "Encaisser · " + formatMad((Number(payAmount) || 0) + addonCart.total)}
+                  </span>
+                  <span className="hidden lg:inline">
+                    {submitting
+                      ? "Encaissement…"
+                      : addonCart.lines.length > 0
+                        ? `Encaisser service + produits · ${formatMad((Number(payAmount) || 0) + addonCart.total)}`
+                        : "Encaisser le service"}
+                  </span>
+                </Button>
+              </div>
             </>
           ) : null}
         </div>
       </PremiumSidePanel>
 
       <PremiumSidePanel
+        className="rb-cash-sheet"
         open={outOpen}
-        onClose={() => setOutOpen(false)}
+        onClose={() => {
+          if (!submitting) setOutOpen(false);
+        }}
         title={outKind === "bank" ? "Sortie banque / coffre" : "Sortie de caisse"}
         description="Retirez des espèces du tiroir pour un achat ou une sortie libre."
       >
         <div className="space-y-4">
-          <label className="block text-sm">
+          <div className="space-y-3 lg:hidden">
+            <div className="rounded-2xl bg-[#641331] p-4 text-white">
+              <p className="text-xs">Espèces attendues</p>
+              <p className="text-xl font-bold tabular-nums">{formatMad(theoretical)}</p>
+              {Number(outAmount) > 0 && (
+                <p className="mt-2 text-sm" aria-live="polite">
+                  Après sortie · {formatMad(theoretical - Number(outAmount))}
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              disabled={submitting}
+              className="w-full rounded-xl border border-[#e8d6de] p-3 text-left text-sm font-semibold text-[#641331]"
+              aria-expanded={choosingPurchase}
+              onClick={() => setChoosingPurchase(!choosingPurchase)}
+            >
+              {choosingPurchase
+                ? "Masquer les factures"
+                : purchaseId
+                  ? "Modifier la facture"
+                  : "Préremplir depuis une facture"}
+            </button>
+            {choosingPurchase && (
+              <CashMobileChoices
+                label="Numéro ou fournisseur"
+                empty={
+                  purchaseStatus === "loading"
+                    ? "Chargement…"
+                    : purchaseStatus === "error"
+                      ? "Factures indisponibles. Saisissez la sortie manuellement."
+                      : "Aucune facture disponible."
+                }
+                disabled={submitting}
+                selectedId={purchaseId}
+                rows={purchases.map((row) => ({
+                  id: row.id,
+                  title: row.supplierName,
+                  detail: row.number,
+                  amount: row.total,
+                }))}
+                onChoose={(id) => {
+                  const row = purchases.find((p) => p.id === id);
+                  if (!row) return;
+                  setPurchaseId(id);
+                  setOutAmount(String(row.total));
+                  setOutReason("Achat " + row.number + " · " + row.supplierName);
+                  setChoosingPurchase(false);
+                }}
+              />
+            )}
+          </div>
+          <label className="hidden text-sm lg:block">
             <span className="mb-1.5 block font-medium">Facture d’achat (facultatif)</span>
             <Select
               value={purchaseId}
@@ -818,11 +979,18 @@ export function CashRegisterPageView() {
               type="number"
               min={0.01}
               step={0.01}
+              inputMode="decimal"
               value={outAmount}
+              aria-invalid={mobile && !!outAmount && !validPaymentAmount(outAmount)}
               onChange={(e) => setOutAmount(e.target.value)}
             />
           </label>
           <label className="block text-sm">
+            {mobile && outAmount && !validPaymentAmount(outAmount) && (
+              <p role="alert" className="mb-2 text-sm text-red-800">
+                Montant positif, deux décimales maximum.
+              </p>
+            )}
             <span className="mb-1.5 block font-medium">Motif</span>
             <Input value={outReason} onChange={(e) => setOutReason(e.target.value)} required />
           </label>
@@ -830,10 +998,15 @@ export function CashRegisterPageView() {
             type="button"
             variant="primary"
             className="w-full"
-            disabled={submitting || !outReason || !outAmount}
+            disabled={
+              submitting ||
+              !outReason ||
+              !outAmount ||
+              (mobile && (!outReason.trim() || !validPaymentAmount(outAmount)))
+            }
             onClick={handleOut}
           >
-            Enregistrer la sortie
+            {submitting ? "Enregistrement…" : "Enregistrer la sortie"}
           </Button>
         </div>
       </PremiumSidePanel>

@@ -36,7 +36,7 @@ import {
   overallConversion,
   perimeterLabel,
   promoShortId,
-  simulatePromo,
+  simulationFor,
   statusChip,
   tabCounts,
   validityLabel,
@@ -71,7 +71,6 @@ export function PromotionsPageView() {
   const user = useCurrentUser();
   const searchParams = useSearchParams();
   const canWrite = canWritePromotions(user.role);
-  const canPos = canAccessNav(user.role, "pos");
   const canAgenda = canAccessNav(user.role, "agenda");
 
   const [loading, setLoading] = useState(true);
@@ -79,6 +78,7 @@ export function PromotionsPageView() {
   const [kpis, setKpis] = useState<PromotionKpis | null>(null);
   const [customers, setCustomers] = useState<CustomerListItem[]>([]);
   const [services, setServices] = useState<ServiceListItem[]>([]);
+  const [loadError, setLoadError] = useState(false);
 
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
@@ -108,7 +108,9 @@ export function PromotionsPageView() {
       const res = await listPromotions({ limit: 100 });
       setRowsRaw(res.data);
       setKpis(res.kpis);
+      setLoadError(false);
     } catch {
+      setLoadError(true);
       toast("Impossible de charger les promotions.", "error");
     }
   }, [toast]);
@@ -184,31 +186,9 @@ export function PromotionsPageView() {
     [customers],
   );
 
-  const simLines = useMemo(() => {
-    if (!selected) return [];
-    if (selected.serviceId) {
-      const s = services.find((x) => x.id === selected.serviceId);
-      if (s) return [{ name: s.name, price: s.price }];
-    }
-    return services.slice(0, 2).map((s) => ({ name: s.name, price: s.price }));
-  }, [selected, services]);
-
-  const simAmount = useMemo(() => {
-    const sum = simLines.reduce((n, l) => n + l.price, 0);
-    if (sum > 0) return sum;
-    return Math.max(selected?.minAmount ?? 0, 400);
-  }, [simLines, selected]);
-
-  const sim = useMemo(
-    () =>
-      selected
-        ? simulatePromo(selected, simAmount, {
-            serviceId: selected.serviceId ?? undefined,
-            category: selected.category,
-          })
-        : null,
-    [selected, simAmount],
-  );
+  const sample = useMemo(() => (selected ? simulationFor(selected, services) : null), [selected, services]);
+  const simLines = sample?.lines ?? [];
+  const sim = sample?.sim ?? null;
 
   function resetForm() {
     setName("");
@@ -288,6 +268,7 @@ export function PromotionsPageView() {
   return (
     <>
       <PromotionsMobile
+        orgName={user.orgName ?? ""}
         kpis={kpis}
         kpiHints={hints}
         effort={effort}
@@ -298,11 +279,29 @@ export function PromotionsPageView() {
         tab={tab}
         onTab={setTab}
         counts={counts}
+        status={statusFilter}
+        onStatus={setStatusFilter}
+        type={typeFilter}
+        onType={setTypeFilter}
+        onReset={() => {
+          setSearchInput("");
+          setSearch("");
+          setTab("all");
+          setStatusFilter("all");
+          setTypeFilter("all");
+        }}
         loading={loading}
+        loadError={loadError}
+        onRetry={() => {
+          setLoading(true);
+          refresh().finally(() => setLoading(false));
+        }}
         rows={filtered}
-        selected={selected}
-        onSelect={setSelectedId}
+        allRows={rowsRaw}
+        services={services}
+        simCustomer={simCustomer}
         canWrite={canWrite}
+        canAgenda={canAgenda}
         onAdd={() => openCreate()}
         onDeploy={() =>
           openCreate({
@@ -311,11 +310,6 @@ export function PromotionsPageView() {
             value: "10",
           })
         }
-        canPos={canPos}
-        canAgenda={canAgenda}
-        sim={sim}
-        simCustomer={simCustomer}
-        simLines={simLines}
         onCopy={onCopy}
         onToggleStatus={handleToggle}
       />

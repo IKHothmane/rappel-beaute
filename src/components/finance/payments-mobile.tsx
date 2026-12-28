@@ -232,10 +232,10 @@ export function PaymentsMobile({
         <button
           type="button"
           onClick={onNew}
-          className="flex h-12 w-full items-center justify-center gap-1.5 rounded-lg bg-primary text-[14px] font-semibold text-white shadow-sm"
+          className="rb-mobile-fab flex h-12 w-full items-center justify-center gap-1.5 rounded-lg bg-primary text-[14px] font-semibold text-white shadow-sm"
         >
           <Plus size={18} />
-          Nouveau paiement
+          <span className="max-lg:sr-only">Nouveau paiement</span>
         </button>
       ) : null}
 

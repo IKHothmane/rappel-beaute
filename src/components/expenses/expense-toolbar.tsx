@@ -12,7 +12,7 @@ export function ExpenseBanner({ orgName, canCreate, onCreate }: { orgName: strin
         <h1 className="font-serif text-2xl font-bold tracking-tight text-[#58152F] sm:text-3xl">Dépenses & budgets</h1>
         <p className="mt-1 text-sm text-[#654254]">Suivez vos charges, vos justificatifs et votre budget · {orgName}</p>
       </div>
-      {canCreate ? <button type="button" onClick={onCreate} className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#AC0E4C] px-5 text-sm font-bold text-white shadow-md hover:bg-[#850F3C]"><Plus size={17} />Nouvelle dépense</button> : null}
+      {canCreate ? <button type="button" onClick={onCreate} className="rb-mobile-fab inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#AC0E4C] px-5 text-sm font-bold text-white shadow-md hover:bg-[#850F3C]"><Plus size={17} /><span className="max-lg:sr-only">Nouvelle dépense</span></button> : null}
     </header>
   );
 }

@@ -17,7 +17,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { useCurrentUser } from "@/components/auth/session-provider";
-import { canWriteFeatureLimited } from "@/lib/rbac";
+import { canAccessNav, canWriteFeatureLimited } from "@/lib/rbac";
 import { usePlanFeatures } from "@/components/subscriptions/plan-features-provider";
 import { appointmentWhatsappMessage, whatsappHref } from "@/components/customers/customers-helpers";
 import type { AgendaView, Appointment, AppointmentStatus } from "@/types/appointment";
@@ -239,14 +239,14 @@ export function AgendaMobile({
     const cap = (value: string) => value.replace(/^\p{L}/u, (letter) => letter.toUpperCase());
     if (view === "week") {
       const days = getWeekDates(date);
-      const from = days[0].toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
+      const from = days[0].toLocaleDateString("fr-FR", { day: "numeric", month: "long", ...(days[0].getFullYear() !== days[6].getFullYear() ? { year: "numeric" as const } : {}) });
       const to = days[6].toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
       return `Semaine du ${from} au ${to}`;
     }
     if (view === "3days") {
       const end = new Date(date);
       end.setDate(date.getDate() + 2);
-      const from = date.toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
+      const from = date.toLocaleDateString("fr-FR", { day: "numeric", month: "long", ...(date.getFullYear() !== end.getFullYear() ? { year: "numeric" as const } : {}) });
       const to = end.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
       return `Du ${from} au ${to}`;
     }
@@ -273,7 +273,7 @@ export function AgendaMobile({
           </div>
           <button type="button" className="rb-agenda-today" onClick={()=>selectDay(new Date())}>Aujourd’hui</button>
         </div>
-        {canCreate ? <button type="button" data-agenda-tour="create" className="rb-agenda-create" onClick={()=>seedAt(AGENDA_OPEN_HOUR,30)}><CalendarPlus size={21} aria-hidden/> Nouveau rendez-vous</button> : null}
+        {canCreate ? <button type="button" data-agenda-tour="create" className="rb-mobile-fab rb-agenda-create" onClick={()=>seedAt(AGENDA_OPEN_HOUR,30)}><CalendarPlus size={21} aria-hidden/><span className="max-lg:sr-only">Nouveau rendez-vous</span></button> : null}
       </section>
 
       <section className="flex flex-col gap-2">
@@ -356,7 +356,7 @@ export function AgendaMobile({
         <div data-agenda-tour="filters" className="rb-agenda-staff-filter">
           <Users size={19} aria-hidden />
           <div><label htmlFor="rb-agenda-staff">Équipe</label>
-            <select id="rb-agenda-staff" value={staffFilter} onChange={e=>{onStaffFilter(e.target.value);setExpandedId(null);}}>
+            <select id="rb-agenda-staff" className="!min-h-11" value={staffFilter} onChange={e=>{onStaffFilter(e.target.value);setExpandedId(null);}}>
               <option value="ALL">Toute l’équipe ({staffOptions.length})</option>
               {staffOptions.map(s=><option key={s.id} value={s.id}>{s.name} · {dayStaffCounts[s.id] ?? 0} RDV le jour sélectionné</option>)}
             </select>
@@ -495,7 +495,7 @@ export function AgendaMobile({
                   Taux d&apos;occupation
                 </span>
                 <div className="flex items-baseline gap-2">
-                  <span className="text-lg font-bold text-ink">{kpis.occupancy != null ? `${kpis.occupancy} %` : "—"}</span>
+                  <span className="whitespace-nowrap text-lg font-bold text-ink">{kpis.occupancy != null ? `${kpis.occupancy} %` : "—"}</span>
                   {kpis.starLabel ? (
                     <span className="flex items-center gap-0.5 text-[11px] font-semibold text-gold">
                       <Star size={12} className="fill-gold" />
@@ -510,7 +510,7 @@ export function AgendaMobile({
             </div>
           </div>
           <div className="col-span-2 flex flex-col gap-2 sm:flex-row">
-            <AgendaTutorial onOpenCreate={onTutorialCreate} onCloseCreate={onTutorialClose} className="[&>button]:w-full [&>button]:justify-center sm:shrink-0" />
+            <AgendaTutorial onOpenCreate={onTutorialCreate} onCloseCreate={onTutorialClose} className="absolute" />
             <GoogleCalendarConnect className="h-11 w-full max-w-none justify-center rounded-xl bg-white shadow-sm" />
           </div>
         </div>
@@ -548,6 +548,7 @@ function MobileAptRow({
   const visits = customer?.visits ?? 0;
   const isNew = customer?.status === "NEW" || visits <= 1;
   const transitions = canEdit ? STATUS_TRANSITIONS[apt.status] ?? [] : [];
+  const canCash = canAccessNav(user.role, "cash-register");
   const firstName = apt.customerName.trim().split(/\s+/)[0] || "Cliente";
   const waHref = whatsappHref(
     phone,
@@ -649,7 +650,7 @@ function MobileAptRow({
               </div>
             ) : null}
             {phone ? (
-              <a href={`tel:${phone}`} className="flex items-center gap-1 text-[11px] text-ink">
+              <a href={`tel:${phone}`} className="flex min-h-11 items-center gap-1 text-[13px] text-ink">
                 <Phone size={13} className="text-ink/40" />
                 {phone}
               </a>
@@ -660,25 +661,25 @@ function MobileAptRow({
                   href={waHref}
                   target="_blank"
                   rel="noreferrer"
-                  className="flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#25D366] text-[11px] font-bold text-white"
+                  className={cn("flex h-11 items-center justify-center gap-1.5 rounded-lg bg-[#25D366] text-[11px] font-bold text-white", !canCash && apt.paymentState !== "paid" && "col-span-2")}
                 >
                   <MessageCircle size={16} aria-hidden />
                   WhatsApp
                 </a>
               ) : null}
               {apt.paymentState === "paid" ? (
-                <span className="flex h-10 items-center justify-center gap-1.5 rounded-lg bg-emerald-50 text-[11px] font-bold text-emerald-800">
+                <span className="flex h-11 items-center justify-center gap-1.5 rounded-lg bg-emerald-50 text-[11px] font-bold text-emerald-800">
                   Payé
                 </span>
-              ) : (
+              ) : canCash ? (
                 <Link
                   href={`/cash-register/?appointmentId=${apt.id}`}
-                  className="flex h-10 items-center justify-center gap-1.5 rounded-lg bg-primary text-[11px] font-bold text-white"
+                  className="flex h-11 items-center justify-center gap-1.5 rounded-lg bg-primary text-[11px] font-bold text-white"
                 >
                   <Wallet size={16} />
                   {apt.paymentState === "partial" ? "Encaisser le reste" : "Encaisser"}
                 </Link>
-              )}
+              ) : null}
             </div>
             {!waHref ? (
               <p className="text-center text-[11px] text-ink/65">Numéro indisponible pour l’envoi manuel.</p>

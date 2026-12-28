@@ -43,6 +43,8 @@ import {
   paymentWhatsappMessage,
 } from "@/components/finance/payment-helpers";
 import { PaymentsMobile } from "@/components/finance/payments-mobile";
+import { CashPaymentsMobile, PAYMENT_TABS } from "@/components/finance/cash-payments-mobile";
+import { formatCashMad } from "@/components/finance/cash-helpers";
 import { PaymentTicketModal } from "@/components/finance/payment-ticket";
 import {
   ProductSalePanel,
@@ -102,10 +104,17 @@ export function PaymentsPageView({
   refreshKey = 0,
   /** Intégré dans la page Caisse : pas de double en-tête ni de lien Caisse. */
   embedded = false,
+  onCashPay,
+  onCashRefund,
+  paying = false,
 }: {
   createSignal?: number;
   refreshKey?: number;
   embedded?: boolean;
+  /** Fourni par la Caisse sur mobile : affiche la version mobile et lui délègue l'encaissement. */
+  onCashPay?: (appointmentId?: string) => void;
+  onCashRefund?: () => void;
+  paying?: boolean;
 }) {
   const { toast } = useToast();
   const user = useCurrentUser();
@@ -145,6 +154,28 @@ export function PaymentsPageView({
   const [page, setPage] = useState(1);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [remaining, setRemaining] = useState<AppointmentPaymentSummary | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [unpaidError, setUnpaidError] = useState(false);
+  const [capped, setCapped] = useState(false);
+  // Fiche ouverte sur mobile : le solde est rechargé à chaque ouverture.
+  const [sheet, setSheet] = useState<{ id: string; appointmentId: string | null } | null>(null);
+  const [sheetSummary, setSheetSummary] = useState<AppointmentPaymentSummary | "error" | null>(null);
+
+  useEffect(() => {
+    setSheetSummary(null);
+    if (!sheet?.appointmentId) return;
+    let cancelled = false;
+    getPaymentSummary(sheet.appointmentId)
+      .then((summary) => {
+        if (!cancelled) setSheetSummary(summary);
+      })
+      .catch(() => {
+        if (!cancelled) setSheetSummary("error");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [sheet]);
 
   const [refundTarget, setRefundTarget] = useState<PaymentItem | null>(null);
   const [refundAmount, setRefundAmount] = useState("");
@@ -169,15 +200,23 @@ export function PaymentsPageView({
   const [addonReset, setAddonReset] = useState(0);
 
   const refresh = useCallback(async () => {
+    let unpaidFailed = false;
     try {
       const [payments, unpaid] = await Promise.all([
         listPayments({ limit: 120 }),
-        listBillableAppointments().catch(() => [] as Billable[]),
+        listBillableAppointments().catch(() => {
+          unpaidFailed = true;
+          return [] as Billable[];
+        }),
       ]);
       setBillable(unpaid);
       const dueRows = unpaid.map(billableToDuePayment);
       setRows(sortPaymentsNewestFirst([...dueRows, ...payments]));
+      setCapped(payments.length >= 120);
+      setUnpaidError(unpaidFailed);
+      setLoadError(false);
     } catch {
+      setLoadError(true);
       toast("Impossible de charger les paiements.", "error");
     }
   }, [toast]);
@@ -223,6 +262,19 @@ export function PaymentsPageView({
   const filtered = useMemo(
     () => groupPaymentsByClient(scoped.filter((p) => matchesPaymentTab(p, tab))),
     [scoped, tab],
+  );
+
+  const mobile = Boolean(onCashPay);
+  // La liste mobile est regroupée : les compteurs des onglets le sont aussi.
+  const tabCounts = useMemo(
+    () =>
+      Object.fromEntries(
+        PAYMENT_TABS.map(({ id }) => [
+          id,
+          mobile ? groupPaymentsByClient(scoped.filter((p) => matchesPaymentTab(p, id))).length : 0,
+        ]),
+      ) as Record<PaymentTab, number>,
+    [scoped, mobile],
   );
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAYMENT_PAGE_SIZE));
@@ -280,6 +332,7 @@ export function PaymentsPageView({
   }
 
   async function openPay(preset?: { appointmentId?: string; amount?: number }) {
+    if (onCashPay) return onCashPay(preset?.appointmentId);
     try {
       const [list, cash] = await Promise.all([
         listBillableAppointments(),
@@ -426,6 +479,7 @@ export function PaymentsPageView({
     }
     toast("Remboursement enregistré (paiement d’origine intact).", "success");
     setRefundTarget(null);
+    onCashRefund?.();
     refresh();
   }
 
@@ -437,6 +491,147 @@ export function PaymentsPageView({
     { id: "refunded", label: "Remboursés", count: kpis.refundedCount, dot: "bg-purple-500" },
     { id: "failed", label: "Échoués", count: kpis.failedCount, dot: "bg-[#BA1A1A]" },
   ];
+
+  const refundDrawer = (
+    <Drawer open={Boolean(refundTarget)} onClose={() => setRefundTarget(null)} title="Remboursement">
+      {refundTarget ? (
+        <div className={cn("space-y-4 text-sm", onCashPay && "rb-cash-refund")}>
+          <p>
+            Paiement d’origine : <span className="font-mono">{formatMad(refundTarget.amount)}</span> —{" "}
+            {PAYMENT_METHOD_LABEL[refundTarget.method]}
+          </p>
+          <p className="text-xs text-ink/45">
+            Le paiement original n’est pas modifié. Un mouvement REFUND est créé.
+          </p>
+          <label className="block">
+            <span className="mb-1.5 block font-medium">Montant</span>
+            <Input
+              type="text"
+              inputMode="decimal"
+              value={refundAmount}
+              onChange={(e) => setRefundAmount(limitPriceDigits(e.target.value))}
+              maxLength={PRICE_MAX_DIGITS}
+            />
+          </label>
+          <PaymentMethodPicker
+            value={refundMethod}
+            onChange={setRefundMethod}
+            disabled={submitting}
+          />
+          <label className="block">
+            <span className="mb-1.5 block font-medium">Motif</span>
+            <Input
+              value={refundReason}
+              onChange={(e) => setRefundReason(limitNotes(e.target.value))}
+              maxLength={NOTES_MAX}
+            />
+          </label>
+          <Button
+            type="button"
+            variant="primary"
+            className="w-full"
+            disabled={submitting || !canCreateRefund(user.role, Number(refundAmount) || 0)}
+            onClick={handleRefund}
+          >
+            {onCashPay && submitting ? "Remboursement…" : "Confirmer le remboursement"}
+          </Button>
+        </div>
+      ) : null}
+    </Drawer>
+  );
+
+  if (onCashPay) {
+    const opened = sheet ? (filtered.find((p) => p.id === sheet.id) ?? null) : null;
+    const summary =
+      sheetSummary && sheetSummary !== "error" && sheetSummary.appointmentId === opened?.appointmentId
+        ? sheetSummary
+        : null;
+    const collect = (p: PaymentItem) => {
+      if (!p.appointmentId) return;
+      setSheet(null);
+      void openPay({ appointmentId: p.appointmentId, amount: p.amount });
+    };
+
+    return (
+      <>
+        <CashPaymentsMobile
+          loading={loading}
+          failed={loadError}
+          unpaidFailed={unpaidError}
+          onRetry={() => {
+            setLoading(true);
+            void refresh().finally(() => setLoading(false));
+          }}
+          hasData={rows.length > 0}
+          capped={capped}
+          rows={filtered}
+          counts={tabCounts}
+          tab={tab}
+          onTab={setTab}
+          search={search}
+          onSearch={setSearch}
+          period={period}
+          onPeriod={setPeriod}
+          method={methodFilter}
+          onMethod={setMethodFilter}
+          staff={staff}
+          onStaff={setStaff}
+          teamOptions={teamOptions}
+          kpis={kpis}
+          canWrite={canWrite}
+          paying={paying}
+          onOpen={(p) => setSheet({ id: p.id, appointmentId: p.appointmentId })}
+          onCollect={collect}
+          onTicket={setTicketPayment}
+        />
+
+        {ticketPayment && !isUnpaidDue(ticketPayment) ? (
+          <PaymentTicketModal
+            payment={ticketPayment}
+            orgName={user.orgName}
+            remaining={ticketPayment.id === opened?.id ? summary : null}
+            onClose={() => setTicketPayment(null)}
+          />
+        ) : null}
+
+        {/* La fiche s'efface le temps d'afficher le ticket, qui est placé sous elle. */}
+        <PremiumSidePanel
+          open={Boolean(opened) && !ticketPayment}
+          onClose={() => setSheet(null)}
+          title="Détails du paiement"
+          size="md"
+        >
+          {opened ? (
+            <div className="space-y-3">
+              <PaymentInspect
+                payment={opened}
+                orgName={user.orgName}
+                remaining={summary}
+                format={formatCashMad}
+                canWrite={canWrite}
+                canCustomers={canCustomers}
+                canPos={canPos}
+                canCash={false}
+                canRefund={canRefundRow(opened)}
+                onRefund={() => {
+                  setSheet(null);
+                  openRefund(opened);
+                }}
+                onTicket={() => setTicketPayment(opened)}
+                onCollect={() => collect(opened)}
+              />
+              {sheetSummary === "error" ? (
+                <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+                  Le solde du rendez-vous n’a pas pu être chargé.
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+        </PremiumSidePanel>
+        {refundDrawer}
+      </>
+    );
+  }
 
   return (
     <>
@@ -525,6 +720,7 @@ export function PaymentsPageView({
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
+                aria-label="Rechercher un paiement"
                 placeholder="Rechercher cliente, id, prestation…"
                 className="h-11 w-full rounded-lg bg-[#FFEFF8] pl-10 pr-3 text-[13px] outline-none ring-primary/30 focus:bg-white focus:ring-2"
               />
@@ -619,6 +815,7 @@ export function PaymentsPageView({
                 <button
                   key={t.id}
                   type="button"
+                  aria-pressed={tab===t.id}
                   onClick={() => setTab(t.id)}
                   className={cn(
                     "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[14px] font-semibold",
@@ -693,7 +890,7 @@ export function PaymentsPageView({
             ) : (
               <>
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[720px] text-left text-[13px]">
+                  <table className="rb-payment-journal w-full min-w-[720px] text-left text-[13px]">
                     <thead>
                       <tr className="bg-[#3A1528] text-[11px] font-bold uppercase tracking-wider text-white/80">
                         <th className="px-3 py-3 first:pl-4">N° passage · date</th>
@@ -1128,51 +1325,7 @@ export function PaymentsPageView({
         </div>
       </PremiumSidePanel>
 
-      <Drawer open={Boolean(refundTarget)} onClose={() => setRefundTarget(null)} title="Remboursement">
-        {refundTarget ? (
-          <div className="space-y-4 text-sm">
-            <p>
-              Paiement d’origine : <span className="font-mono">{formatMad(refundTarget.amount)}</span> —{" "}
-              {PAYMENT_METHOD_LABEL[refundTarget.method]}
-            </p>
-            <p className="text-xs text-ink/45">
-              Le paiement original n’est pas modifié. Un mouvement REFUND est créé.
-            </p>
-            <label className="block">
-              <span className="mb-1.5 block font-medium">Montant</span>
-              <Input
-                type="text"
-                inputMode="decimal"
-                value={refundAmount}
-                onChange={(e) => setRefundAmount(limitPriceDigits(e.target.value))}
-                maxLength={PRICE_MAX_DIGITS}
-              />
-            </label>
-            <PaymentMethodPicker
-              value={refundMethod}
-              onChange={setRefundMethod}
-              disabled={submitting}
-            />
-            <label className="block">
-              <span className="mb-1.5 block font-medium">Motif</span>
-              <Input
-                value={refundReason}
-                onChange={(e) => setRefundReason(limitNotes(e.target.value))}
-                maxLength={NOTES_MAX}
-              />
-            </label>
-            <Button
-              type="button"
-              variant="primary"
-              className="w-full"
-              disabled={submitting || !canCreateRefund(user.role, Number(refundAmount) || 0)}
-              onClick={handleRefund}
-            >
-              Confirmer le remboursement
-            </Button>
-          </div>
-        ) : null}
-      </Drawer>
+      {refundDrawer}
     </>
   );
 }
@@ -1212,6 +1365,7 @@ function PaymentInspect({
   onRefund,
   onTicket,
   onCollect,
+  format = formatMad,
 }: {
   payment: PaymentItem;
   orgName: string;
@@ -1224,6 +1378,7 @@ function PaymentInspect({
   onRefund: () => void;
   onTicket: () => void;
   onCollect: () => void;
+  format?: (amount: number) => string;
 }) {
   const chip = paymentStatusChip(payment);
   const signed = signedPaymentAmount(payment);
@@ -1232,8 +1387,8 @@ function PaymentInspect({
   const due = isUnpaidDue(payment);
 
   return (
-    <section className="relative space-y-4 overflow-hidden rounded-xl bg-white p-4 shadow-sm">
-      <div className="flex items-start justify-between gap-2">
+    <section className="relative space-y-4 overflow-hidden rounded-xl bg-white p-4 shadow-sm max-lg:rounded-none max-lg:p-0 max-lg:shadow-none">
+      <div className="flex items-start justify-between gap-2 max-lg:flex-wrap">
         <div>
           <p className="text-[11px] font-bold uppercase tracking-wider text-[#7B5900]">
             {due ? "Rendez-vous à encaisser" : "Fiche règlement"}
@@ -1243,10 +1398,10 @@ function PaymentInspect({
             <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-bold", chip.className)}>{chip.label}</span>
           </div>
         </div>
-        <div className="text-right">
-          <p className={cn("text-[22px] font-extrabold text-primary", signed < 0 && "text-[#BA1A1A]")}>
+        <div className="text-right max-lg:ml-auto">
+          <p className={cn("text-[22px] font-extrabold text-primary max-lg:whitespace-nowrap", signed < 0 && "text-[#BA1A1A]")}>
             {signed < 0 ? "−" : ""}
-            {formatMad(Math.abs(signed))}
+            {format(Math.abs(signed))}
           </p>
           <p className="text-[11px] text-ink/45">{due ? "Reste à payer" : PAYMENT_KIND_LABEL[payment.kind]}</p>
         </div>
@@ -1257,7 +1412,7 @@ function PaymentInspect({
           label="Cliente"
           value={
             canCustomers && payment.customerId ? (
-              <Link href="/customers/" className="font-semibold text-primary hover:underline">
+              <Link href="/customers/" className="font-semibold text-primary hover:underline max-lg:-my-3 max-lg:inline-block max-lg:py-3">
                 {payment.customerName ?? "—"}
               </Link>
             ) : (
@@ -1273,15 +1428,15 @@ function PaymentInspect({
         {payment.notes && !due ? <InspectRow label="Notes" value={payment.notes} /> : null}
       </dl>
 
-      <PaymentBreakdownPanel payment={payment} />
+      <PaymentBreakdownPanel payment={payment} format={format} />
 
       {due && canWrite ? (
         <button
           type="button"
           onClick={onCollect}
-          className="flex h-11 w-full items-center justify-center rounded-lg bg-primary text-[14px] font-semibold text-white"
+          className="flex h-11 w-full items-center justify-center rounded-lg bg-primary text-[14px] font-semibold text-white max-lg:bg-[#641331]"
         >
-          Encaisser {formatMad(payment.amount)}
+          Encaisser {format(payment.amount)}
         </button>
       ) : null}
 
@@ -1289,8 +1444,8 @@ function PaymentInspect({
         <div className="space-y-2 rounded-xl bg-amber-500/10 p-3">
           <p className="text-[11px] font-bold uppercase tracking-wider text-amber-900">Solde du rendez-vous</p>
           <p className="text-[13px] text-amber-950">
-            Payé {formatMad(remaining.netPaid)} / {formatMad(remaining.price)} · reste{" "}
-            <strong>{formatMad(remaining.remaining)}</strong>
+            Payé {format(remaining.netPaid)} / {format(remaining.price)} · reste{" "}
+            <strong>{format(remaining.remaining)}</strong>
           </p>
           <div className="h-2 overflow-hidden rounded-full bg-amber-200">
             <div
@@ -1304,14 +1459,14 @@ function PaymentInspect({
             <button
               type="button"
               onClick={onCollect}
-              className="flex h-10 w-full items-center justify-center rounded-lg bg-amber-800 text-[14px] font-semibold text-white"
+              className="flex h-10 w-full items-center justify-center rounded-lg bg-amber-800 text-[14px] font-semibold text-white max-lg:h-11"
             >
-              Encaisser le solde ({formatMad(remaining.remaining)})
+              Encaisser le solde ({format(remaining.remaining)})
             </button>
           ) : null}
         </div>
       ) : !due && remaining && remaining.remaining === 0 && payment.appointmentId ? (
-        <p className="rounded-lg bg-emerald-50 p-2 text-[12px] text-emerald-800">RDV soldé · {formatMad(remaining.netPaid)}</p>
+        <p className="rounded-lg bg-emerald-50 p-2 text-[12px] text-emerald-800">RDV soldé · {format(remaining.netPaid)}</p>
       ) : null}
 
       <div className="grid grid-cols-2 gap-2">
@@ -1319,7 +1474,7 @@ function PaymentInspect({
           <button
             type="button"
             onClick={onTicket}
-            className="flex h-10 items-center justify-center rounded-lg bg-[#F6E3EF] text-[13px] font-semibold"
+            className="flex h-10 items-center justify-center rounded-lg bg-[#F6E3EF] text-[13px] font-semibold max-lg:h-11 max-lg:text-[#641331]"
           >
             Ticket
           </button>
@@ -1329,7 +1484,7 @@ function PaymentInspect({
             href={wa}
             target="_blank"
             rel="noreferrer"
-            className="flex h-10 items-center justify-center rounded-lg bg-emerald-700 text-[13px] font-semibold text-white"
+            className="flex h-10 items-center justify-center rounded-lg bg-emerald-700 text-[13px] font-semibold text-white max-lg:h-11"
           >
             WhatsApp
           </a>
@@ -1349,8 +1504,8 @@ function PaymentInspect({
 function InspectRow({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="flex items-start justify-between gap-3 py-0.5">
-      <span className="text-ink/50">{label}</span>
-      <span className="text-right font-medium">{value}</span>
+      <span className="text-ink/50 max-lg:shrink-0">{label}</span>
+      <span className="text-right font-medium max-lg:min-w-0">{value}</span>
     </div>
   );
 }

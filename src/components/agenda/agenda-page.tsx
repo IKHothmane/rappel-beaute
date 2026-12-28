@@ -3,7 +3,7 @@
 import { useCurrentUser } from "@/components/auth/session-provider";
 import { canWriteFeatureLimited } from "@/lib/rbac";
 import { motion } from "framer-motion";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AgendaGrid,
   AgendaMonthGrid,
@@ -88,6 +88,9 @@ export function AgendaPage() {
   const { toast } = useToast();
   const isXl = useIsXl();
   const [loading, setLoading] = useState(true);
+  // Échec tant que rien n'a été lu : le mobile ne doit pas le montrer comme un agenda vide.
+  const [loadFailed, setLoadFailed] = useState(false);
+  const loadedRef = useRef(false);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [view, setView] = useState<AgendaView>("week");
   const [date, setDate] = useState(() => new Date());
@@ -111,11 +114,13 @@ export function AgendaPage() {
   useEffect(() => {
     const url = new URL(window.location.href);
     if (url.searchParams.get("action") !== "new") return;
+    const customerId = url.searchParams.get("customerId");
+    url.searchParams.delete("customerId");
     url.searchParams.delete("action");
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
     if (canWriteFeatureLimited(user.role, "agenda")) {
       setTutorialMode(false);
-      setCreateSeed(undefined);
+      setCreateSeed(customerId ? { customerId } : undefined);
       setDrawer("create");
     }
   }, [user.role]);
@@ -156,7 +161,10 @@ export function AgendaPage() {
     try {
       const data = await listAppointments();
       setAppointments(data);
+      loadedRef.current = true;
+      setLoadFailed(false);
     } catch {
+      if (!loadedRef.current) setLoadFailed(true);
       toast("Impossible de charger les rendez-vous.", "error");
     }
   }, [toast]);
@@ -482,7 +490,7 @@ export function AgendaPage() {
     try {
       await updateAppointmentStatus(target, status);
       await refresh();
-      toast("Statut mis ? jour.", "success");
+      toast("Statut mis à jour.", "success");
     } catch (error) {
       toast(error instanceof Error ? error.message : "Impossible de modifier le statut.", "error");
     }
@@ -496,7 +504,7 @@ export function AgendaPage() {
       setConfirmCancel(false);
       setDrawer(null);
       setSelectedId(null);
-      toast("Rendez-vous annul?.", "info");
+      toast("Rendez-vous annulé.", "info");
     } catch (error) {
       toast(error instanceof Error ? error.message : "Impossible d'annuler le rendez-vous.", "error");
     }
@@ -655,6 +663,23 @@ export function AgendaPage() {
       <div className="lg:hidden">
         {loading ? (
           <AgendaSkeleton />
+        ) : loadFailed ? (
+          <div className="rb-mobile-module flex flex-col gap-3">
+            <h1 className="rb-mobile-page-title text-ink">Agenda</h1>
+            <div role="alert" className="flex flex-col items-center gap-3 rounded-2xl border border-[#efdee6] bg-white p-5 text-center text-sm">
+              <p>Impossible de charger les rendez-vous.</p>
+              <button
+                type="button"
+                className="min-h-11 rounded-xl bg-[#641331] px-4 font-semibold text-white"
+                onClick={() => {
+                  setLoading(true);
+                  void refresh().finally(() => setLoading(false));
+                }}
+              >
+                Réessayer
+              </button>
+            </div>
+          </div>
         ) : (
           <AgendaMobile
             date={date}
@@ -739,6 +764,18 @@ export function AgendaPage() {
         ) : null}
       </PremiumSidePanel>
 
+      {/* Avant la fiche : à la fermeture des deux, le défilement de la page est bien rétabli. */}
+      <ConfirmDialog
+        open={confirmCancel}
+        title="Annuler ce rendez-vous ?"
+        description="Le créneau sera libéré. Cette action est traçable dans l'audit."
+        confirmLabel="Annuler le RDV"
+        destructive
+        overlayClassName="max-lg:z-[220]"
+        onConfirm={handleCancelConfirm}
+        onCancel={() => setConfirmCancel(false)}
+      />
+
       <PremiumSidePanel
         open={drawer === "detail" && !!selected}
         onClose={() => {
@@ -765,16 +802,6 @@ export function AgendaPage() {
           />
         ) : null}
       </PremiumSidePanel>
-
-      <ConfirmDialog
-        open={confirmCancel}
-        title="Annuler ce rendez-vous ?"
-        description="Le créneau sera libéré. Cette action est traçable dans l'audit."
-        confirmLabel="Annuler le RDV"
-        destructive
-        onConfirm={handleCancelConfirm}
-        onCancel={() => setConfirmCancel(false)}
-      />
     </motion.div>
   );
 }

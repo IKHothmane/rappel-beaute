@@ -1,9 +1,18 @@
 "use client";
-import { MetricCard } from "@/components/ui/metric-card";
 
 import Link from "next/link";
-import { type ReactNode, type RefObject } from "react";
-import { ChevronDown, History, Search } from "lucide-react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import {
+  ArrowDownRight,
+  ArrowUpRight,
+  ChevronRight,
+  Minus,
+  Plus,
+  Search,
+  ShoppingCart,
+  SlidersHorizontal,
+} from "lucide-react";
+import { ProductFocusPanel } from "@/components/inventory/product-focus-panel";
 import {
   alertBarClass,
   alertChipClass,
@@ -12,11 +21,14 @@ import {
   stockFillPercent,
   usageLabel,
 } from "@/components/inventory/product-helpers";
-import { movementQtyLabel, movementTone } from "@/components/inventory/stock-helpers";
+import { movementTone } from "@/components/inventory/stock-helpers";
+import { PremiumSidePanel } from "@/components/ui/premium-side-panel";
+import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
-import { formatMad, formatQty, MOVEMENT_TYPE_LABEL } from "@/modules/inventory/service";
+import { formatMad, formatQty, listMovements, MOVEMENT_TYPE_LABEL } from "@/modules/inventory/service";
 import type {
   InventoryMovementItem,
+  MovementType,
   ProductCategory,
   ProductListItem,
   StockAlertLevel,
@@ -27,397 +39,773 @@ import { PRODUCT_CATEGORY_LABEL } from "@/types/inventory";
 export type StockTab = "niveaux" | "alertes" | "mouvements" | "inventaire";
 export type UsageFilter = "all" | "sellable" | "consumable";
 
+const PAGE = 30;
+const ALERTS: StockAlertLevel[] = ["OUT", "LOW", "EXPIRING", "EXPIRED"];
+const MOVEMENT_TILES: [MovementType | "", string][] = [
+  ["", "Tous"],
+  ["PURCHASE", "Achats"],
+  ["SALE", "Ventes"],
+  ["SERVICE_CONSUMPTION", "Soins"],
+];
+
 type InventoryMobileProps = {
-  catalogCount: number;
-  kpis: StockKpis | null;
-  optimalCount: number;
+  tab: StockTab;
+  loading: boolean;
+  loadError: boolean;
+  onRetry: () => void;
   canWrite: boolean;
   financeHidden: boolean;
-  searchInput: string;
-  onSearchChange: (value: string) => void;
-  searchRef: RefObject<HTMLInputElement>;
+  showPurchases: boolean;
+  kpis: StockKpis | null;
+  products: ProductListItem[];
+  movementTotal: number;
+  latestByProduct: Map<string, InventoryMovementItem>;
+  search: string;
+  onSearch: (value: string) => void;
   category: ProductCategory | "";
   onCategory: (c: ProductCategory | "") => void;
   alert: StockAlertLevel | "";
   onAlert: (a: StockAlertLevel | "") => void;
   usage: UsageFilter;
   onUsage: (u: UsageFilter) => void;
-  tab: StockTab;
-  filtered: ProductListItem[];
-  movements: InventoryMovementItem[];
-  loading: boolean;
-  latestByProduct: Map<string, InventoryMovementItem>;
-  onQuickIn: (id: string) => void;
-  onQuickOut: (id: string) => void;
-  onAdjust: (id: string) => void;
+  onIn: (id: string) => void;
+  onOut: (id: string) => void;
+  /** Inventaire : lignes dont la saisie diffère du stock, écarts chiffrés et formulaire de comptage. */
+  changed: Set<string>;
+  gaps: { count: number; up: number; down: number };
+  renderCount: (visible: Set<string>) => ReactNode;
 };
 
-export function InventoryMobile({
-  catalogCount,
-  kpis,
-  optimalCount,
+export function InventoryMobile(props: InventoryMobileProps) {
+  if (props.tab === "mouvements") return <MovementsMobile />;
+  if (props.tab === "inventaire") return <CountMobile {...props} />;
+  return <LevelsMobile {...props} />;
+}
+
+function matches(p: ProductListItem, search: string, category: ProductCategory | "", usage: UsageFilter) {
+  if (category && p.category !== category) return false;
+  if (usage === "sellable" && !p.sellable) return false;
+  if (usage === "consumable" && !p.consumable) return false;
+  const q = search.trim().toLowerCase();
+  if (!q) return true;
+  return [p.name, p.sku, p.brand, p.supplierName].some((value) => (value ?? "").toLowerCase().includes(q));
+}
+
+/* Stock et alertes ----------------------------------------------------------------------------- */
+
+function LevelsMobile({
+  tab,
+  loading,
+  loadError,
+  onRetry,
   canWrite,
   financeHidden,
-  searchInput,
-  onSearchChange,
-  searchRef,
+  showPurchases,
+  kpis,
+  products,
+  movementTotal,
+  latestByProduct,
+  search,
+  onSearch,
   category,
   onCategory,
   alert,
   onAlert,
   usage,
   onUsage,
-  tab,
-  filtered,
-  movements,
-  loading,
-  latestByProduct,
-  onQuickIn,
-  onQuickOut,
-  onAdjust,
-}: InventoryMobileProps) {
-  const out = kpis?.outOfStockCount ?? 0;
-  const low = kpis?.lowStockCount ?? 0;
-  const total = Math.max(catalogCount, 1);
-  const okPct = (optimalCount / total) * 100;
-  const lowPct = (low / total) * 100;
-  const outPct = (out / total) * 100;
-
-  return (
-    <div className="rb-mobile-module flex flex-col gap-4 lg:hidden">
-      <section className="space-y-3">
-        <div className="rb-metric-row">
-        <Kpi label="Catalogue" value={String(catalogCount)} hint="Références actives" />
-        {!financeHidden ? (
-          <Kpi
-            label="Valeur stock"
-            value={kpis ? formatMad(kpis.totalStockValue) : "—"}
-            hint="Prix d’achat × stock"
-            tone="gold"
-          />
-        ) : (
-          <Kpi label="Stock OK" value={String(optimalCount)} hint="Au-dessus du seuil" tone="emerald" />
-        )}
-        </div>
-        <div className="rounded-xl bg-white p-3.5 shadow-sm">
-          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-ink/40">
-            <span>Disponibilité</span>
-            <span className="normal-case tracking-normal text-ink">
-              {optimalCount} conforme{optimalCount > 1 ? "s" : ""}
-            </span>
-          </div>
-          <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-[#F0DDE9]">
-            <div className="bg-emerald-600" style={{ width: `${okPct}%` }} />
-            <div className="bg-[#F0BF5C]" style={{ width: `${lowPct}%` }} />
-            <div className="bg-primary" style={{ width: `${outPct}%` }} />
-          </div>
-          <div className="mt-3 grid grid-cols-3 text-center">
-            <button type="button" onClick={() => onAlert("")} className="flex flex-col items-center">
-              <span className="text-lg font-bold text-ink">{optimalCount}</span>
-              <span className="text-[11px] text-ink/45">Optimal</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onAlert(alert === "LOW" ? "" : "LOW")}
-              className="flex flex-col items-center"
-            >
-              <span className="text-lg font-bold text-[#7B5900]">{low}</span>
-              <span className="text-[11px] text-ink/45">Bas</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onAlert(alert === "OUT" ? "" : "OUT")}
-              className="flex flex-col items-center"
-            >
-              <span className="text-lg font-bold text-primary">{out}</span>
-              <span className="text-[11px] text-ink/45">Rupture</span>
-            </button>
-          </div>
-        </div>
-      </section>
-
-      {tab !== "mouvements" && tab !== "inventaire" ? (
-        <>
-          <div className="relative">
-            <Search size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink/35" />
-            <input
-              ref={searchRef}
-              value={searchInput}
-              onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Rechercher produit, SKU…"
-              className="h-12 w-full rounded-xl bg-white pl-11 pr-11 text-sm text-ink shadow-sm outline-none placeholder:text-ink/35 focus:ring-2 focus:ring-primary/20"
-            />
-          </div>
-          <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            <Pill active={category === ""} onClick={() => onCategory("")}>
-              Toutes
-            </Pill>
-            {(Object.keys(PRODUCT_CATEGORY_LABEL) as ProductCategory[]).map((c) => (
-              <Pill key={c} active={category === c} onClick={() => onCategory(c)}>
-                {PRODUCT_CATEGORY_LABEL[c]}
-              </Pill>
-            ))}
-          </div>
-          <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            <Pill active={usage === "all"} onClick={() => onUsage("all")}>
-              Tous usages
-            </Pill>
-            <Pill active={usage === "sellable"} onClick={() => onUsage("sellable")}>
-              Revente
-            </Pill>
-            <Pill active={usage === "consumable"} onClick={() => onUsage("consumable")}>
-              Cabine
-            </Pill>
-          </div>
-        </>
-      ) : null}
-
-      {tab === "mouvements" ? (
-        <MovementList movements={movements} loading={loading} />
-      ) : tab === "inventaire" ? null : loading ? (
-        <p className="py-10 text-center text-sm text-ink/40">Chargement…</p>
-      ) : filtered.length === 0 ? (
-        <p className="py-10 text-center text-sm text-ink/45">Aucune référence.</p>
-      ) : (
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center justify-between">
-            <h3 className="text-[15px] font-bold text-ink">État du stock</h3>
-            <span className="text-[11px] text-ink/40">
-              {filtered.length} affiché{filtered.length > 1 ? "s" : ""}
-            </span>
-          </div>
-          {filtered.map((p) => (
-            <StockCard
-              key={p.id}
-              product={p}
-              last={latestByProduct.get(p.id)}
-              financeHidden={financeHidden}
-              canWrite={canWrite}
-              onIn={() => onQuickIn(p.id)}
-              onOut={() => onQuickOut(p.id)}
-              onAdjust={() => onAdjust(p.id)}
-            />
-          ))}
-        </div>
-      )}
-
-      {tab !== "mouvements" ? (
-        <section className="flex flex-col gap-2">
-          <div className="flex items-center gap-2">
-            <History size={16} className="text-primary" />
-            <h3 className="text-[15px] font-bold text-ink">Flux récents</h3>
-          </div>
-          <MovementList movements={movements.slice(0, 5)} loading={false} compact />
-        </section>
-      ) : null}
-    </div>
-  );
-}
-
-function StockCard({
-  product: p,
-  last,
-  financeHidden,
-  canWrite,
   onIn,
   onOut,
-  onAdjust,
-}: {
-  product: ProductListItem;
-  last?: InventoryMovementItem;
-  financeHidden: boolean;
-  canWrite: boolean;
-  onIn: () => void;
-  onOut: () => void;
-  onAdjust: () => void;
-}) {
-  const fill = stockFillPercent(p);
-  return (
-    <div className="flex flex-col gap-2.5 rounded-xl bg-white p-3 shadow-sm">
-      <div className="min-w-0">
-        <div className="flex items-center justify-between gap-2">
-          <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-bold uppercase", alertChipClass(p.alert))}>
-            {STOCK_ALERT_LABEL[p.alert]}
-          </span>
-          <span className="text-[13px] font-bold text-ink">{formatQty(p.stock, p.unit)}</span>
-        </div>
-        <h4 className="mt-0.5 truncate text-[14px] font-bold text-ink">{p.name}</h4>
-        <p className="truncate text-[12px] text-ink/45">
-          {p.sku} · {PRODUCT_CATEGORY_LABEL[p.category]} · {usageLabel(p)}
-        </p>
-      </div>
-      <div>
-        <div className="mb-1 flex justify-between text-[10px] font-semibold text-ink/40">
-          <span>Min {p.minStock}</span>
-          <span>Actuel {p.stock}</span>
-          <span>{p.maxStock != null ? `Max ${p.maxStock}` : "—"}</span>
-        </div>
-        <div className="h-1.5 overflow-hidden rounded-full bg-[#F0DDE9]">
-          <div className={cn("h-full rounded-full", alertBarClass(p.alert))} style={{ width: `${fill}%` }} />
-        </div>
-      </div>
-      <div className="flex items-center justify-between pt-0.5">
-        <span className="text-[11px] text-ink/50">
-          {!financeHidden ? formatMad(p.stockValue) : last ? formatMovementTime(last.createdAt) : "—"}
-        </span>
-        {canWrite ? (
-          p.alert === "OUT" ? (
-            <Link
-              href="/purchases/"
-              className="inline-flex h-8 items-center rounded-lg bg-primary px-2.5 text-[11px] font-bold text-white"
-            >
-              Commander
-            </Link>
-          ) : (
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={onOut}
-                className="inline-flex h-8 items-center rounded-lg bg-[#FCE9F4] px-2.5 text-[11px] font-bold text-ink"
-              >
-                Sortie
-              </button>
-              <button
-                type="button"
-                onClick={onIn}
-                className="inline-flex h-8 items-center rounded-lg bg-[#FCE9F4] px-2.5 text-[11px] font-bold text-ink"
-              >
-                Entrée
-              </button>
-              <button
-                type="button"
-                onClick={onAdjust}
-                className="inline-flex h-8 items-center rounded-lg bg-[#FCE9F4] px-2 text-[11px] font-bold text-ink"
-              >
-                Ajuster
-              </button>
-            </div>
-          )
-        ) : null}
-      </div>
-    </div>
-  );
-}
+}: InventoryMobileProps) {
+  const alertsTab = tab === "alertes";
+  const [shown, setShown] = useState(PAGE);
+  // La fiche garde la ligne ouverte même si un filtre la retire de la liste.
+  const [opened, setOpened] = useState<ProductListItem | null>(null);
+  const open = opened ? (products.find((p) => p.id === opened.id) ?? opened) : null;
 
-function MovementList({
-  movements,
-  loading,
-  compact,
-}: {
-  movements: InventoryMovementItem[];
-  loading: boolean;
-  compact?: boolean;
-}) {
-  if (loading) return <p className="py-8 text-center text-sm text-ink/40">Chargement…</p>;
-  if (movements.length === 0) {
-    return <p className="rounded-xl bg-white p-6 text-center text-sm text-ink/45 shadow-sm">Aucun mouvement.</p>;
+  useEffect(() => setShown(PAGE), [search, category, usage, alert]);
+
+  // Les tuiles comptent sur le même état que les cartes, pour annoncer ce qu'elles affichent.
+  const base = alertsTab ? products.filter((p) => ALERTS.includes(p.alert)) : products;
+  const rows = base.filter((p) => (!alert || p.alert === alert) && matches(p, search, category, usage));
+  const count = (level: StockAlertLevel) => products.filter((p) => p.alert === level).length;
+  const value = (n: number) => (loading ? "…" : loadError ? "—" : n);
+  const filtered = Boolean(search || category || alert || usage !== "all");
+  const ready = !loading && !loadError;
+
+  function reset() {
+    onSearch("");
+    onCategory("");
+    onAlert("");
+    onUsage("all");
   }
+
+  const tiles: Tile[] = alertsTab
+    ? ALERTS.map((level) => [level, STOCK_ALERT_LABEL[level], value(count(level))])
+    : [
+        ["", "Tous", value(products.length)],
+        ["LOW", "Stock bas", value(count("LOW"))],
+        ["OUT", "Rupture", value(count("OUT"))],
+      ];
+
   return (
-    <div className="flex flex-col gap-2 rounded-xl bg-white p-3 shadow-sm">
-      {movements.map((m) => {
-        const tone = movementTone(m.type);
-        return (
-          <div
-            key={m.id}
-            className={cn(
-              "flex items-start justify-between gap-2",
-              !compact && "border-b border-[#F0DDE9] pb-2.5 last:border-0 last:pb-0",
+    <div className={shell}>
+      <Band
+        label={alertsTab ? "Filtrer par alerte" : "Filtrer par niveau"}
+        cols={alertsTab ? "grid-cols-2" : "grid-cols-3"}
+        tiles={tiles}
+        pressed={alert}
+        onPick={(id) => onAlert(id === alert ? "" : (id as StockAlertLevel | ""))}
+      >
+        {alertsTab ? (
+          <>
+            <p>
+              Toutes les alertes · <strong>{value(base.length)}</strong>
+            </p>
+            <p>
+              Références actives · <strong>{kpis?.activeCount ?? "—"}</strong>
+            </p>
+          </>
+        ) : (
+          <>
+            {!financeHidden && (
+              <p>
+                Valeur du stock · <strong>{kpis ? formatMad(kpis.totalStockValue) : "—"}</strong>
+              </p>
             )}
-          >
-            <div className="flex min-w-0 items-start gap-2">
-              <span
-                className={cn(
-                  "flex h-8 w-8 shrink-0 items-center justify-center rounded-full",
-                  tone === "in" && "bg-emerald-50 text-emerald-700",
-                  tone === "loss" && "bg-red-50 text-red-700",
-                  tone === "care" && "bg-[#FCE9F4] text-primary",
-                  tone === "sale" && "bg-[#FFDEA4]/40 text-[#7B5900]",
-                  tone === "out" && "bg-[#FCE9F4] text-ink/60",
-                )}
-              >
-                <History size={14} />
-              </span>
-              <div className="min-w-0">
-                <p className="truncate text-[13px] font-bold text-ink">{MOVEMENT_TYPE_LABEL[m.type]}</p>
-                <p className="truncate text-[12px] text-ink/45">
-                  {m.productName}
-                  {m.userName ? ` · ${m.userName}` : ""}
+            <p>
+              En stock · <strong>{value(count("OK"))}</strong>
+            </p>
+            <p>
+              Expire bientôt · <strong>{value(count("EXPIRING"))}</strong> · Expiré ·{" "}
+              <strong>{value(count("EXPIRED"))}</strong>
+            </p>
+            <p>
+              Mouvements enregistrés · <strong>{value(movementTotal)}</strong>
+            </p>
+          </>
+        )}
+      </Band>
+
+      <SearchFilters
+        value={search}
+        onChange={onSearch}
+        label="Rechercher un produit, une référence, une marque ou un fournisseur"
+        placeholder="Produit, SKU, marque"
+        active={[category, alert, usage !== "all"].filter(Boolean).length}
+        results={rows.length}
+      >
+        <CategorySelect value={category} onChange={onCategory} />
+        <div className="grid grid-cols-2 gap-2">
+          <UsageSelect value={usage} onChange={onUsage} />
+          <label>
+            État
+            <select className={field} value={alert} onChange={(e) => onAlert(e.target.value as StockAlertLevel | "")}>
+              <option value="">Tous</option>
+              {(alertsTab ? ALERTS : (["OK", ...ALERTS] as StockAlertLevel[])).map((level) => (
+                <option key={level} value={level}>
+                  {STOCK_ALERT_LABEL[level]}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      </SearchFilters>
+
+      <Heading
+        title={alertsTab ? "Alertes" : "Stock"}
+        count={ready ? rows.length : null}
+        onReset={filtered ? reset : undefined}
+        href="/products/?tab=mouvements"
+        link="Mouvements"
+      />
+      {ready && kpis && products.length < kpis.activeCount && (
+        <p className="text-xs text-[#735b68]">
+          {products.length} références chargées sur {kpis.activeCount}.
+        </p>
+      )}
+
+      <section className="space-y-3">
+        {loading ? (
+          <p role="status">Chargement…</p>
+        ) : loadError ? (
+          <Failed text="Impossible de charger le stock." onRetry={onRetry} />
+        ) : !rows.length ? (
+          <p className={empty}>
+            {filtered
+              ? "Aucune référence ne correspond à ces filtres."
+              : alertsTab
+                ? "Aucune alerte de stock."
+                : canWrite
+                  ? "Aucun produit en stock. Ajoutez le premier avec le bouton +."
+                  : "Aucun produit en stock."}
+          </p>
+        ) : (
+          rows.slice(0, shown).map((p) => {
+            const last = latestByProduct.get(p.id);
+            return (
+              <article key={p.id} className={card}>
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  onClick={() => setOpened(p)}
+                  className="flex w-full items-start gap-2 text-left"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-center justify-between gap-2">
+                      <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold", alertChipClass(p.alert))}>
+                        {STOCK_ALERT_LABEL[p.alert]}
+                      </span>
+                      <strong className="text-sm tabular-nums">{formatQty(p.stock, p.unit)}</strong>
+                    </span>
+                    <strong className="mt-1 block text-base leading-snug">{p.name}</strong>
+                    <span className="block text-xs text-[#725d68]">
+                      {p.sku} · {PRODUCT_CATEGORY_LABEL[p.category]} · {usageLabel(p)}
+                    </span>
+                  </span>
+                  <ChevronRight size={18} className="mt-1 shrink-0 text-[#a98b99]" aria-hidden />
+                </button>
+                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#F0DDE9]">
+                  <div className={cn("h-full rounded-full", alertBarClass(p.alert))} style={{ width: `${stockFillPercent(p)}%` }} />
+                </div>
+                <p className="mt-1 flex flex-wrap items-baseline justify-between gap-x-3 text-xs text-[#725d68]">
+                  <span>
+                    Min {p.minStock}
+                    {p.maxStock != null ? ` · Max ${p.maxStock}` : ""}
+                  </span>
+                  {!financeHidden ? (
+                    <span>
+                      Valeur <strong className="text-sm text-[#641331]">{formatMad(p.stockValue)}</strong>
+                    </span>
+                  ) : last ? (
+                    <span>Dernier mouvement {formatMovementTime(last.createdAt)}</span>
+                  ) : null}
                 </p>
-              </div>
-            </div>
-            <div className="shrink-0 text-right">
-              <span className={cn("text-[13px] font-bold", m.quantity < 0 ? "text-primary" : "text-emerald-700")}>
-                {movementQtyLabel(m)}
-              </span>
-              <span className="block text-[10px] text-ink/40">{formatMovementTime(m.createdAt)}</span>
-            </div>
-          </div>
-        );
-      })}
+                {canWrite && (
+                  <div className="mt-3 flex gap-2 [overflow-wrap:normal]">
+                    {p.stock > 0 && (
+                      <button type="button" onClick={() => onOut(p.id)} className={action}>
+                        <Minus size={16} aria-hidden />
+                        Sortie
+                      </button>
+                    )}
+                    <button type="button" onClick={() => onIn(p.id)} className={action}>
+                      <Plus size={16} aria-hidden />
+                      Entrée
+                    </button>
+                    {p.stock <= 0 && showPurchases && (
+                      <Link href="/purchases/" className={cn(action, "bg-[#641331] text-white")}>
+                        <ShoppingCart size={15} className="shrink-0 max-[359px]:hidden" aria-hidden />
+                        Commander
+                      </Link>
+                    )}
+                  </div>
+                )}
+              </article>
+            );
+          })
+        )}
+        {ready && rows.length > shown && (
+          <button type="button" onClick={() => setShown((n) => n + PAGE)} className={more}>
+            Afficher plus ({shown} sur {rows.length})
+          </button>
+        )}
+      </section>
+
+      <PremiumSidePanel open={!!open} onClose={() => setOpened(null)} title="Fiche stock" className="rb-product-actions">
+        {open && (
+          <ProductFocusPanel
+            key={`${open.id}:${open.stock}`}
+            bare
+            productId={open.id}
+            fallback={open}
+            canWrite={canWrite}
+            financeHidden={financeHidden}
+            showPurchases={showPurchases}
+            onIn={() => {
+              setOpened(null);
+              onIn(open.id);
+            }}
+            onOut={() => {
+              setOpened(null);
+              onOut(open.id);
+            }}
+          />
+        )}
+      </PremiumSidePanel>
     </div>
   );
 }
 
-function Pill({
-  active,
-  onClick,
-  children,
-}: {
-  active?: boolean;
-  onClick?: () => void;
-  children: ReactNode;
-}) {
+/* Inventaire ----------------------------------------------------------------------------------- */
+
+function CountMobile({
+  loading,
+  loadError,
+  onRetry,
+  canWrite,
+  kpis,
+  products,
+  search,
+  onSearch,
+  category,
+  onCategory,
+  usage,
+  onUsage,
+  changed,
+  gaps,
+  renderCount,
+}: InventoryMobileProps) {
+  const [onlyGaps, setOnlyGaps] = useState(false);
+  // Recherche et filtres ne font que masquer : la validation porte toujours sur toutes les lignes chargées.
+  const rows = products.filter((p) => matches(p, search, category, usage) && (!onlyGaps || changed.has(p.id)));
+  const value = (n: number) => (loading ? "…" : loadError ? "—" : n);
+  const filtered = Boolean(search || category || usage !== "all" || onlyGaps);
+  const ready = !loading && !loadError;
+
+  function reset() {
+    onSearch("");
+    onCategory("");
+    onUsage("all");
+    setOnlyGaps(false);
+  }
+
+  if (!canWrite) {
+    return (
+      <div className={shell}>
+        <div className={empty}>
+          <p>Inventaire en lecture seule. Les quantités sont dans l’onglet Stock.</p>
+          <Link href="/products/?tab=stock" className={cn(action, "mt-3 flex-none px-4")}>
+            Voir le stock
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        "shrink-0 rounded-full px-3 py-1.5 text-[12px] font-semibold whitespace-nowrap",
-        active ? "bg-primary text-white shadow-sm" : "bg-[#FCE9F4] text-ink/55",
+    <div className={shell}>
+      <Band
+        label="Filtrer le comptage"
+        cols="grid-cols-2"
+        tiles={[
+          ["all", "Références", value(products.length)],
+          ["gaps", "Avec écart", value(gaps.count)],
+        ]}
+        pressed={onlyGaps ? "gaps" : "all"}
+        onPick={(id) => setOnlyGaps(id === "gaps" && !onlyGaps)}
+      >
+        <p>
+          Écarts en plus · <strong>{value(gaps.up)}</strong>
+        </p>
+        <p>
+          Écarts en moins · <strong>{value(gaps.down)}</strong>
+        </p>
+        <p className="text-xs text-rose-100">
+          Chaque écart validé crée un mouvement d’ajustement ; l’historique reste intact.
+        </p>
+      </Band>
+
+      <SearchFilters
+        value={search}
+        onChange={onSearch}
+        label="Rechercher un produit à compter"
+        placeholder="Produit, SKU, marque"
+        active={[category, usage !== "all"].filter(Boolean).length}
+        results={rows.length}
+      >
+        <CategorySelect value={category} onChange={onCategory} />
+        <UsageSelect value={usage} onChange={onUsage} />
+      </SearchFilters>
+
+      <Heading
+        title="Comptage"
+        count={ready ? rows.length : null}
+        onReset={filtered ? reset : undefined}
+        href="/products/?tab=stock"
+        link="Stock"
+      />
+      {ready && kpis && products.length < kpis.activeCount && (
+        <p className="text-xs text-[#735b68]">
+          Comptage limité aux {products.length} premières références sur {kpis.activeCount}.
+        </p>
       )}
-    >
-      {children}
-    </button>
+
+      {loading ? (
+        <p role="status">Chargement…</p>
+      ) : loadError ? (
+        <Failed text="Impossible de charger le stock." onRetry={onRetry} />
+      ) : !products.length ? (
+        <p className={empty}>Aucun produit actif à compter.</p>
+      ) : (
+        <div className={card}>{renderCount(new Set(rows.map((p) => p.id)))}</div>
+      )}
+    </div>
   );
 }
 
-function Kpi({
+/* Mouvements ----------------------------------------------------------------------------------- */
+
+const TONE = {
+  in: "bg-emerald-50 text-emerald-700",
+  out: "bg-[#FCE9F4] text-[#641331]",
+  sale: "bg-amber-50 text-amber-800",
+  loss: "bg-red-50 text-red-700",
+  care: "bg-[#FFF0F4] text-[#a30f45]",
+};
+
+function MovementsMobile() {
+  const { toast } = useToast();
+  const [input, setInput] = useState("");
+  const [search, setSearch] = useState("");
+  const [type, setType] = useState<MovementType | "">("");
+  const [list, setList] = useState<{ items: InventoryMovementItem[]; total: number; page: number }>({
+    items: [],
+    total: 0,
+    page: 1,
+  });
+  const [status, setStatus] = useState<"loading" | "error" | "ready">("loading");
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [counts, setCounts] = useState<(number | null)[]>([]);
+  const latest = useRef(0);
+
+  useEffect(() => {
+    const t = setTimeout(() => setSearch(input.trim()), 250);
+    return () => clearTimeout(t);
+  }, [input]);
+
+  const fetchPage = useCallback(
+    (page: number) => listMovements({ page, limit: PAGE, search: search || undefined, type: type || undefined }),
+    [search, type],
+  );
+
+  const load = useCallback(() => {
+    const run = ++latest.current;
+    setStatus("loading");
+    fetchPage(1)
+      .then((res) => {
+        if (run !== latest.current) return;
+        setList({ items: res.data, total: res.pagination.total, page: 1 });
+        setStatus("ready");
+      })
+      .catch(() => {
+        if (run === latest.current) setStatus("error");
+      });
+  }, [fetchPage]);
+
+  // Totaux exacts de chaque tuile, sur tout le journal.
+  const loadCounts = useCallback(() => {
+    void Promise.all(
+      MOVEMENT_TILES.map(([id]) =>
+        listMovements({ limit: 1, type: id || undefined }).then(
+          (res) => res.pagination.total,
+          () => null,
+        ),
+      ),
+    ).then(setCounts);
+  }, []);
+
+  useEffect(() => load(), [load]);
+  useEffect(() => loadCounts(), [loadCounts]);
+
+  async function loadMore() {
+    const run = latest.current;
+    setLoadingMore(true);
+    try {
+      const res = await fetchPage(list.page + 1);
+      if (run !== latest.current) return;
+      setList((current) => ({
+        items: Array.from(new Map([...current.items, ...res.data].map((m) => [m.id, m])).values()),
+        total: res.pagination.total,
+        page: current.page + 1,
+      }));
+    } catch {
+      toast("Impossible de charger la suite.", "error");
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
+  function reset() {
+    setInput("");
+    setSearch("");
+    setType("");
+  }
+
+  return (
+    <div className={shell}>
+      <Band
+        label="Filtrer par type"
+        cols="grid-cols-4"
+        tiles={MOVEMENT_TILES.map(([id, label], index) => [
+          id,
+          label,
+          counts.length ? (counts[index] ?? "—") : "…",
+        ])}
+        pressed={type}
+        onPick={(id) => setType(id === type ? "" : (id as MovementType | ""))}
+      />
+
+      <SearchFilters
+        value={input}
+        onChange={setInput}
+        label="Rechercher un mouvement par produit, référence ou motif"
+        placeholder="Produit, SKU, motif"
+        active={type ? 1 : 0}
+        results={list.total}
+      >
+        <label className="block">
+          Type de mouvement
+          <select className={field} value={type} onChange={(e) => setType(e.target.value as MovementType | "")}>
+            <option value="">Tous les types</option>
+            {Object.entries(MOVEMENT_TYPE_LABEL).map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </SearchFilters>
+
+      <Heading
+        title="Mouvements"
+        count={status === "ready" ? list.total : null}
+        onReset={input || type ? reset : undefined}
+        href="/products/?tab=stock"
+        link="Stock"
+      />
+
+      <section className="space-y-3">
+        {status === "loading" ? (
+          <p role="status">Chargement…</p>
+        ) : status === "error" ? (
+          <Failed
+            text="Impossible de charger les mouvements."
+            onRetry={() => {
+              load();
+              loadCounts();
+            }}
+          />
+        ) : !list.items.length ? (
+          <p className={empty}>
+            {search || type ? "Aucun mouvement ne correspond à cette recherche." : "Aucun mouvement enregistré."}
+          </p>
+        ) : (
+          list.items.map((m) => {
+            const tone = movementTone(m.type);
+            return (
+              <article key={m.id} className="rounded-2xl border border-[#efdee6] bg-white shadow-sm [overflow-wrap:anywhere]">
+                <Link href={`/products/${m.productId}/`} className="flex items-start gap-3 p-3">
+                  <span className={cn("grid h-10 w-10 shrink-0 place-items-center rounded-xl", TONE[tone])}>
+                    {tone === "in" ? <ArrowDownRight size={18} aria-hidden /> : <ArrowUpRight size={18} aria-hidden />}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-baseline justify-between gap-x-2">
+                      <span className="text-xs font-semibold text-[#725d68]">{MOVEMENT_TYPE_LABEL[m.type]}</span>
+                      <strong className={cn("text-sm tabular-nums", m.quantity < 0 ? "text-[#a30f45]" : "text-emerald-700")}>
+                        {m.quantity > 0 ? "+" : ""}
+                        {formatQty(m.quantity, m.unit)}
+                      </strong>
+                    </span>
+                    <strong className="mt-0.5 block text-sm leading-snug">{m.productName}</strong>
+                    <span className="block text-xs text-[#725d68]">
+                      {[formatMovementTime(m.createdAt), m.userName, m.reason].filter(Boolean).join(" · ")}
+                    </span>
+                  </span>
+                  <ChevronRight size={18} className="mt-1 shrink-0 text-[#a98b99]" aria-hidden />
+                </Link>
+              </article>
+            );
+          })
+        )}
+        {status === "ready" && list.items.length < list.total && (
+          <button type="button" disabled={loadingMore} onClick={() => void loadMore()} className={more}>
+            {loadingMore ? "Chargement…" : `Afficher plus (${list.items.length} sur ${list.total})`}
+          </button>
+        )}
+      </section>
+    </div>
+  );
+}
+
+/* Éléments communs ----------------------------------------------------------------------------- */
+
+type Tile = [string, string, ReactNode];
+
+function Band({
   label,
-  value,
-  hint,
-  tone,
+  tiles,
+  cols,
+  pressed,
+  onPick,
+  children,
 }: {
   label: string;
-  value: string;
-  hint: string;
-  tone?: "gold" | "emerald";
-}) {
-  return <MetricCard title={label} value={value} hint={hint}></MetricCard>;
-}
-
-export function InventoryAccordion({
-  title,
-  hint,
-  open,
-  onToggle,
-  children,
-}: {
-  title: string;
-  hint: string;
-  open: boolean;
-  onToggle: () => void;
-  children: ReactNode;
+  tiles: Tile[];
+  cols: string;
+  pressed: string;
+  onPick: (id: string) => void;
+  children?: ReactNode;
 }) {
   return (
-    <div className="overflow-hidden rounded-xl bg-white shadow-sm lg:hidden">
-      <button type="button" onClick={onToggle} className="flex w-full items-center justify-between p-3.5 text-left">
-        <span>
-          <span className="block text-[15px] font-bold text-ink">{title}</span>
-          <span className="text-[11px] text-ink/45">{hint}</span>
-        </span>
-        <ChevronDown size={18} className={cn("text-ink/40 transition-transform", open && "rotate-180")} />
-      </button>
-      {open ? <div className="px-3.5 pb-3.5">{children}</div> : null}
+    <section className="rounded-[22px] bg-gradient-to-br from-[#4b0e2a] via-[#681537] to-[#86244c] p-3 text-white shadow-md">
+      <div className={cn("grid gap-1", cols)} role="group" aria-label={label}>
+        {tiles.map(([id, name, count]) => (
+          <button
+            key={id || "all"}
+            type="button"
+            aria-pressed={pressed === id}
+            onClick={() => onPick(id)}
+            className="min-h-11 min-w-0 rounded-xl px-0.5 py-2 text-center aria-pressed:bg-white/15 aria-pressed:ring-1 aria-pressed:ring-inset aria-pressed:ring-white/30"
+          >
+            <strong className="block text-xl tabular-nums">{count}</strong>
+            <span className="block text-[11px] font-medium">{name}</span>
+          </button>
+        ))}
+      </div>
+      {children && (
+        <details className="mt-2 border-t border-white/20 text-sm">
+          <summary className="min-h-11 cursor-pointer pt-3 font-semibold">Bilan</summary>
+          <div className="space-y-1 pb-2 text-rose-50">{children}</div>
+        </details>
+      )}
+    </section>
+  );
+}
+
+function SearchFilters({
+  value,
+  onChange,
+  label,
+  placeholder,
+  active,
+  results,
+  children,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  label: string;
+  placeholder: string;
+  active: number;
+  results: number;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <div className="flex gap-2">
+        <label className="relative min-w-0 flex-1">
+          <Search size={17} className="absolute left-3 top-3.5 text-[#795c6c]" aria-hidden />
+          <input
+            type="search"
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            aria-label={label}
+            placeholder={placeholder}
+            className="h-11 w-full rounded-xl bg-white pl-9 pr-2 text-base"
+          />
+        </label>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls="stock-filters"
+          onClick={() => setOpen(!open)}
+          className="flex h-11 items-center gap-1 rounded-xl border border-[#e8d6de] bg-white px-3 text-sm font-semibold text-[#641331] aria-expanded:bg-[#641331] aria-expanded:text-white"
+        >
+          <SlidersHorizontal size={17} aria-hidden />
+          Filtres{active ? ` (${active})` : ""}
+        </button>
+      </div>
+      <div hidden={!open} id="stock-filters" className="space-y-3 rounded-2xl bg-white p-3 text-sm shadow-sm">
+        {children}
+        <button
+          type="button"
+          className="min-h-11 w-full rounded-xl bg-[#641331] font-semibold text-white"
+          onClick={() => setOpen(false)}
+        >
+          Voir les résultats ({results})
+        </button>
+      </div>
+    </>
+  );
+}
+
+function CategorySelect({ value, onChange }: { value: ProductCategory | ""; onChange: (c: ProductCategory | "") => void }) {
+  return (
+    <label className="block">
+      Catégorie
+      <select className={field} value={value} onChange={(e) => onChange(e.target.value as ProductCategory | "")}>
+        <option value="">Toutes les catégories</option>
+        {Object.entries(PRODUCT_CATEGORY_LABEL).map(([key, label]) => (
+          <option key={key} value={key}>
+            {label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function UsageSelect({ value, onChange }: { value: UsageFilter; onChange: (u: UsageFilter) => void }) {
+  return (
+    <label className="block">
+      Usage
+      <select className={field} value={value} onChange={(e) => onChange(e.target.value as UsageFilter)}>
+        <option value="all">Tous</option>
+        <option value="sellable">Revente</option>
+        <option value="consumable">Cabine</option>
+      </select>
+    </label>
+  );
+}
+
+function Heading({
+  title,
+  count,
+  onReset,
+  href,
+  link,
+}: {
+  title: string;
+  count: number | null;
+  onReset?: () => void;
+  href: string;
+  link: string;
+}) {
+  return (
+    <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-2">
+      <h2 className="text-lg font-bold" aria-live="polite">
+        {title} {count !== null && <span className="text-sm font-medium text-[#725d68]">({count})</span>}
+      </h2>
+      <div className="flex items-center gap-3">
+        {onReset && (
+          <button type="button" onClick={onReset} className="min-h-11 text-sm font-semibold text-[#641331] underline">
+            Réinitialiser
+          </button>
+        )}
+        <Link href={href} className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-[#641331]">
+          {link}
+          <ArrowUpRight size={15} aria-hidden />
+        </Link>
+      </div>
     </div>
   );
 }
+
+function Failed({ text, onRetry }: { text: string; onRetry: () => void }) {
+  return (
+    <div role="alert" className={empty}>
+      <p>{text}</p>
+      <button type="button" onClick={onRetry} className={cn(action, "mt-3 flex-none px-4")}>
+        Réessayer
+      </button>
+    </div>
+  );
+}
+
+const shell = "rb-mobile-module flex flex-col gap-3 text-[#321d29] lg:hidden";
+const card = "rounded-2xl border border-[#efdee6] bg-white p-3 shadow-sm [overflow-wrap:anywhere]";
+const empty = "rounded-2xl bg-white p-5 text-center text-sm";
+const field = "mt-1 h-11 w-full rounded-xl border border-[#eadde4] bg-white px-2 text-base";
+const action =
+  "inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1 rounded-xl bg-[#f8ebf1] px-1 text-[13px] font-semibold text-[#641331]";
+const more = "min-h-11 w-full rounded-xl border border-[#e8d6de] bg-white text-sm font-semibold text-[#641331] disabled:opacity-60";

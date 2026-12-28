@@ -99,10 +99,10 @@ describe("page Ressources : repères du balisage", () => {
       <ResourcesMobile
         orgName="Institut" catalogCount={filtered.length} activeCount={filtered.length} availableCount={filtered.length}
         occupiedCount={0} maintenanceCount={0} canWrite={canWrite} financeHidden={false} overview={null} insight=""
-        searchInput="" onSearchChange={noop} searchRef={{ current: null }} typeFilter="" onTypeFilter={noop}
-        typeCounts={[["CABINE", filtered.length]]} filtered={filtered} loading={false} selectedId={null}
-        onSelect={noop} selected={null} currentOf={() => undefined} nextOf={() => undefined} todayCountOf={() => 0}
-        menuId={null} onMenu={noop} onCreate={noop} onEdit={noop} onToggle={noop} onDelete={noop} onMaintenance={noop}
+        searchInput="" onSearchChange={noop} typeFilter="" onTypeFilter={noop}
+        typeCounts={[["CABINE", filtered.length]]} filtered={filtered} loading={false}
+        onSelect={noop} currentOf={() => undefined} nextOf={() => undefined} todayCountOf={() => 0}
+        onCreate={noop} onEdit={noop} onToggle={noop} onDelete={noop} onMaintenance={noop}
         guide={<span id="guide" />}
       />,
     );

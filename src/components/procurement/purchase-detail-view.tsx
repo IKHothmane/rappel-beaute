@@ -103,9 +103,22 @@ export function PurchaseDetailView({
   if (!purchase) {
     return (
       <div className="rounded-xl bg-white p-8 text-center shadow-sm">
-        <Link href="/purchases/" className="text-sm font-semibold text-primary">
+        <Link href="/purchases/" className={cn("text-sm font-semibold text-primary", embedded && "max-lg:hidden")}>
           ← Achats
         </Link>
+        <div className="lg:hidden" role="alert">
+          <p className="mt-2 text-sm">Commande indisponible.</p>
+          <button
+            type="button"
+            className="min-h-11 text-sm font-semibold text-[#641331] underline"
+            onClick={() => {
+              setLoading(true);
+              refresh().finally(() => setLoading(false));
+            }}
+          >
+            Réessayer
+          </button>
+        </div>
       </div>
     );
   }
@@ -264,15 +277,15 @@ export function PurchaseDetailView({
   return (
     <div className={cn("flex flex-col gap-5", embedded ? "pb-2" : "pb-8")}>
       {embedded ? null : (
-        <Link href="/purchases/" className="text-sm font-semibold text-primary">
+        <Link href="/purchases/" className="text-sm font-semibold text-primary max-lg:flex max-lg:min-h-11 max-lg:w-fit max-lg:items-center">
           ← Achats
         </Link>
       )}
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+      <div className="flex flex-col gap-3 max-lg:order-1 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <p className="font-mono text-xs font-bold text-primary">{purchase.number}</p>
-          <h1 className="font-display text-2xl font-semibold text-ink">{purchase.supplierName}</h1>
+          <h1 className="font-display text-2xl font-semibold text-ink max-lg:!text-xl max-lg:!leading-tight max-lg:[overflow-wrap:anywhere]">{purchase.supplierName}</h1>
           <div className="mt-1 flex flex-wrap items-center gap-2">
             <span className={cn("rounded-full px-2.5 py-0.5 text-[11px] font-bold", purchaseStatusChip(purchase.status))}>
               {PURCHASE_STATUS_LABEL[purchase.status]}
@@ -285,7 +298,7 @@ export function PurchaseDetailView({
             {purchase.receivedAt ? ` · Reçue ${formatPurchaseDate(purchase.receivedAt)}` : ""}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 max-lg:[&>*]:flex-1">
           {canOrder && !editing ? (
             <Button type="button" variant="primary" disabled={submitting} onClick={() => setEditing(true)}>
               Modifier
@@ -297,15 +310,17 @@ export function PurchaseDetailView({
             </Button>
           ) : null}
           {canCancel && !editing ? (
-            <Button type="button" variant="ghost" disabled={submitting} onClick={handleCancel}>
-              Annuler
+            <Button type="button" variant="ghost" className="max-lg:text-red-800" disabled={submitting} onClick={handleCancel}>
+              {/* Sur mobile, « Annuler » seul se confond avec la fermeture du panneau. */}
+              <span className="lg:hidden">Annuler la commande</span>
+              <span className="hidden lg:inline">Annuler</span>
             </Button>
           ) : null}
         </div>
       </div>
 
       {editing && purchase.status === "DRAFT" ? (
-        <div className="rounded-xl bg-white p-4 shadow-sm">
+        <div className="rounded-xl bg-white p-4 shadow-sm max-lg:order-2">
           <h2 className="mb-3 text-lg font-semibold text-ink">
             {supplierOpen ? "Nouveau fournisseur" : "Modifier le brouillon"}
           </h2>
@@ -351,8 +366,35 @@ export function PurchaseDetailView({
       ) : null}
 
       {editing ? null : (
-      <div className="overflow-hidden rounded-xl bg-white shadow-sm">
-        <div className="overflow-x-auto">
+      <div className="overflow-hidden rounded-xl bg-white shadow-sm max-lg:order-3">
+        <ul className="divide-y divide-[#F0DDE9] text-sm lg:hidden">
+          {purchase.items.map((item) => (
+            <li key={item.id} className="space-y-2 p-3 [overflow-wrap:anywhere]">
+              <Link href={`/products/${item.productId}/`} className="flex min-h-11 items-center font-semibold text-[#641331]">
+                {item.productName}
+              </Link>
+              <dl className="grid grid-cols-3 gap-1 text-center text-xs">
+                {(
+                  [
+                    ["Commandé", item.quantityOrdered],
+                    ["Reçu", item.quantityReceived],
+                    ["Reste", item.quantityRemaining],
+                  ] as const
+                ).map(([label, value]) => (
+                  <div key={label} className="rounded-lg bg-[#FFF5FA] p-1.5">
+                    <dt className="text-ink/50">{label}</dt>
+                    <dd className="font-semibold">{formatQty(value, item.unit)}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="flex flex-wrap justify-between gap-x-3 text-xs text-ink/55">
+                <span>Prix unitaire {formatMad(item.unitPrice)}</span>
+                <strong className="text-sm text-ink">{formatMad(item.lineTotal)}</strong>
+              </p>
+            </li>
+          ))}
+        </ul>
+        <div className="hidden overflow-x-auto lg:block">
           <table className="w-full min-w-[640px] text-left text-sm">
             <thead className="bg-[#FFEFF8] text-[11px] font-bold uppercase tracking-wider text-ink/40">
               <tr>
@@ -386,7 +428,7 @@ export function PurchaseDetailView({
       )}
 
       {canReceive && !editing ? (
-        <div className="space-y-4 rounded-xl bg-white p-5 shadow-sm">
+        <div className="space-y-4 rounded-xl bg-white p-5 shadow-sm max-lg:order-2 max-lg:p-3">
           <h2 className="text-lg font-semibold text-ink">Réception</h2>
           <p className="text-sm text-ink/55">
             Crée des mouvements d’entrée dans le stock. Le reliquat reste ouvert jusqu’au prochain pointage.
@@ -395,8 +437,8 @@ export function PurchaseDetailView({
             {purchase.items
               .filter((i) => i.quantityRemaining > 0)
               .map((item) => (
-                <li key={item.id} className="grid gap-2 border-b border-[#F0DDE9] pb-4 sm:grid-cols-4">
-                  <div className="sm:col-span-4">
+                <li key={item.id} className="grid gap-2 border-b border-[#F0DDE9] pb-4 max-lg:grid-cols-2 sm:grid-cols-4">
+                  <div className="max-lg:col-span-2 sm:col-span-4">
                     <p className="font-medium">{item.productName}</p>
                     <p className="text-xs text-ink/45">Reste {formatQty(item.quantityRemaining, item.unit)}</p>
                   </div>
@@ -428,7 +470,7 @@ export function PurchaseDetailView({
                       }
                     />
                   </label>
-                  <label className="text-sm sm:col-span-2">
+                  <label className="text-sm max-lg:col-span-2 sm:col-span-2">
                     <span className="mb-1 block text-xs text-ink/50">Expiration</span>
                     <Input
                       type="date"
@@ -444,14 +486,14 @@ export function PurchaseDetailView({
                 </li>
               ))}
           </ul>
-          <Button type="button" variant="primary" disabled={submitting} onClick={handleReceive}>
+          <Button type="button" variant="primary" className="max-lg:w-full max-lg:bg-[#641331] max-lg:hover:bg-[#641331]" disabled={submitting} onClick={handleReceive}>
             {submitting ? "Réception…" : "Valider la réception"}
           </Button>
         </div>
       ) : null}
 
       {purchase.receipts.length > 0 ? (
-        <div className="rounded-xl bg-white p-5 shadow-sm">
+        <div className="rounded-xl bg-white p-5 shadow-sm max-lg:order-4 max-lg:p-3">
           <h2 className="mb-3 text-lg font-semibold text-ink">Historique réceptions</h2>
           <ul className="space-y-3 text-sm">
             {purchase.receipts.map((r) => (

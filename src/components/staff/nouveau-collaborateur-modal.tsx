@@ -1,5 +1,7 @@
 "use client";
 
+import { useMobileSheet } from "@/components/ui/use-mobile-sheet";
+
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, ChevronDown, UserPlus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -50,6 +52,8 @@ type NouveauCollaborateurModalProps = {
   onClose: () => void;
   initial?: Partial<StaffDetail>;
   submitting?: boolean;
+  /** Refus du serveur à l'enregistrement. */
+  error?: string;
   /** Visite guidée : le formulaire s'affiche pour la démonstration, rien n'est enregistré. */
   tutorialMode?: boolean;
   onSubmit: (data: CreateStaffInput) => void | Promise<void>;
@@ -60,6 +64,7 @@ export default function NouveauCollaborateurModal({
   onClose,
   initial,
   submitting,
+  error,
   tutorialMode = false,
   onSubmit,
 }: NouveauCollaborateurModalProps) {
@@ -84,6 +89,7 @@ export default function NouveauCollaborateurModal({
   const [statusOpen, setStatusOpen] = useState(false);
   const [formError, setFormError] = useState("");
   const [mounted, setMounted] = useState(false);
+  const { panelProps } = useMobileSheet(open && mounted);
   const statusRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -171,11 +177,12 @@ export default function NouveauCollaborateurModal({
     await onSubmit({
       firstName: firstName.trim(),
       lastName: lastName.trim(),
-      phone: phone.trim() || undefined,
-      email: email.trim() || undefined,
-      position: position.trim() || undefined,
+      // En modification, une chaîne vide efface le champ ; absente, elle le laisserait inchangé.
+      phone: isEdit ? phone.trim() : phone.trim() || undefined,
+      email: isEdit ? email.trim() : email.trim() || undefined,
+      position: isEdit ? position.trim() : position.trim() || undefined,
       status,
-      hireDate: hireDate || undefined,
+      hireDate: isEdit ? hireDate : hireDate || undefined,
       serviceIds,
     });
   }
@@ -204,9 +211,7 @@ export default function NouveauCollaborateurModal({
             aria-modal
             aria-labelledby="nc-title"
             className="rb-side-panel fixed z-[201] flex w-[min(100vw,36rem)] flex-col overflow-hidden border-l border-[#F0DDE6] bg-white shadow-2xl"
-            initial={{ x: "100%" }}
-            animate={{ x: 0 }}
-            exit={{ x: "100%" }}
+            {...panelProps}
             transition={{ type: "spring", stiffness: 380, damping: 34 }}
           >
             <header className="relative shrink-0 overflow-hidden border-b border-[#F0DDE6] bg-gradient-to-br from-[#FFF5F9] via-[#FCE7F1] to-[#F3E8FF] px-5 pb-4 pt-5 sm:px-7 sm:pt-6">
@@ -222,7 +227,7 @@ export default function NouveauCollaborateurModal({
                   >
                     {isEdit ? "Modifier la collaboratrice" : "Nouveau collaborateur"}
                   </h2>
-                  <p className="mt-1 max-w-md text-sm leading-5 text-[#654254]">
+                  <p data-sheet-hint={!tutorialMode || undefined} className="mt-1 max-w-md text-sm leading-5 text-[#654254]">
                     {tutorialMode
                       ? "Mode tutoriel : aucune collaboratrice ne sera enregistrée."
                       : isEdit
@@ -437,18 +442,17 @@ export default function NouveauCollaborateurModal({
                     </div>
                   )}
                 </div>
-
-                {formError ? (
-                  <p
-                    role="alert"
-                    className="rounded-xl bg-[#FCE7F1] px-3 py-2.5 text-sm font-medium text-[#75133D]"
-                  >
-                    {formError}
-                  </p>
-                ) : null}
               </div>
 
               <footer className="shrink-0 border-t border-[#F0DDE6] bg-white px-5 py-4 sm:px-7">
+                {formError || error ? (
+                  <p
+                    role="alert"
+                    className="mb-2 rounded-xl bg-[#FCE7F1] px-3 py-2.5 text-sm font-medium text-[#75133D]"
+                  >
+                    {formError || error}
+                  </p>
+                ) : null}
                 <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                   <button
                     type="button"

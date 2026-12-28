@@ -1,5 +1,7 @@
 "use client";
 
+import { useMobileSheet } from "@/components/ui/use-mobile-sheet";
+
 import { AnimatePresence, motion } from "framer-motion";
 import { UserPlus, X } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -36,6 +38,7 @@ export default function NouvelleClienteModal({
   const [email, setEmail] = useState(initial?.email ?? "");
   const [formError, setFormError] = useState("");
   const [mounted, setMounted] = useState(false);
+  const { mobile, panelProps } = useMobileSheet(open && mounted);
 
   useEffect(() => {
     setMounted(true);
@@ -94,6 +97,20 @@ export default function NouvelleClienteModal({
 
   if (!mounted) return null;
 
+  const emailField = (
+    <label className="block space-y-1.5">
+      <span className={label}>E-mail</span>
+      <input
+        type="email"
+        value={email}
+        onChange={(e) => setEmail(limitEmail(e.target.value))}
+        maxLength={EMAIL_MAX}
+        placeholder="cliente@email.com"
+        className={field}
+      />
+    </label>
+  );
+
   return createPortal(
     <AnimatePresence>
       {open ? (
@@ -112,9 +129,7 @@ export default function NouvelleClienteModal({
             aria-modal
             aria-labelledby="ncl-title"
             className="rb-side-panel fixed z-[201] flex w-[min(100vw,36rem)] flex-col overflow-hidden border-l border-[#F0DDE6] bg-white shadow-2xl"
-            initial={{ x: "100%" }}
-            animate={{ x: 0 }}
-            exit={{ x: "100%" }}
+            {...panelProps}
             transition={{ type: "spring", stiffness: 380, damping: 34 }}
           >
             <header className="relative shrink-0 overflow-hidden border-b border-[#F0DDE6] bg-gradient-to-br from-[#FFF5F9] via-[#FCE7F1] to-[#F3E8FF] px-5 pb-4 pt-5 sm:px-7 sm:pt-6">
@@ -130,7 +145,7 @@ export default function NouvelleClienteModal({
                   >
                     {isEdit ? "Modifier la cliente" : "Nouvelle cliente"}
                   </h2>
-                  <p className="mt-1 max-w-md text-sm leading-5 text-[#654254]">
+                  <p data-sheet-hint className="mt-1 max-w-md text-sm leading-5 text-[#654254]">
                     {isEdit
                       ? "Mettez à jour le profil de la cliente."
                       : "Ajoutez une cliente à votre institut."}
@@ -180,17 +195,12 @@ export default function NouvelleClienteModal({
                   />
                 </label>
 
-                <label className="block space-y-1.5">
-                  <span className={label}>E-mail</span>
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(limitEmail(e.target.value))}
-                    maxLength={EMAIL_MAX}
-                    placeholder="cliente@email.com"
-                    className={field}
-                  />
-                </label>
+                {mobile ? (
+                  <details className="rb-sheet-extra sm:col-span-2" open={isEdit || undefined}>
+                    <summary>E-mail (optionnel)</summary>
+                    {emailField}
+                  </details>
+                ) : emailField}
 
                 {formError ? (
                   <p

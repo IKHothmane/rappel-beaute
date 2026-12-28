@@ -11,9 +11,9 @@ import type { AnalyticsPeriodPreset } from "@/lib/analytics/period";
 
 type Period = Extract<AnalyticsPeriodPreset, "today"|"week"|"month"|"year">;
 const PERIODS = [{key:"today",label:"Jour"},{key:"week",label:"Semaine"},{key:"month",label:"Mois"},{key:"year",label:"Année"}] as const;
-type Props = { period: Period; onPeriodChange: (period: Period)=>void; loading:boolean; error:string|null; daily:RevenueDailyPoint[]; revenuePeriod?:{from:string;to:string}; appointments:AppointmentAnalytics|null; staffRows:StaffAnalyticsRow[] };
+type Props = { period: Period; onPeriodChange: (period: Period)=>void; loading:boolean; error:string|null; daily:RevenueDailyPoint[]; revenuePeriod?:{from:string;to:string}; appointments:AppointmentAnalytics|null; staffRows:StaffAnalyticsRow[]; revenueOnly?:boolean };
 
-export function MobileDashboardCharts({period,onPeriodChange,loading,error,daily,revenuePeriod,appointments,staffRows}:Props) {
+export function MobileDashboardCharts({period,onPeriodChange,loading,error,daily,revenuePeriod,appointments,staffRows,revenueOnly}:Props) {
   const today = businessTodayIso();
   const bounds = revenuePeriod ? {from:revenuePeriod.from,to:revenuePeriod.to < today ? revenuePeriod.to : today} : undefined;
   const buckets = mobileRevenueBuckets(daily,10,bounds);
@@ -40,12 +40,12 @@ export function MobileDashboardCharts({period,onPeriodChange,loading,error,daily
               <div className="rb-chart-track">
                 <span className="rb-chart-zero" style={{top:baseline+"%"}}/>
                 <span className="rb-chart-bar" data-negative={b.revenue<0 || undefined} style={{top:(b.revenue>=0 ? baseline-100*b.revenue/range : baseline)+"%",height:100*Math.abs(b.revenue)/range+"%"}}/>
-              </div><small>{b.label}</small>
+              </div><small>{b.label.split("–").map(part=><span key={part} className="block whitespace-nowrap">{part}</span>)}</small>
             </div>)}
           </div> : <p className="rb-chart-empty">Aucune donnée pour cette période.</p>}
           {buckets.length>7 ? <p className="rb-chart-note">Montants regroupés par périodes pour faciliter la lecture.</p>:null}
         </article>
-        <article className="rb-native-chart-card">
+        {revenueOnly ? null : <><article className="rb-native-chart-card">
           <div className="rb-chart-title"><CalendarDays size={19} aria-hidden/><h3>Rendez-vous par statut</h3></div>
           <strong className="rb-chart-value">{appointments?.total ?? "—"} <small>RDV</small></strong>
           {statuses.length ? statuses.map(row=><div className="rb-chart-list-row" key={row.status}>
@@ -59,7 +59,7 @@ export function MobileDashboardCharts({period,onPeriodChange,loading,error,daily
             <div><span>{row.staffName}</span><strong>{formatMad(row.revenue)}</strong></div>
             <div className="rb-chart-meter"><span style={{width:Math.max(0,100*row.revenue/staffMax)+"%"}}/></div>
           </div>) : <p className="rb-chart-empty">Aucune performance disponible sur cette période.</p>}
-        </article>
+        </article></>}
       </>}
       <Link href="/analytics/" className="rb-chart-detail"><BarChart3 size={18} aria-hidden/> Statistiques détaillées</Link>
     </section>

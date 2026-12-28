@@ -97,10 +97,10 @@ function OwnerChecklist() {
         </div>
       ) : (
         <>
-          <div className="mb-6 surface p-4">
+          <div className="mb-6 surface p-4 max-lg:mb-3 max-lg:!rounded-[22px] max-lg:!border-0 max-lg:!bg-gradient-to-br max-lg:!from-[#4b0e2a] max-lg:!via-[#681537] max-lg:!to-[#86244c] max-lg:text-white">
             <div className="mb-2 flex justify-between text-sm">
               <span>{state === "loading" ? "Chargement…" : `${doneCount} étape${doneCount > 1 ? "s" : ""} sur ${required.length}`}</span>
-              <span className="font-mono text-ink/45">{state === "loading" ? "" : `${percent} %`}</span>
+              <span className="font-mono text-ink/45 max-lg:text-rose-100">{state === "loading" ? "" : `${percent} %`}</span>
             </div>
             <div
               role="progressbar"
@@ -109,11 +109,11 @@ function OwnerChecklist() {
               aria-valuemax={100}
               aria-valuenow={state === "loading" ? undefined : percent}
               aria-busy={state === "loading"}
-              className="h-2 overflow-hidden rounded-full bg-primary-light"
+              className="h-2 overflow-hidden rounded-full bg-primary-light max-lg:bg-white/20"
             >
-              <div className="h-full rounded-full bg-primary transition-[width] duration-300 motion-reduce:transition-none" style={{ width: `${percent}%` }} />
+              <div className="h-full rounded-full bg-primary transition-[width] duration-300 motion-reduce:transition-none max-lg:bg-[#FCCA66]" style={{ width: `${percent}%` }} />
             </div>
-            {complete ? <p className="mt-3 text-sm font-semibold text-emerald-700">Votre institut est prêt à recevoir des rendez-vous.</p> : null}
+            {complete ? <p className="mt-3 text-sm font-semibold text-emerald-700 max-lg:text-white">Votre institut est prêt à recevoir des rendez-vous.</p> : null}
           </div>
 
           <ul className="surface max-w-2xl divide-y divide-line">
@@ -134,7 +134,7 @@ function OwnerChecklist() {
                     </p>
                     <p className="text-xs text-ink/55">{item.checklist.hint}</p>
                   </div>
-                  <Link href={item.route} className="btn-ghost min-h-11 shrink-0">
+                  <Link href={item.route} className="btn-ghost min-h-11 shrink-0 max-sm:w-full">
                     {done ? "Consulter" : item.checklist.cta}
                   </Link>
                 </li>

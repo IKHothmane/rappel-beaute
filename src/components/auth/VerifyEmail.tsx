@@ -163,7 +163,7 @@ export function VerifyEmail() {
               <p className="text-sm text-ink/60">
                 Redirection vers la création de votre institut…{" "}
                 <a
-                  className="font-semibold text-primary"
+                  className="font-semibold text-primary max-lg:inline-flex max-lg:min-h-11 max-lg:items-center"
                   href={safeInternalPath(view.redirect, "/professionnel/?email=1")}
                 >
                   Continuer
@@ -171,7 +171,7 @@ export function VerifyEmail() {
               </p>
             ) : (
               <p className="text-sm">
-                <a className="font-semibold text-primary" href="/dashboard/?__host=app&auth=1">
+                <a className="font-semibold text-primary max-lg:inline-flex max-lg:min-h-11 max-lg:items-center" href="/dashboard/?__host=app&auth=1">
                   Ouvrir mon espace
                 </a>
               </p>
@@ -229,7 +229,7 @@ export function VerifyEmail() {
         ) : null}
 
         <p className="mt-6 border-t border-line pt-4 text-center text-sm text-ink/70">
-          <Link href="/login/" className="font-semibold text-primary">
+          <Link href="/login/" className="font-semibold text-primary max-lg:inline-flex max-lg:min-h-11 max-lg:items-center">
             Se connecter
           </Link>
         </p>

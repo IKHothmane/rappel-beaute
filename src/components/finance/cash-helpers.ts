@@ -13,6 +13,13 @@ function formatCashTime(iso: string | null | undefined) {
   return new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 }
 
+const cashMoney = new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** Montant au format de la caisse mobile (deux décimales). */
+export function formatCashMad(amount: number | null) {
+  return amount == null ? "—" : `${cashMoney.format(amount)} MAD`;
+}
+
 export function formatCashDateTime(iso: string | null | undefined) {
   if (!iso) return "—";
   return new Date(iso).toLocaleString("fr-FR", {

@@ -1,5 +1,7 @@
 "use client";
 
+import { useMobileSheet } from "@/components/ui/use-mobile-sheet";
+
 import { AnimatePresence, motion } from "framer-motion";
 import {
   CalendarPlus,
@@ -25,7 +27,7 @@ import {
   soinLabelsFromNotes,
 } from "@/components/agenda/service-notes";
 import { discountLabel } from "@/components/promo/promo-helpers";
-import { createCustomer, listCustomers } from "@/modules/customers/service";
+import { createCustomer, getCustomer, listCustomers } from "@/modules/customers/service";
 import {
   getAvailableSlots,
   isResourceAvailableOnDate,
@@ -142,6 +144,16 @@ function formatDateDigits(raw: string): string {
   return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
 }
 
+function PromoSection({ compact, code, children }: { compact: boolean; code: string; children: React.ReactNode }) {
+  if (!compact) return <div className="block space-y-1.5 sm:col-span-2">{children}</div>;
+  return (
+    <details className="rb-sheet-extra sm:col-span-2">
+      <summary>Code promo{code.trim() ? ` · ${code.trim()}` : " (optionnel)"}</summary>
+      <div className="space-y-2 pb-3 [&>span:first-child]:hidden">{children}</div>
+    </details>
+  );
+}
+
 export default function NouveauRendezVousModal({
   open,
   tutorialMode = false,
@@ -210,6 +222,7 @@ export default function NouveauRendezVousModal({
   const [formError, setFormError] = useState("");
   const [closedPopup, setClosedPopup] = useState<string | null>(null);
   const [mounted, setMounted] = useState(false);
+  const { mobile, panelProps } = useMobileSheet(open && mounted);
   const [staffOpen, setStaffOpen] = useState(false);
   const [serviceOpen, setServiceOpen] = useState(false);
   const [extraOpenIdx, setExtraOpenIdx] = useState<number | null>(null);
@@ -279,7 +292,14 @@ export default function NouveauRendezVousModal({
           })),
         ]);
         if (cancelled) return;
-        setCustomers(customersRes.data);
+        const requested = initial?.customerId;
+        let choices = customersRes.data;
+        if (requested && /^[\w-]+$/.test(requested) && !choices.some((item) => item.id === requested)) {
+          const detail = await getCustomer(requested).catch(() => null);
+          if (cancelled) return;
+          if (detail?.customer.id === requested) choices = [detail.customer, ...choices];
+        }
+        setCustomers(choices);
         setActivePromos(
           promoRes.data.filter((promo) => Boolean(promo.code?.trim())),
         );
@@ -298,7 +318,7 @@ export default function NouveauRendezVousModal({
     return () => {
       cancelled = true;
     };
-  }, [open]);
+  }, [open, initial?.customerId]);
 
   useEffect(() => {
     if (!open) return;
@@ -452,7 +472,10 @@ export default function NouveauRendezVousModal({
   ]);
 
   async function resolveCustomerId(): Promise<{ id: string } | { error: string }> {
-    if (customerId) return { id: customerId };
+    if (customerId) {
+      if (!selectedCustomer) return { error: "Vérifiez la cliente avant de créer le rendez-vous." };
+      return { id: customerId };
+    }
     if (customerMode === "new") {
       const full = newName.trim();
       const phone = limitPhoneDigits(newPhone);
@@ -564,6 +587,25 @@ export default function NouveauRendezVousModal({
 
   if (!mounted) return null;
 
+  const notesField = (
+    <label className="block space-y-1.5 sm:col-span-2">
+      <span className="text-xs font-semibold uppercase tracking-wide text-[#887787]">
+        Notes (optionnel)
+      </span>
+      <textarea
+        value={freeNotes}
+        onChange={(e) => setFreeNotes(limitNotes(e.target.value))}
+        maxLength={NOTES_MAX}
+        placeholder="Ajoutez une note pour la cliente…"
+        rows={3}
+        className="w-full resize-none rounded-xl border border-[#E8D4DE] bg-white px-3 py-2.5 text-sm outline-none transition focus:border-[#B60050]"
+      />
+      <p className="text-right text-[11px] text-[#887787]">
+        {freeNotes.length}/{NOTES_MAX}
+      </p>
+    </label>
+  );
+
   return createPortal(
     <>
     <AnimatePresence>
@@ -583,9 +625,7 @@ export default function NouveauRendezVousModal({
             aria-modal
             aria-labelledby="nrv-title"
             className="rb-side-panel fixed z-[201] flex w-[min(100vw,36rem)] flex-col overflow-hidden border-l border-[#F0DDE6] bg-white shadow-2xl"
-            initial={{ x: "100%" }}
-            animate={{ x: 0 }}
-            exit={{ x: "100%" }}
+            {...panelProps}
             transition={{ type: "spring", stiffness: 380, damping: 34 }}
           >
             <header className="relative shrink-0 overflow-hidden border-b border-[#F0DDE6] bg-gradient-to-br from-[#FFF5F9] via-[#FCE7F1] to-[#F3E8FF] px-5 pb-4 pt-5 sm:px-7 sm:pt-6">
@@ -602,7 +642,7 @@ export default function NouveauRendezVousModal({
                   <h2 id="nrv-title" className="font-display text-2xl font-bold tracking-tight text-[#261524] sm:text-[28px]">
                     Nouveau rendez-vous
                   </h2>
-                  <p className="mt-1 max-w-md text-sm leading-5 text-[#654254]">
+                  <p data-sheet-hint={!tutorialMode || undefined} className="mt-1 max-w-md text-sm leading-5 text-[#654254]">
                     {tutorialMode ? "Mode tutoriel : aucun rendez-vous ni cliente ne sera enregistré." : "Créez un rendez-vous en quelques clics."}
                   </p>
                 </div>
@@ -712,7 +752,8 @@ export default function NouveauRendezVousModal({
                             }}
                             onFocus={() => setListOpen(true)}
                             maxLength={SEARCH_MAX}
-                            placeholder="Rechercher une cliente (nom, prénom, téléphone…)"
+                            aria-label="Rechercher une cliente par nom, prénom ou téléphone"
+                            placeholder={mobile ? "Nom ou téléphone" : "Rechercher une cliente (nom, prénom, téléphone…)"}
                             className="h-11 w-full rounded-xl border border-[#E8D4DE] bg-white py-2 pl-9 pr-3 text-sm outline-none transition focus:border-[#B60050]"
                           />
                         </div>
@@ -764,6 +805,11 @@ export default function NouveauRendezVousModal({
                         </div>
                       ) : null}
 
+                      {customerId && !customersLoading && !selectedCustomer && (
+                        <p role="alert" className="text-sm text-[#79183f]">
+                          Cliente introuvable. Sélectionnez une cliente dans la liste.
+                        </p>
+                      )}
                       {selectedCustomer ? (
                         <div className="flex items-center gap-3 rounded-2xl border border-[#E8D4DE] bg-[#FFF8FB] p-3">
                           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#75133D] text-sm font-bold text-white">
@@ -783,9 +829,10 @@ export default function NouveauRendezVousModal({
                             </div>
                             <p className="text-sm text-[#887787]">{selectedCustomer.phone}</p>
                           </div>
+                          {/* Aucune fiche historique sur mobile : le lien faisait perdre la saisie. */}
                           <a
                             href={`/customers/?id=${selectedCustomer.id}`}
-                            className="shrink-0 text-xs font-semibold text-[#75133D] hover:underline"
+                            className="shrink-0 text-xs font-semibold text-[#75133D] hover:underline max-lg:hidden"
                           >
                             Voir l&apos;historique →
                           </a>
@@ -803,7 +850,7 @@ export default function NouveauRendezVousModal({
                       </span>
                       <button
                         type="button"
-                        className="text-xs font-semibold text-[#B60050]"
+                        className="text-xs font-semibold text-[#B60050] max-lg:-my-2 max-lg:min-h-11 max-lg:px-1"
                         onClick={() => {
                           setExtraIds((prev) => [...prev, ""]);
                           setServiceOpen(false);
@@ -1133,7 +1180,10 @@ export default function NouveauRendezVousModal({
                     </div>
                   </div>
 
-                  <div className="block space-y-1.5">
+                  <div
+                    className="block space-y-1.5"
+                    data-sheet-hint={(!tutorialMode && !resourceContexts.length && !resourceId) || undefined}
+                  >
                     <span className="text-xs font-semibold uppercase tracking-wide text-[#887787]">
                       Ressource / cabine
                     </span>
@@ -1317,7 +1367,7 @@ export default function NouveauRendezVousModal({
                     </p>
                   </label>
 
-                  <div className="block space-y-1.5 sm:col-span-2">
+                  <PromoSection compact={mobile && !tutorialMode} code={promoCode}>
                     <span className="text-xs font-semibold uppercase tracking-wide text-[#887787]">
                       Code promo
                     </span>
@@ -1388,6 +1438,7 @@ export default function NouveauRendezVousModal({
                       <div className="border-t border-[#F3E4EC] p-2">
                         <input
                           value={promoCode}
+                          aria-label="Code promo"
                           onChange={(e) => setPromoCode(limitPromoCode(e.target.value))}
                           maxLength={PROMO_CODE_MAX}
                           placeholder="Ou saisir un code…"
@@ -1400,7 +1451,7 @@ export default function NouveauRendezVousModal({
                       Réduction sur une seule prestation :{" "}
                       {service?.name ?? "la prestation principale"}.
                     </p>
-                  </div>
+                  </PromoSection>
 
                   <div data-agenda-tour="slots" className="space-y-1.5 sm:col-span-2">
                     <span className="text-xs font-semibold uppercase tracking-wide text-[#887787]">
@@ -1420,22 +1471,12 @@ export default function NouveauRendezVousModal({
                     )}
                   </div>
 
-                  <label className="block space-y-1.5 sm:col-span-2">
-                    <span className="text-xs font-semibold uppercase tracking-wide text-[#887787]">
-                      Notes (optionnel)
-                    </span>
-                    <textarea
-                      value={freeNotes}
-                      onChange={(e) => setFreeNotes(limitNotes(e.target.value))}
-                      maxLength={NOTES_MAX}
-                      placeholder="Ajoutez une note pour la cliente…"
-                      rows={3}
-                      className="w-full resize-none rounded-xl border border-[#E8D4DE] bg-white px-3 py-2.5 text-sm outline-none transition focus:border-[#B60050]"
-                    />
-                    <p className="text-right text-[11px] text-[#887787]">
-                      {freeNotes.length}/{NOTES_MAX}
-                    </p>
-                  </label>
+                  {mobile ? (
+                    <details className="rb-sheet-extra sm:col-span-2">
+                      <summary>Notes (optionnel)</summary>
+                      {notesField}
+                    </details>
+                  ) : notesField}
                 </section>
 
                 {formError ? (

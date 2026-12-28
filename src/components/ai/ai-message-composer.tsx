@@ -187,7 +187,7 @@ export function AIMessageComposer({ customerId: lockedCustomerId, customerLabel,
                 <li key={c.id}>
                   <button
                     type="button"
-                    className="w-full px-3 py-2 text-left hover:bg-ink/[0.03]"
+                    className="w-full px-3 py-2 text-left hover:bg-ink/[0.03] max-lg:min-h-11"
                     onClick={() => {
                       setCustomerId(c.id);
                       setCustomerName(`${c.firstName} ${c.lastName}`.trim());
@@ -247,7 +247,7 @@ export function AIMessageComposer({ customerId: lockedCustomerId, customerLabel,
               <button
                 key={i}
                 type="button"
-                className={`rounded-lg px-3 py-1.5 text-xs ${
+                className={`rounded-lg px-3 py-1.5 text-xs max-lg:min-h-11 max-lg:px-4 ${
                   selected === i ? "bg-ink text-white" : "bg-ink/[0.06] text-ink/70"
                 }`}
                 onClick={() => {
@@ -262,7 +262,7 @@ export function AIMessageComposer({ customerId: lockedCustomerId, customerLabel,
 
           <Textarea
             dir={dir}
-            className="min-h-[160px] font-normal"
+            className="min-h-[160px] font-normal max-lg:w-full max-lg:rounded-xl max-lg:border max-lg:border-line max-lg:bg-white max-lg:px-3 max-lg:py-2.5 max-lg:text-base"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
           />
